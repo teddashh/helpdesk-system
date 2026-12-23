@@ -8,6 +8,78 @@ const action = z.strictObject({
   action: z.enum(["run", "pause", "resume"]),
 });
 export function controlRoutes(app: FastifyInstance, db: Pool) {
+  const reviews = "/api/admin/requester-reviews";
+  app.get(reviews, async (req) => {
+    admin(req);
+    const { page } = z
+      .strictObject({
+        page: z.coerce.number().int().min(1).max(10000000).default(1),
+      })
+      .parse(req.query);
+    const { rows } = await db.query(
+      `select r.id,scope,item_id,field,lookup_id,r.email,reason,r.version,r.updated_at,
+       (u.active and lower(u.email)=r.email) as valid,count(*) over()::integer as total
+       from support_identity_reviews r left join users u on u.id=r.user_id
+       order by (r.email is not null),r.id limit 10 offset $1`,
+      [(page - 1) * 10],
+    );
+    return { rows, total: rows[0]?.total ?? 0 };
+  });
+  app.put(reviews + "/:id", async (req) => {
+    admin(req);
+    const { id } = z
+      .strictObject({ id: z.coerce.number().int().positive().max(2147483647) })
+      .parse(req.params);
+    const { version, email, reason } = z
+      .strictObject({
+        version: z.number().int().positive(),
+        email: z.email().toLowerCase().nullable(),
+        reason: z.string().trim().min(1).max(500),
+      })
+      .parse(req.body);
+    return transaction(db, async (tx) => {
+      const row = (
+        await tx.query(
+          "select * from support_identity_reviews where id=$1 and version=$2 for update",
+          [id, version],
+        )
+      ).rows[0];
+      if (!row || !!row.email === !!email)
+        fail(409, "Review changed. Reload before confirming.");
+      const match = email
+        ? (
+            await tx.query(
+              "select id from users where active and lower(email)=$1 for share",
+              [email],
+            )
+          ).rows
+        : [];
+      if (email && match.length !== 1)
+        fail(409, "Confirm one active account email.");
+      const user = match[0]?.id ?? null;
+      await tx.query(
+        "update support_identity_reviews set user_id=$2,email=$3,reason=$4,version=version+1,updated_at=now() where id=$1",
+        [id, user, email, reason],
+      );
+      await audit(
+        tx,
+        "sync",
+        id,
+        req.user.id,
+        email ? "Confirm requester" : "Revoke requester",
+        {
+          item: row.item_id,
+          lookup: row.lookup_id,
+          scope: row.scope,
+          field: row.field,
+          previous: row.user_id,
+          user,
+          reason,
+        },
+      );
+      return { id };
+    });
+  });
   app.get("/api/admin/sync", async (req) => {
     admin(req);
     return {

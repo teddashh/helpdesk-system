@@ -74,3 +74,8 @@ CREATE INDEX IF NOT EXISTS mailbox_due ON mailbox_jobs(scope,next_try) WHERE sta
 ALTER TABLE mail_queue ADD COLUMN IF NOT EXISTS reply_id integer REFERENCES messages ON DELETE SET NULL;
 ALTER TABLE mail_ids ADD COLUMN IF NOT EXISTS received_at timestamptz NOT NULL DEFAULT now();
 CREATE INDEX IF NOT EXISTS mail_threads ON mail_ids(ticket_id,sender,received_at DESC);
+CREATE TABLE IF NOT EXISTS support_identity_reviews(
+ id serial PRIMARY KEY,scope text NOT NULL,item_id text NOT NULL,field text NOT NULL,lookup_id text NOT NULL,
+ user_id int REFERENCES users, email text,reason text,version int NOT NULL DEFAULT 1,updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(scope,item_id),CHECK ((email IS NULL)=(user_id IS NULL))
+);

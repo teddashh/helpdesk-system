@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { text, Pagination } from "./ui.js";
 import { Form, api, date, t, useData } from "./ui.js";
 type Snapshot = {
   inbound: boolean;
@@ -49,6 +51,7 @@ export function Controls() {
         {t("Outgoing email", "郵件寄送")} ·{" "}
         {value.smtp ? t("Enabled", "啟用") : t("Off", "停用")}
       </div>
+      <RequesterReviews />
       {value.mailIssues.length > 0 && (
         <details>
           <summary>
@@ -174,5 +177,85 @@ export function Controls() {
         </div>
       )}
     </section>
+  );
+}
+
+type Review = {
+  id: number;
+  scope: string;
+  item_id: string;
+  field: string;
+  lookup_id: string;
+  email: string | null;
+  valid: boolean | null;
+  reason: string | null;
+  version: number;
+};
+function RequesterReviews() {
+  const [page, go] = useState(1);
+  const path = "admin/requester-reviews";
+  const { value, notice } = useData<{ rows: Review[]; total: number }>(
+    path + "?page=" + page,
+  );
+  if (!value || (!value.total && page === 1)) return notice;
+  return (
+    <details className="review-list">
+      <summary>
+        {t("SharePoint requester review", "核對 SharePoint 申請人")} (
+        {value.total})
+      </summary>
+      {notice}
+      <p>
+        {t(
+          "Check the original item and directory first. A decision applies to this item on the next audit or import. Revoking it leaves earlier imports intact.",
+          "請先核對來源工單與目錄。確認結果只用於下次稽核或匯入這一筆工單。撤銷後會保留已匯入的資料。",
+        )}
+      </p>
+      {value.rows.map((r) => (
+        <details key={r.id}>
+          <summary>
+            #{r.item_id} · {r.field} {r.lookup_id} ·{" "}
+            {r.email
+              ? r.valid
+                ? r.email
+                : t("Account changed", "帳號已變更")
+              : t("Needs review", "待核對")}
+          </summary>
+          <p>{r.scope}</p>
+          {r.reason && (
+            <p>
+              {r.email} · {r.reason}
+            </p>
+          )}
+          <Form
+            key={r.version}
+            onSave={async (data) => {
+              await api(path + "/" + r.id, "PUT", {
+                version: r.version,
+                email: r.email ? null : text(data, "email"),
+                reason: text(data, "reason"),
+              });
+            }}
+          >
+            {!r.email && (
+              <label>
+                {t("Verified account email", "已核實的帳號信箱")}
+                <input name="email" type="email" required autoComplete="off" />
+              </label>
+            )}
+            <label>
+              {t("Reason for decision", "核對或撤銷原因")}
+              <input name="reason" required maxLength={500} />
+            </label>
+            <button>
+              {r.email
+                ? t("Revoke mapping", "撤銷對應")
+                : t("Confirm requester", "確認申請人")}
+            </button>
+          </Form>
+        </details>
+      ))}
+      <Pagination page={page} go={go} total={value.total} size={10} compact />
+    </details>
   );
 }

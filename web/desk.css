@@ -1253,3 +1253,14 @@ fieldset.case-new {
     width: 94px;
   }
 }
+
+.review-list {
+  overflow-wrap: anywhere;
+}
+.review-list details {
+  border-top: 1px solid var(--border);
+  padding-block: 0.5rem;
+}
+.review-list form {
+  max-width: 32rem;
+}

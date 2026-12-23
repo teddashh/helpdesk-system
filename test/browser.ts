@@ -340,6 +340,30 @@ try {
       await page.getByText("Requester history").waitFor();
       await shot(page, "inbox-" + width);
       await navigate("settings");
+      if (width === 1440) {
+        await db.query(
+          "insert into " +
+            schema +
+            ".support_identity_reviews(scope,item_id,field,lookup_id) values ('site/list','43','CustomerLookupId','20')",
+        );
+        await page.reload();
+        const reviews = page.locator(".review-list");
+        await reviews.locator("summary").first().click();
+        await reviews.locator("details summary").first().click();
+        await reviews.getByLabel("Verified account email").fill(email);
+        await reviews
+          .getByLabel("Reason for decision")
+          .fill("Validated at source");
+        await reviews
+          .getByRole("button", { name: "Confirm requester" })
+          .click();
+        await reviews.getByRole("button", { name: "Revoke mapping" }).waitFor();
+        await reviews.getByLabel("Reason for decision").fill("Source changed");
+        await reviews.getByRole("button", { name: "Revoke mapping" }).click();
+        await reviews
+          .getByRole("button", { name: "Confirm requester" })
+          .waitFor();
+      }
       await page.locator('a[href="#settings/permissions"]').click();
       await page.getByRole("heading", { name: /Agent permissions/ }).waitFor();
       await page.locator('a[href="#settings/sla"]').click();

@@ -1,3 +1,4 @@
+import { assistantRoutes } from "./assistant.js";
 import { workRoutes } from "./work.js";
 import { entraConfig, entraRoutes } from "./entra.js";
 import { mailRoutes } from "./inbound.js";
@@ -46,11 +47,9 @@ export async function buildApp(
         });
       }
       if (err.code === "P4410")
-        return reply
-          .code(409)
-          .send({
-            message: "Custody restricted by legal hold or service state",
-          });
+        return reply.code(409).send({
+          message: "Custody restricted by legal hold or service state",
+        });
       if (err.code === "23505")
         return reply.code(409).send({ message: "That record already exists" });
       if (err.code === "23503")
@@ -66,6 +65,7 @@ export async function buildApp(
   authRoutes(app, db, entra?.tenant.toLowerCase());
   entraRoutes(app, db, entra);
   workRoutes(app, db);
+  assistantRoutes(app, db);
   mailRoutes(app, db);
   controlRoutes(app, db);
   queueRoutes(app, db);

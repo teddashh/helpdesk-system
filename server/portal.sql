@@ -76,3 +76,17 @@ CREATE TABLE IF NOT EXISTS equipment_incidents (
  failure boolean, revision int NOT NULL DEFAULT 1,
  PRIMARY KEY(ticket_id,asset_id)
 );
+
+CREATE TABLE IF NOT EXISTS assistant_usage (
+ user_id integer REFERENCES users NOT NULL, day date NOT NULL, calls integer NOT NULL,
+ PRIMARY KEY(day,user_id)
+);
+CREATE TABLE IF NOT EXISTS assistant_turns (
+ id bigserial PRIMARY KEY, user_id integer REFERENCES users NOT NULL, thread text NOT NULL,
+ question text NOT NULL, articles int[] NOT NULL, mode text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS assistant_context ON assistant_turns(user_id,thread,id DESC);
+CREATE INDEX IF NOT EXISTS assistant_expiry ON assistant_turns(created_at);
+CREATE INDEX IF NOT EXISTS article_search ON articles USING gin
+(to_tsvector('simple',title||' '||category||' '||body)) WHERE stage='published' and not internal;

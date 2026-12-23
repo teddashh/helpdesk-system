@@ -18,6 +18,10 @@ export const roles = ["requester", "agent", "admin"] as const;
 export interface User {
   id: number;
   sso?: boolean;
+  inventory_person?: boolean;
+  inventory_profile?: Record<string, string>;
+  hardware?: number;
+  licenses?: number;
   can_link?: boolean;
   name: string;
   email: string;
@@ -75,6 +79,11 @@ export interface Article {
   created_at: string;
 }
 export interface Asset {
+  service_state?: string;
+  legal_hold?: boolean;
+  managed?: string;
+  manufacturer?: string;
+  expiry?: string;
   id: number;
   tag: string;
   name: string;
@@ -95,6 +104,7 @@ export interface Asset {
   version: number;
 }
 export interface RecordDetail extends Asset {
+  source?: string;
   installed?: {
     id: number;
     tag: string;

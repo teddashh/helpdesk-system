@@ -364,7 +364,12 @@ export function People() {
   const [linking, link] = useState<User>();
   const linkTitle = t("Link Microsoft SSO", "綁定 Microsoft SSO");
   const records = value?.filter((row) =>
-    [row.name, row.email, label(row.role)]
+    [
+      row.name,
+      row.email,
+      label(row.role),
+      ...Object.values(row.inventory_profile ?? {}),
+    ]
       .join(" ")
       .toLowerCase()
       .includes(query.toLowerCase()),
@@ -401,6 +406,8 @@ export function People() {
                     <tr>
                       <th>{name}</th>
                       <th>{email}</th>
+                      <th>{t("Workplace", "工作單位")}</th>
+                      <th>{t("Assets / seats", "資產 / 授權席位")}</th>
                       <th>{role}</th>
                       <th>{t("Status", "狀態")}</th>
                       {admin && <th />}
@@ -409,16 +416,49 @@ export function People() {
                   <tbody>
                     {rows.map((row) => (
                       <tr key={row.id}>
-                        <td>{row.name}</td>
+                        <td>
+                          {row.name}
+                          <br />
+                          <small>
+                            {[
+                              row.inventory_profile?.username,
+                              row.inventory_profile?.employee,
+                              row.inventory_profile?.title,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        </td>
                         <td>
                           {row.email}{" "}
                           {row.sso && (
                             <span className="badge">Microsoft SSO</span>
                           )}
                         </td>
+                        <td>
+                          {[
+                            row.inventory_profile?.company,
+                            row.inventory_profile?.department,
+                            row.inventory_profile?.location,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
+                        </td>
+                        <td>
+                          <a href={"#assets?kind=Hardware&owner=" + row.id}>
+                            {row.hardware} {t("assets", "資產")}
+                          </a>{" "}
+                          /{" "}
+                          <a href={"#assets?kind=License&owner=" + row.id}>
+                            {row.licenses} {t("seats", "席位")}
+                          </a>
+                        </td>
                         <td>{label(row.role)}</td>
                         <td>
                           <Badge value={row.active ? "Active" : "Disabled"} />
+                          {row.inventory_person && !row.active && (
+                            <small> · {t("Custodian", "保管人")}</small>
+                          )}
                         </td>
                         {admin && (
                           <td>

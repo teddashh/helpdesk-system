@@ -77,7 +77,10 @@ const columns = {
 const optionalFields = Object.keys(fields) as (keyof typeof fields)[];
 const keys = Object.keys(columns) as (keyof typeof columns)[];
 const deployable = (asset: Asset) =>
-  asset.available > 0 && ["Ready", "Deployed"].includes(asset.status);
+  !asset.legal_hold &&
+  !["Out of service", "Archived"].includes(asset.service_state ?? "") &&
+  asset.available > 0 &&
+  ["Ready", "Deployed"].includes(asset.status);
 
 function download(records: Asset[]) {
   function cell(value: unknown) {
@@ -611,6 +614,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
     return {
       q: previous.get("q") ?? "",
       kind: previous.get("kind") ?? "",
+      service: previous.get("service") ?? "",
       status: previous.get("status") ?? "",
       sort: previous.get("sort") ?? "updated_at",
       asc: previous.get("asc") ?? "0",
@@ -642,6 +646,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
   }, [query, searchTerm]);
   const url = new URLSearchParams({
     ...filters,
+    ...(params.has("owner") ? { owner: params.get("owner")! } : {}),
     lang: t("en", "zh"),
   }).toString();
   const { value: items, notice } = useData<AssetPage>("assets/page?" + url);
@@ -708,6 +713,27 @@ function AssetList({ params }: { params: URLSearchParams }) {
             <option value="">{t("All statuses", "所有狀態")}</option>
             <Options values={assetStatuses} />
           </select>
+          {staff && (
+            <select
+              aria-label={t("Lifecycle and Intune", "生命週期與 Intune")}
+              value={prefs.service}
+              onChange={(e) => update({ service: e.target.value })}
+            >
+              <option value="">
+                {t("Lifecycle and Intune", "生命週期與 Intune")}
+              </option>
+              {[...serviceStates, "Legal Hold", "Managed", "Missing"].map(
+                (x) => (
+                  <option key={x}>{x}</option>
+                ),
+              )}
+            </select>
+          )}
+          {params.has("owner") && (
+            <a href="#assets">
+              {t("Person", "人員")} #{params.get("owner")} ×
+            </a>
+          )}
           <label className="stock-mobile-sort">
             {t("Sort", "排序")}
             <select
@@ -875,11 +901,48 @@ function AssetList({ params }: { params: URLSearchParams }) {
                             {k === "tag" || k === "name" ? (
                               <a href={"#assets/" + asset.id}>{asset[k]}</a>
                             ) : k === "status" ? (
-                              <Badge value={asset[k]} />
+                              <>
+                                <Badge value={asset[k]} />
+                                {staff && asset.kind === "Hardware" && (
+                                  <div>
+                                    <small>
+                                      {[
+                                        asset.legal_hold ? "Legal Hold" : "",
+                                        asset.service_state === "Unclassified"
+                                          ? ""
+                                          : asset.service_state,
+                                        asset.managed
+                                          ? "Intune · " + asset.managed
+                                          : "",
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                    </small>
+                                  </div>
+                                )}
+                                {staff && asset.kind === "License" && (
+                                  <div>
+                                    <small>
+                                      {[asset.manufacturer, asset.expiry]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                    </small>
+                                  </div>
+                                )}
+                              </>
                             ) : k === "kind" ? (
                               label(asset[k])
                             ) : k === "available" ? (
-                              asset.available + " / " + asset.quantity
+                              asset.available +
+                              " / " +
+                              asset.quantity +
+                              (asset.kind === "License" && asset.quantity
+                                ? " · " +
+                                  Math.round(
+                                    (asset.available * 100) / asset.quantity,
+                                  ) +
+                                  "%"
+                                : "")
                             ) : (
                               (asset[k] ?? "—")
                             )}
@@ -897,8 +960,9 @@ function AssetList({ params }: { params: URLSearchParams }) {
                                   {checkOut}
                                 </button>
                               )}
-                              {asset.available <
-                                asset.quantity - asset.unavailable &&
+                              {!asset.legal_hold &&
+                                asset.available <
+                                  asset.quantity - asset.unavailable &&
                                 asset.kind !== "Consumable" && (
                                   <a
                                     className="button"
@@ -1152,6 +1216,11 @@ function Detail({ id }: { id: number }) {
       )}
       <div className="split">
         <div className="stack">
+          {staff &&
+            asset.kind === "Hardware" &&
+            (tab === "overview" || tab === "value") && (
+              <Custody asset={asset} key={asset.version} />
+            )}
           {staff && tab === "seats" && asset.kind === "License" && (
             <LicenseSeats asset={asset} operate={setAction} />
           )}
@@ -1240,20 +1309,22 @@ function Detail({ id }: { id: number }) {
                             <td>{date(a.checked_out)}</td>
                             <td>{date(a.due_at)}</td>
                             <td>
-                              {staff && asset.kind !== "Consumable" && (
-                                <button
-                                  onClick={() =>
-                                    setAction({
-                                      mode: "checkin",
-                                      asset,
-                                      allocation: a,
-                                    })
-                                  }
-                                >
-                                  <ArrowDownToLine />
-                                  {checkIn}
-                                </button>
-                              )}
+                              {staff &&
+                                !asset.legal_hold &&
+                                asset.kind !== "Consumable" && (
+                                  <button
+                                    onClick={() =>
+                                      setAction({
+                                        mode: "checkin",
+                                        asset,
+                                        allocation: a,
+                                      })
+                                    }
+                                  >
+                                    <ArrowDownToLine />
+                                    {checkIn}
+                                  </button>
+                                )}
                             </td>
                           </tr>
                         ))}
@@ -1331,7 +1402,7 @@ function Detail({ id }: { id: number }) {
         <aside className="panel">
           <div className="bar">
             <h2>{t("Asset details", "資產資訊")}</h2>
-            {staff && (
+            {staff && !asset.legal_hold && (
               <button onClick={() => edit(asset)}>
                 <Pencil />
                 {t("Edit", "編輯")}
@@ -1366,13 +1437,28 @@ function Detail({ id }: { id: number }) {
             <dt>{columns.next_audit}</dt>
             <dd>{date(asset.next_audit)}</dd>
           </dl>
-          {staff && (
+          {staff && !asset.legal_hold && (
             <div className="row pad">
               <button onClick={() => setAction({ mode: "audit", asset })}>
                 <ClipboardCheck />
                 {audit}
               </button>
             </div>
+          )}
+          {staff && asset.source && (
+            <p className="pad">
+              <a
+                href={asset.source}
+                referrerPolicy="no-referrer"
+                target="_blank"
+                rel="noreferrer"
+              >
+                {asset.kind === "License"
+                  ? t("View license in Snipe-IT", "在 Snipe-IT 查看授權")
+                  : t("Open in Snipe-IT", "在 Snipe-IT 開啟")}{" "}
+                ↗
+              </a>
+            </p>
           )}
           <AssetLabel asset={asset} />
         </aside>
@@ -1413,5 +1499,87 @@ export function Inventory({
         <Catalog />
       </>
     );
-  return <AssetList params={params} />;
+  return <AssetList key={params.toString()} params={params} />;
+}
+
+const serviceStates = [
+  "Unclassified",
+  "In service",
+  "Spare",
+  "Out of service",
+  "Archived",
+];
+function Custody({ asset }: { asset: RecordDetail }) {
+  const admin = useContext(Session)?.role === "admin";
+  const d = asset.details;
+  return (
+    <section className="panel pad stack">
+      <h2>
+        {t("Service state", "服役狀態")} · {asset.service_state}{" "}
+        {asset.legal_hold && <strong role="status"> · Legal Hold</strong>}
+      </h2>
+      <div>
+        {t("Source status", "原始狀態")} · {String(d.source_status ?? "—")}
+      </div>
+      <div>
+        Intune ·{" "}
+        {[
+          asset.managed || t("Unlinked", "未連結"),
+          d["intune.deviceName"],
+          d["intune.userPrincipalName"],
+          d["intune.complianceState"],
+          d["intune.lastSyncDateTime"],
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </div>
+      {admin && (
+        <details>
+          <summary>
+            {t("Change service state or legal hold", "修改服役或法律保全狀態")}
+          </summary>
+          <Form
+            onSave={async (data) => {
+              await api("assets/" + asset.id + "/lifecycle", "POST", {
+                version: asset.version,
+                reason: text(data, "reason"),
+                legal_hold: data.has("hold"),
+                service_state: asset.legal_hold
+                  ? asset.service_state
+                  : text(data, "service"),
+              });
+            }}
+          >
+            <label>
+              {t("Service state", "服役狀態")}
+              <select
+                name="service"
+                disabled={asset.legal_hold}
+                defaultValue={asset.service_state}
+              >
+                {serviceStates.map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label className="row">
+              <input
+                type="checkbox"
+                name="hold"
+                defaultChecked={!!asset.legal_hold}
+              />
+              Legal Hold · {t("Freeze assignments and edits", "凍結配發與修改")}
+            </label>
+            <label>
+              {t("Reason or case reference", "原因或案件編號")}
+              <input name="reason" required maxLength={500} />
+            </label>
+            <button className="primary">
+              {t("Record change", "記錄變更")}
+            </button>
+          </Form>
+        </details>
+      )}
+    </section>
+  );
 }

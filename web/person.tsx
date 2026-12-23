@@ -21,6 +21,7 @@ export function Person({
       new URLSearchParams({
         q,
         staff: String(staff),
+        custody: String(name === "user_id"),
         ...(pin ? { pin: String(pin) } : {}),
       }),
   );

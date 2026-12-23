@@ -49,6 +49,8 @@ jobs:
       - run: npm run test:site
       - name: Verify fresh Compose install
         run: |
+          chmod 600 package*.json server/*.sql
           ./scripts/setup.sh
+          test -w .secrets/entra
           curl --fail http://127.0.0.1:3410/healthz
           docker compose down -v

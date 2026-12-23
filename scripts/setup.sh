@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 umask 077
+mkdir -p .secrets/entra
 if [ ! -e .env ]; then
   tmp=$(mktemp .env.XXXXXX)
   trap 'rm -f "$tmp"' EXIT

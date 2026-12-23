@@ -117,7 +117,13 @@ export function ListView({ params }: { params: URLSearchParams }) {
     [feedback, say] = useState(""),
     [error, report] = useState("");
   const [host, mount] = useState<HTMLElement | null>(null);
-  useEffect(() => mount(document.getElementById("ticket-search")), []);
+  useEffect(() => {
+    mount(document.getElementById("ticket-search"));
+    sessionStorage.setItem(
+      "desk.queue",
+      filter === "all" ? "" : "?filter=" + encodeURIComponent(filter),
+    );
+  }, [filter]);
   useEffect(() => {
     const timer = setTimeout(() => settle(q), 180);
     return () => clearTimeout(timer);
@@ -548,8 +554,10 @@ export function ListView({ params }: { params: URLSearchParams }) {
                       r.category
                     )}
                   </td>
-                  <td>{r.assignee || r.group_name || ""}</td>
-                  <td>{r.requester}</td>
+                  <td data-label={headings[6][1]}>
+                    {r.assignee || r.group_name || ""}
+                  </td>
+                  <td data-label={headings[7][1]}>{r.requester}</td>
                 </tr>
               );
             })}

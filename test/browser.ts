@@ -230,6 +230,47 @@ try {
       await command("Export").click();
       assert.equal((await download).suggestedFilename(), "tickets.csv");
       await shot(page, "list-" + width);
+      const receipt = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/tickets/read") && r.request().method() === "POST",
+      );
+      await page
+        .locator("tbody tr")
+        .filter({ has: tick })
+        .getByText("Display fails to wake " + width, { exact: true })
+        .click();
+      assert.equal((await receipt).status(), 200);
+      await command("History").click();
+      await page.locator("#ticket-history details[open]").waitFor();
+      const back = page.locator(".case-tools a");
+      await back.click();
+      await page.waitForURL(/filter=mine$/);
+      await tick.waitFor();
+      assert.equal(
+        await page.locator(".unread").filter({ has: tick }).count(),
+        0,
+      );
+      await page
+        .locator("tbody tr")
+        .filter({ has: tick })
+        .getByText("Display fails to wake " + width, { exact: true })
+        .click();
+      const properties = page.locator(".properties");
+      await properties.locator("select[name=status]").selectOption("Pending");
+      const saved = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/tickets/" + ticketId) &&
+          r.request().method() === "PATCH",
+      );
+      await properties
+        .getByRole("button", { name: "Save", exact: true })
+        .click();
+      assert.equal((await saved).status(), 200);
+      await page.reload();
+      assert.equal(
+        await properties.locator("select[name=status]").inputValue(),
+        "Pending",
+      );
       await navigate("assets");
       await page.locator("table").first().waitFor();
       await shot(page, "inventory-" + width);

@@ -557,3 +557,276 @@ main.desk-main {
     white-space: normal;
   }
 }
+.case-view,
+fieldset.case-new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(272px, 25%, 365px);
+  align-items: start;
+  gap: 0 24px;
+  padding-left: 24px;
+}
+.case-view > .stack {
+  align-content: start;
+  gap: 16px;
+  padding-bottom: 24px;
+}
+.case-view h1,
+.new-menu h1 {
+  font-size: var(--section);
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.case-view .case-tools,
+.case-view .timeline {
+  border: 0;
+}
+.case-view .case-tools {
+  margin-left: -7px;
+}
+.case-view .editor {
+  border-radius: 2px;
+  padding: 12px;
+}
+.case-view .editor > :is(.stack, form) {
+  gap: 8px;
+}
+.case-view .editor .bar {
+  border: none;
+  padding: 0;
+  background: none;
+}
+.case-view .editor .bar button[type="button"],
+.case-view .editor > .stack > .row > button {
+  padding: 3px 6px;
+  border: none;
+  background: none;
+  min-height: 30px;
+  font-weight: 400;
+}
+.case-view .editor .bar button[aria-pressed="true"] {
+  color: var(--action);
+  font-weight: 650;
+}
+.case-view .editor:not(.note) fieldset > label {
+  font-size: 0;
+}
+.case-view .editor textarea {
+  border: none;
+  font-size: var(--body);
+  min-height: 122px;
+  background: transparent;
+}
+.case-view .editor .file {
+  border: none;
+  padding: 0;
+  font-weight: 400;
+}
+.case-view .editor .bar:has(.file) {
+  border-top: 1px solid var(--row-rule);
+  padding-top: 10px;
+}
+.case-view .editor .bar select {
+  max-width: 45%;
+  min-width: 0;
+}
+.case-view .editor .file + select {
+  margin-left: auto;
+}
+.case-view .timeline .entry {
+  padding: 16px 10px;
+  border: 0;
+}
+.case-view .timeline .bar {
+  justify-content: flex-start;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.case-view .timeline p,
+.case-view .timeline .entry > a {
+  margin-left: 46px;
+}
+.case-view .timeline .avatar {
+  width: 32px;
+  height: 32px;
+  background: var(--active);
+  color: var(--structure);
+  font-size: var(--body);
+}
+.case-view > aside,
+.case-new .case-fields {
+  grid-row: auto;
+  align-self: stretch;
+  border: none;
+  border-radius: 0;
+  background: var(--nav);
+  padding: 20px 18px;
+  min-height: calc(100vh - var(--top));
+}
+.case-view aside > .bar {
+  background: none;
+  border: 0;
+  padding: 0 0 20px;
+  align-items: center;
+}
+.case-view aside > .bar button {
+  border: 0;
+  background: none;
+  padding: 4px;
+  color: var(--action);
+}
+.case-view aside dl {
+  padding: 15px 0;
+}
+.properties .stack,
+.case-fields .stack {
+  gap: 8px;
+}
+.properties fieldset.stack,
+.case-new .fields {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.properties fieldset > .stack label:has(select),
+.case-fields
+  > .stack:has(select[name$="_id"]:not([name="asset_id"]))
+  label:has(select) {
+  order: -1;
+}
+.properties .stack:has(select) > .search,
+.case-fields .stack:has(select) > .search {
+  font-size: var(--small);
+}
+.new-menu {
+  padding-left: 16px;
+}
+.case-new .case-fields {
+  grid-row: 1 / 4;
+  grid-column: 2;
+  min-height: calc(100vh - var(--top) - 48px);
+}
+.case-new .case-description {
+  padding: 28px 0 16px;
+}
+.case-description textarea {
+  min-height: 295px;
+}
+.case-new .row.end {
+  grid-column: 1;
+}
+fieldset.case-new {
+  grid-template-rows: auto auto 1fr;
+}
+@media (max-width: 1000px) {
+  .case-view,
+  fieldset.case-new {
+    padding-left: 14px;
+    gap: 14px;
+  }
+  .case-view .editor .bar select {
+    max-width: 100%;
+  }
+}
+@media (max-width: 760px) {
+  .case-view,
+  fieldset.case-new {
+    display: flex;
+    flex-direction: column;
+    padding: 0 12px;
+    gap: 12px;
+  }
+  .case-view > .stack,
+  fieldset.case-new > * {
+    width: 100%;
+  }
+  .case-new .case-fields,
+  .case-view > aside {
+    min-height: 0;
+  }
+  .case-new .case-description {
+    padding-top: 6px;
+  }
+  .case-description textarea {
+    min-height: 146px;
+  }
+  .case-view .editor textarea {
+    min-height: 94px;
+  }
+  .case-view .editor .bar {
+    gap: 4px;
+  }
+  .case-view .editor .file + select {
+    margin-left: 0;
+  }
+  .case-view .editor .bar .row {
+    gap: 2px;
+  }
+  .case-view .editor .bar button[type="button"] {
+    font-size: 13px;
+  }
+  .case-view .editor .bar button[type="button"] svg {
+    display: none;
+  }
+}
+@media print {
+  .desk-header,
+  .desk-rail,
+  .commands,
+  .editor,
+  .case-view .properties,
+  #relations,
+  #ticket-history {
+    display: none;
+  }
+  main.desk-main {
+    margin: 0;
+  }
+  .case-view {
+    display: block;
+  }
+  .case-view > aside {
+    min-height: 0;
+  }
+}
+.properties fieldset > label,
+.case-fields > label:not(.row),
+.properties .primary,
+.case-fields :is(input:not([type="checkbox"]), select),
+.properties :is(input, select) {
+  width: 100%;
+}
+.case-view h1,
+.new-menu h1 {
+  font-family: inherit;
+}
+.case-view .case-tools,
+.case-view .properties {
+  scroll-margin-top: var(--top);
+}
+.case-view .editor .bar:has(.file) {
+  justify-content: flex-end;
+}
+.case-view .editor .file {
+  margin-right: auto;
+}
+.case-new .case-fields .stack label.row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  font-weight: 400;
+  font-size: var(--small);
+}
+@media (max-width: 680px) {
+  .case-tools {
+    flex-wrap: wrap;
+  }
+  .sheet-scroll tbody td:nth-child(8)::before,
+  .sheet-scroll tbody td:nth-child(9)::before {
+    content: attr(data-label) " · ";
+    color: var(--muted);
+  }
+  .sheet-scroll tbody td:nth-child(7) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

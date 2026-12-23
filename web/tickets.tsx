@@ -1,3 +1,4 @@
+import { CaseTools, Properties, Category } from "./case.js";
 import { ListView, Work, ticketState } from "./list.js";
 import { Assistant } from "./assistant.js";
 import { Person } from "./person.js";
@@ -429,6 +430,7 @@ function TicketForm({
       {assets.notice}
       {pinned.notice}
       <Form
+        className={staff && !record ? "case-new" : "stack"}
         onSave={async (data) => {
           const fields = {
             subject: text(data, "subject"),
@@ -457,58 +459,54 @@ function TicketForm({
           }
         }}
       >
-        {staff && !record && (
-          <Person
-            name="requester_id"
-            initial={requester}
-            onSelect={(value) => {
-              setRequester(value);
-              pick("");
-              scope(!!value);
-            }}
-          />
-        )}
-        <label>
-          {t("Subject", "主旨")}
-          <input
-            name="subject"
-            required
-            maxLength={240}
-            defaultValue={record?.subject}
-          />
-        </label>
-        {!record && (
+        <div className="stack case-description">
+          {" "}
           <label>
-            {t("Description", "說明")}
-            <textarea
-              name="body"
-              required
-              rows={6}
-              placeholder={t(
-                "What happened? Include the time, location and any error message.",
-                "請說明問題、發生時間、位置和錯誤訊息。",
-              )}
-              maxLength={40000}
-            />
-          </label>
-        )}
-        {!record && <Assistant opening />}
-        {!record && (
-          <label>
-            {t("Screenshot or file · up to 5 MiB", "截圖或附件 · 上限 5 MiB")}
-            <input name="initialFile" type="file" />
-          </label>
-        )}
-        <div className="fields">
-          <label>
-            {t("Category", "分類")}
+            {t("Subject", "主旨")}
             <input
+              name="subject"
               required
-              name="category"
-              maxLength={80}
-              defaultValue={record?.category ?? t("General", "一般")}
+              maxLength={240}
+              defaultValue={record?.subject}
             />
           </label>
+          {!record && (
+            <label>
+              {t("Description", "說明")}
+              <textarea
+                name="body"
+                required
+                rows={6}
+                placeholder={t(
+                  "What happened? Include the time, location and any error message.",
+                  "請說明問題、發生時間、位置和錯誤訊息。",
+                )}
+                maxLength={40000}
+              />
+            </label>
+          )}
+          {!record && <Assistant opening />}
+          {!record && (
+            <label>
+              {t("Screenshot or file · up to 5 MiB", "截圖或附件 · 上限 5 MiB")}
+              <input name="initialFile" type="file" />
+            </label>
+          )}
+        </div>
+        <div className="fields case-fields">
+          {" "}
+          {staff && !record && (
+            <Person
+              name="requester_id"
+              initial={requester}
+              onSelect={(value) => {
+                setRequester(value);
+                pick("");
+                scope(!!value);
+              }}
+            />
+          )}
+          {staff && <Person name="assignee_id" initial={record?.assignee_id} />}
           <label>
             {t("Priority", "優先度")}
             <select name="priority" defaultValue={record?.priority ?? "Normal"}>
@@ -523,7 +521,7 @@ function TicketForm({
               </select>
             </label>
           )}
-          {staff && <Person name="assignee_id" initial={record?.assignee_id} />}
+          <Category value={record?.category} />{" "}
           <div className="stack">
             <label>
               {t("Find an asset", "尋找資產")}
@@ -648,7 +646,7 @@ function Composer({ row }: { row: Ticket }) {
     area.current?.focus();
   };
   return (
-    <section className={"panel pad " + (internal ? "note" : "")}>
+    <section className={"panel pad editor " + (internal ? "note" : "")}>
       {staff && <Presence id={id} editing={!!draft.trim()} />}
       {staff && !internal && (
         <Assistant
@@ -797,33 +795,53 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
   }, []);
   const actor = useContext(Session)!;
   useTab(row);
+  const desk = staff && !inbox;
   if (!row) return notice;
+  const opening = (
+    <article className="entry">
+      <div className="row">
+        <span className="avatar">{row.requester.slice(0, 1)}</span>
+        <strong>{row.requester}</strong>
+        <small>{date(row.created_at)}</small>
+      </div>
+      <p className="prose">{row.body}</p>
+    </article>
+  );
+  const reply = row.merged_into ? (
+    <a className="panel pad" href={"#tickets/" + row.merged_into}>
+      {t("Merged into", "合併至")} #{row.merged_into}
+    </a>
+  ) : (
+    <Composer row={row} />
+  );
+  const title = "#" + (row.external_number || row.id) + " " + row.subject;
   return (
     <>
       {notice}
-      <Heading
-        back={inbox ? "inbox" : "tickets"}
-        title={"#" + row.id + " " + row.subject}
-      >
-        <span className={"badge " + row.status}>{ticketState(row)}</span>
-      </Heading>
-      <div className="split conversation">
+      {!desk && (
+        <Heading back={inbox ? "inbox" : "tickets"} title={title}>
+          <span className={"badge " + row.status}>{ticketState(row)}</span>
+        </Heading>
+      )}
+      <div className={"split conversation" + (desk ? " case-view" : "")}>
         <div className="stack">
-          <section className="panel">
-            <article className="entry">
-              <div className="bar">
-                <strong>{row.requester}</strong>
-                <small>{date(row.created_at)}</small>
-              </div>
-              <p className="prose">{row.body}</p>
-            </article>
-            {row.messages.map((m) => (
+          {desk && (
+            <>
+              <CaseTools key={row.id} row={row} />
+              <h1>{title}</h1>
+              {reply}
+            </>
+          )}
+          <section className="panel timeline">
+            {!desk && opening}
+            {(desk ? [...row.messages].reverse() : row.messages).map((m) => (
               <article
                 key={m.id}
                 className={"entry " + (m.internal ? "note" : "")}
               >
                 <div className="bar">
                   <span className="row">
+                    <span className="avatar">{m.author.slice(0, 1)}</span>
                     <strong>{m.author}</strong>
                     {m.internal && (
                       <span className="row">
@@ -843,6 +861,7 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
                 )}
               </article>
             ))}
+            {desk && opening}{" "}
           </section>
           {row.origin && (
             <div className="panel pad stack">
@@ -860,15 +879,9 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
               )}
             </div>
           )}
-          {row.merged_into ? (
-            <a className="panel pad" href={"#tickets/" + row.merged_into}>
-              {t("Merged into", "合併至")} #{row.merged_into}
-            </a>
-          ) : (
-            <Composer row={row} />
-          )}
+          {!desk && reply}{" "}
           {staff && (
-            <details className="panel pad">
+            <details id="relations" className="panel pad">
               <summary>{t("Link, merge or split", "關聯、合併或分拆")}</summary>
               <Relations row={row} />
             </details>
@@ -878,11 +891,22 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
               {t("Rate support", "服務評分")}
             </a>
           )}
-          {staff && <History entries={row.history} />}
+          {staff && (
+            <div id="ticket-history">
+              <History entries={row.history} />
+            </div>
+          )}
         </div>
         <aside className="panel">
           <div className="bar">
-            <h2>{t("Ticket details", "工單資訊")}</h2>
+            {desk ? (
+              <div className="row">
+                <span className="avatar">{row.requester.slice(0, 1)}</span>
+                <strong>{row.requester}</strong>
+              </div>
+            ) : (
+              <h2>{t("Ticket details", "工單資訊")}</h2>
+            )}
             {staff && !row.merged_into && (
               <button onClick={() => edit(row)}>
                 <Pencil />
@@ -890,30 +914,42 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
               </button>
             )}
           </div>
-          {staff && !row.merged_into && row.assignee_id !== actor.id && (
-            <Form
-              className="pad"
-              onSave={async () => {
-                await api("tickets/" + id, "PATCH", {
-                  version: row.version,
-                  assignee_id: actor.id,
-                });
-              }}
-            >
-              <button type="submit">{t("Assign to me", "指派給我")}</button>
-            </Form>
-          )}
+          {desk && !row.merged_into && <Properties row={row} />}
+          {staff &&
+            !desk &&
+            !row.merged_into &&
+            row.assignee_id !== actor.id && (
+              <Form
+                className="pad"
+                onSave={async () => {
+                  await api("tickets/" + id, "PATCH", {
+                    version: row.version,
+                    assignee_id: actor.id,
+                  });
+                }}
+              >
+                <button type="submit">{t("Assign to me", "指派給我")}</button>
+              </Form>
+            )}
           <dl>
-            <dt>{t("Requester", "申請人")}</dt>
-            <dd>{row.requester}</dd>
-            <dt>{t("Assigned to", "負責人")}</dt>
-            <dd>{row.assignee ?? t("Unassigned", "尚未指派")}</dd>
-            <dt>{t("Priority", "優先度")}</dt>
-            <dd>
-              <Badge value={row.priority} />
-            </dd>
-            <dt>{t("Category", "分類")}</dt>
-            <dd>{row.category}</dd>
+            {(!desk || !!row.merged_into) && (
+              <>
+                <dt>{t("Requester", "申請人")}</dt>
+                <dd>{row.requester}</dd>
+                <dt>{t("Assigned to", "負責人")}</dt>
+                <dd>
+                  {row.assignee ??
+                    row.group_name ??
+                    t("Unassigned", "尚未指派")}
+                </dd>
+                <dt>{t("Priority", "優先度")}</dt>
+                <dd>
+                  <Badge value={row.priority} />
+                </dd>
+                <dt>{t("Category", "分類")}</dt>
+                <dd>{row.category}</dd>
+              </>
+            )}{" "}
             <dt>{t("Asset", "資產")}</dt>
             <dd>
               {row.asset_id ? (
@@ -984,8 +1020,20 @@ export function Tickets({
   if (id === "new")
     return (
       <>
-        <Heading back="tickets" title={t("New ticket", "新增工單")} />
-        <section className="panel pad narrow">
+        {staff ? (
+          <div className="commands new-menu">
+            <a
+              className="button"
+              href={"#tickets" + (sessionStorage.getItem("desk.queue") || "")}
+            >
+              ← {t("Tickets", "工單")}
+            </a>
+            <h1>{t("New ticket", "新增工單")}</h1>
+          </div>
+        ) : (
+          <Heading back="tickets" title={t("New ticket", "新增工單")} />
+        )}
+        <section className={staff ? "new-request" : "panel pad narrow"}>
           <TicketForm asset={params.get("asset")} />
         </section>
       </>

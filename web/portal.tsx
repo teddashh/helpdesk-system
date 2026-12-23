@@ -1,3 +1,4 @@
+import { Feedback } from "./portalFeedback.js";
 import { Directory } from "./portalDirectory.js";
 import { Equipment, Requests, Receipts } from "./portalEquipment.js";
 import { Catalog } from "./portalCatalog.js";
@@ -113,6 +114,7 @@ export function Portal() {
     ["requests", t("Requests", "申請紀錄"), true],
     ["receipts", t("Receipts", "設備簽收"), true],
     ["organization", t("Organization", "組織"), value?.directory],
+    ["feedback", t("Feedback", "滿意度"), true],
     ["permissions", t("Permissions", "權限"), user?.role === "admin"],
   ] as const;
   return (
@@ -141,6 +143,8 @@ export function Portal() {
           </div>
           {tab === "permissions" && user?.role === "admin" ? (
             <Permissions />
+          ) : tab === "feedback" ? (
+            <Feedback manage={value.feedback} />
           ) : tab === "organization" && value.directory ? (
             <Directory />
           ) : tab === "equipment" ? (

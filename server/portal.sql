@@ -46,3 +46,9 @@ CREATE TABLE IF NOT EXISTS organization_members (
  location_id int REFERENCES organization_nodes,
  version int NOT NULL DEFAULT 1
 );
+
+CREATE TABLE IF NOT EXISTS ticket_ratings (
+ ticket_id int PRIMARY KEY REFERENCES tickets, score int NOT NULL CHECK (score BETWEEN 1 AND 5),
+ comment text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rating_date ON ticket_ratings(created_at DESC);

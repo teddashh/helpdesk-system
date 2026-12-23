@@ -1,3 +1,4 @@
+import { feedbackRoutes } from "./feedback.js";
 import { directoryRoutes } from "./directory.js";
 import { equipmentRoutes } from "./equipment.js";
 import { catalogRoutes } from "./catalog.js";
@@ -15,6 +16,7 @@ const article = z.strictObject({
 });
 export function settingsRoutes(app: FastifyInstance, db: Pool) {
   portalRoutes(app, db);
+  feedbackRoutes(app, db);
   directoryRoutes(app, db);
   equipmentRoutes(app, db);
   catalogRoutes(app, db);

@@ -35,7 +35,7 @@ async function fixture(t: TestContext) {
   }
   async function call(
     user: number,
-    method: "GET" | "POST" | "PUT" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     payload?: object,
     status = 200,
@@ -254,4 +254,29 @@ test("organization tree propagates renames, employees and guards against parent 
   );
   await call(1, "DELETE", base + "/" + id, undefined, 409);
   await call(1, "DELETE", base + "/" + office.id, undefined, 409);
+});
+
+test("only the requester can score closed tickets and supervisors see aggregated responses", async (t) => {
+  const { call } = await fixture(t);
+  const { id } = await call(2, "POST", "tickets", {
+    subject: "Device",
+    body: "Broken",
+  });
+  const path = "portal/ratings";
+  const submit = path + "/" + id;
+  const rating = { score: 5, comment: "Thanks" };
+  await call(2, "PUT", submit, rating, 409);
+  await call(2, "GET", path + "?review=1", undefined, 403);
+  await call(3, "GET", path + "?review=1", undefined, 403);
+  await call(2, "PATCH", "tickets/" + id, { version: 1, status: "Closed" });
+  await call(4, "PUT", submit, rating, 404);
+  await call(2, "PUT", submit, { ...rating, score: 0 }, 400);
+  await call(2, "PUT", submit, rating);
+  await call(2, "PUT", submit, { score: 4, comment: "Thanks again" });
+  const stats = await call(1, "GET", path + "?review=1");
+  assert.equal(stats.total, 1);
+  assert.equal(stats.average, 4);
+  assert.equal(stats.items[0].comment, "Thanks again");
+  assert.equal((await call(4, "GET", path)).total, 0);
+  assert.equal((await call(2, "GET", path)).items[0].score, 4);
 });

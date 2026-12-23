@@ -14,7 +14,11 @@ export function Assistant({
   insert?: (body: string) => void;
   opening?: boolean;
 }) {
-  const [thread] = useState(() => crypto.randomUUID());
+  const standalone = !ticket && !opening;
+  const [turns, remember] = useState<{ input: string; reply: Suggestion }[]>(
+    [],
+  );
+  const [thread, restart] = useState(() => crypto.randomUUID());
   const [question, ask] = useState("");
   const [result, set] = useState<Suggestion>();
   const [busy, lock] = useState(false);
@@ -37,16 +41,22 @@ export function Assistant({
     controller.current = new AbortController();
     lock(true);
     report("");
-    set(undefined);
+    if (!standalone) set(undefined);
     try {
-      set(
-        await api<Suggestion>(
-          "assistant",
-          "POST",
-          { ticket, question: input || undefined, thread },
-          controller.current.signal,
-        ),
+      const response = await api<Suggestion>(
+        "assistant",
+        "POST",
+        { ticket, question: input || undefined, thread },
+        controller.current.signal,
       );
+      if (standalone) {
+        remember((previous) => [
+          ...previous.slice(-9),
+          { input, reply: response },
+        ]);
+        ask("");
+      }
+      set(response);
     } catch (e) {
       report(errorText(e));
     } finally {
@@ -59,6 +69,7 @@ export function Assistant({
         {!opening && !ticket && (
           <input
             value={question}
+            disabled={busy}
             aria-label={title}
             placeholder={t(
               "Describe a problem or ask a follow-up",
@@ -85,6 +96,65 @@ export function Assistant({
           </button>
         )}
       </div>
+      {standalone && turns.length > 0 && (
+        <div className="stack">
+          <div className="row">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                remember([]);
+                set(undefined);
+                ask("");
+                restart(crypto.randomUUID());
+                report("");
+              }}
+            >
+              {t("New conversation", "重新提問")}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const key = crypto.randomUUID();
+                sessionStorage.setItem(
+                  "desk.handoff." + key,
+                  turns.map((turn) => turn.input).join("\n\n"),
+                );
+                location.hash = "tickets/new?from=" + key;
+              }}
+            >
+              {t("Create ticket from questions", "將提問轉成工單")}
+            </button>
+          </div>
+          <small>
+            {t(
+              "Review your last 10 questions before sending. Answers stay here.",
+              "送出前可編輯最近 10 次提問。回答只留在本頁。",
+            )}
+          </small>
+          {turns.map(({ input, reply }, i) =>
+            reply === result ? (
+              <strong key={i}>{input}</strong>
+            ) : (
+              <details key={i}>
+                <summary>{input}</summary>
+                <p>{reply.answer || t("No match", "查無相符文章")}</p>
+                {reply.sources.map((s) => (
+                  <a
+                    key={s.id}
+                    href={"#articles/" + s.id}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {s.title} · v{s.version} ↗{" "}
+                  </a>
+                ))}
+              </details>
+            ),
+          )}
+        </div>
+      )}
       {error && <div role="alert">{error}</div>}
       {result && (
         <div className="panel pad stack" role="status">
@@ -134,9 +204,6 @@ export function Assistant({
               >
                 {t("Insert into draft", "插入草稿")}
               </button>
-            )}
-            {!opening && !ticket && (
-              <a href="#tickets/new">{t("New ticket", "新增工單")}</a>
             )}
             <button type="button" onClick={() => set(undefined)}>
               {t("Dismiss", "關閉")}

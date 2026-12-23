@@ -379,16 +379,25 @@ function TicketList({ params }: { params: URLSearchParams }) {
 }
 
 function TicketForm({
+  from,
   record,
   asset,
   done,
 }: {
+  from?: string | null;
   record?: Ticket;
   asset?: string | null;
   done?: () => void;
 }) {
   const staff = useStaff();
   const user = useContext(Session);
+  const handoffKey = from ? "desk.handoff." + from : "";
+  const [questions] = useState(() =>
+    handoffKey ? (sessionStorage.getItem(handoffKey) ?? "") : "",
+  );
+  useEffect(() => {
+    if (handoffKey) sessionStorage.removeItem(handoffKey);
+  }, [handoffKey]);
   const [requester, setRequester] = useState(record?.requester_id ?? user?.id);
   const [mine, scope] = useState(false);
   const [assetQuery, find] = useState("");
@@ -446,7 +455,9 @@ function TicketForm({
               name="subject"
               required
               maxLength={240}
-              defaultValue={record?.subject}
+              defaultValue={
+                record?.subject ?? questions.split("\n")[0].slice(0, 240)
+              }
             />
           </label>
           {!record && (
@@ -454,6 +465,7 @@ function TicketForm({
               {t("Description", "說明")}
               <textarea
                 name="body"
+                defaultValue={questions}
                 required
                 rows={6}
                 placeholder={t(
@@ -1013,7 +1025,11 @@ export function Tickets({
           <Heading back="tickets" title={t("New ticket", "新增工單")} />
         )}
         <section className={staff ? "new-request" : "panel pad narrow"}>
-          <TicketForm asset={params.get("asset")} />
+          <TicketForm
+            key={params.toString()}
+            from={params.get("from")}
+            asset={params.get("asset")}
+          />
         </section>
       </>
     );

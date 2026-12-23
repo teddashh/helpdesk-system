@@ -166,6 +166,30 @@ try {
     .filter({ hasText: "Yes" })
     .waitFor();
   await snapshot(member, "portal-article");
+  const kb = member.getByRole("textbox", { name: "Ask knowledge base" });
+  await kb.fill("Device setup help");
+  await kb.press("Enter");
+  await member
+    .locator("[role=status]")
+    .filter({ hasText: "setup appointment" })
+    .waitFor();
+  await kb.fill("What about mornings?");
+  await kb.press("Enter");
+  await member
+    .getByText("Device setup help", { exact: true })
+    .first()
+    .waitFor();
+  await button(member, "Create ticket from questions").click();
+  assert.equal(
+    await member.locator("[name=subject]").inputValue(),
+    "Device setup help",
+  );
+  assert.equal(
+    await member.locator("textarea[name=body]").inputValue(),
+    "Device setup help\n\nWhat about mornings?",
+  );
+  await member.reload();
+  assert.equal(await member.locator("textarea[name=body]").inputValue(), "");
   await member.goto(host + "/#portal");
   await member.evaluate(() => localStorage.setItem("relay.locale", "zh-TW"));
   await member.reload();

@@ -1,3 +1,4 @@
+import { Reports } from "./reports.js";
 import { Portal } from "./portal.js";
 import { PanelsTopLeft } from "lucide-react";
 import { Policy } from "./policy.js";
@@ -7,6 +8,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpen,
+  ChartColumn,
   CircleUser,
   Globe,
   Headphones,
@@ -205,6 +207,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     ],
     ["articles", BookOpen, t("Knowledge base", "知識庫"), true],
     ["people", Users, t("People", "人員"), staff],
+    ["reports", ChartColumn, t("Reports", "服務報表"), staff],
     ["policy", Workflow, t("Automation", "自動化"), admin],
     ["settings", Settings, t("Settings", "設定"), admin],
     ["account", CircleUser, t("My account", "我的帳號"), true],
@@ -221,6 +224,8 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
       <Articles />
     ) : section === "people" && staff ? (
       <People />
+    ) : section === "reports" && staff ? (
+      <Reports />
     ) : section === "policy" && admin ? (
       <Policy />
     ) : section === "settings" && admin ? (

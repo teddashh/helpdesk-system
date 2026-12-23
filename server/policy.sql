@@ -43,6 +43,7 @@ CREATE INDEX IF NOT EXISTS owner_load ON tickets(assignee_id) WHERE status IN ('
 CREATE OR REPLACE FUNCTION desk_clock() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE c office_calendar; rule desk_rules; remaining interval; extra interval;
 BEGIN
+ IF TG_OP='INSERT' AND new.reply_due IS NOT NULL THEN RETURN new; END IF;
  SELECT * INTO c FROM office_calendar;
  IF TG_OP='INSERT' THEN
   SELECT * INTO rule FROM desk_rules WHERE event='created' AND strpos(lower(new.subject||' '||new.category),lower(contains))>0 ORDER BY id LIMIT 1;

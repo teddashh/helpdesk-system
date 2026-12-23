@@ -177,10 +177,25 @@ try {
       await navigate("assets");
       await page.locator("table").first().waitFor();
       await shot(page, "inventory-" + width);
+      await navigate("inbox");
+      await page.locator(".triage-item input").first().check();
+      await page.locator(".triage button[type=submit]").click();
+      await page
+        .locator(".triage [role=status]")
+        .filter({ hasText: /Tickets updated/ })
+        .waitFor();
+      await page.locator(".triage-item a").first().click();
+      await input("body").waitFor();
+      await page.getByText("Requester history").waitFor();
+      await shot(page, "inbox-" + width);
+      await navigate("policy");
+      await page.getByRole("button", { name: "Save calendar" }).click();
+      await page.getByText("Calendar saved").waitFor();
+      await shot(page, "automation-" + width);
       console.log(
         "PASS",
         width,
-        "login, asset issue, ticket link, reply, upload, reload, return",
+        "login, asset issue, ticket link, reply, upload, reload, return, triage, calendar",
       );
     } catch (e) {
       await page.screenshot({ path: dir + "/failure.png", fullPage: true });

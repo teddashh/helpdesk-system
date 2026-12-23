@@ -448,10 +448,14 @@ function TicketForm({
 }) {
   const staff = useStaff();
   const user = useContext(Session);
+  const [requester, setRequester] = useState(record?.requester_id ?? user?.id);
+  const [mine, scope] = useState(false);
   const [assetQuery, find] = useState("");
   const [selected, pick] = useState(String(record?.asset_id ?? asset ?? ""));
   const assets = useData<{ items: Asset[]; total: number }>(
-    "assets/page?size=50&q=" + encodeURIComponent(assetQuery),
+    "assets/page?size=50&q=" +
+      encodeURIComponent(assetQuery) +
+      (staff && mine && requester ? "&owner=" + requester : ""),
   );
   const pinned = useData<Asset>(
     selected && !assets.value?.items.some((x) => String(x.id) === selected)
@@ -459,7 +463,6 @@ function TicketForm({
       : "",
   );
 
-  const [requester, setRequester] = useState(record?.requester_id ?? user?.id);
   return (
     <>
       {assets.notice}
@@ -497,7 +500,11 @@ function TicketForm({
           <Person
             name="requester_id"
             initial={requester}
-            onSelect={setRequester}
+            onSelect={(value) => {
+              setRequester(value);
+              pick("");
+              scope(!!value);
+            }}
           />
         )}
         <label>
@@ -566,6 +573,22 @@ function TicketForm({
                 maxLength={240}
               />
             </label>
+            {staff && requester && (
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={mine}
+                  onChange={(e) => {
+                    scope(e.target.checked);
+                    pick("");
+                  }}
+                />
+                {t(
+                  "Only this requester’s equipment and licenses",
+                  "只看申請人的設備與授權",
+                )}
+              </label>
+            )}
             <label>
               {t("Linked asset", "相關資產")}
               <select

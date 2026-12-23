@@ -123,6 +123,7 @@ where id=$1 and merged_into is null and (requester_id=$2 or ($3::boolean and ass
             )
           ).rows[0].id;
         }
+        let firstReply: number | undefined;
         for (let i = 0; i < Math.max(reply ? 1 : 0, files.length); i++) {
           const file = files[i];
           const filename = file
@@ -130,8 +131,8 @@ where id=$1 and merged_into is null and (requester_id=$2 or ($3::boolean and ass
                 .replace(/[\p{Cc}/\\]/gu, "_")
                 .slice(0, 240)
             : null;
-          await tx.query(
-            "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values($1,$2,$3,false,$4,$5)",
+          const part = await tx.query(
+            "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values($1,$2,$3,false,$4,$5) returning id",
             [
               id,
               user.id,
@@ -140,6 +141,7 @@ where id=$1 and merged_into is null and (requester_id=$2 or ($3::boolean and ass
               file?.content,
             ],
           );
+          if (reply && i === 0) firstReply = part.rows[0].id;
         }
         await tx.query(
           "insert into mail_ids(message_id,ticket_id,sender) values ($1,$2,$3)",
@@ -159,8 +161,8 @@ where id=$1 and merged_into is null and (requester_id=$2 or ($3::boolean and ass
           );
         if (process.env.SMTP_HOST)
           await tx.query(
-            "insert into mail_queue(recipient,ticket_id,reason) select id,$1,$2 from users where id<>$3 and active and id in(select unnest(array[requester_id,assignee_id]) from tickets where id=$1)",
-            [id, reply ? "New reply" : "New ticket", user.id],
+            "insert into mail_queue(recipient,ticket_id,reason,reply_id) select id,$1,$2,$4 from users where id<>$3 and active and id in(select unnest(array[requester_id,assignee_id]) from tickets where id=$1)",
+            [id, reply ? "New reply" : "New ticket", user.id, firstReply],
           );
         return { id };
       });

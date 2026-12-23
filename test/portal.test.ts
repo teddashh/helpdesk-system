@@ -316,3 +316,71 @@ test("knowledge lifecycle separates drafts, publication, history and private fee
   assert.equal(rev.length, 3);
   assert.equal(rev[1].body, "Request access online");
 });
+test("cohort reports separate unclassified incidents, SLA clocks, agent workload and CSAT visibility", async (t) => {
+  const { call, db } = await fixture(t);
+  const path = "reports?days=7&priority=High";
+  await call(2, "GET", path, undefined, 403);
+  await call(1, "GET", "reports?days=0", undefined, 400);
+  const { id: asset } = await call(
+    1,
+    "POST",
+    "assets",
+    { name: "Phone", tag: "PHONE-1" },
+    201,
+  );
+  await db.query(
+    `insert into tickets(subject,requester_id,status,asset_id,assignee_id,priority,created_at,due_at,resolved_at,reply_due,first_reply) values
+ ('Screen',2,'Resolved',$1,3,'High',now()-interval '2 days',now()-interval '1 day',now()-interval '29 hours',now()-interval '40 hours',now()-interval '42 hours'),
+ ('Question',2,'Pending',$1,3,'High',now()-interval '1 days',now()-interval '12 hours',null,now()-interval '22 hours',null),
+ ('Skip',2,'Open',$1,3,'Low',now()-interval '2 days',now()-interval '1 day',null,null,null),
+ ('Old',2,'Open',$1,3,'High',now()-interval '9 days',now()-interval '8 days',null,null,null)`,
+    [asset],
+  );
+  await call(2, "PUT", "portal/ratings/1", { score: 5, comment: "Fixed" });
+  const initial = await call(1, "GET", path);
+  assert.equal(initial.summary.total, 2);
+  assert.equal(initial.summary.solved, 1);
+  assert.equal(initial.summary.breached, 1);
+  assert.equal(initial.summary.first_met, 1);
+  assert.equal(initial.summary.average, 5);
+  assert.equal(initial.summary.failures, 0);
+  assert.equal(initial.trend.length, 7);
+  assert.equal(initial.agents[0].name, "Mark");
+  assert.equal((await call(3, "GET", path)).summary.average, null);
+  const flag = "reports/incidents/1";
+  await call(
+    2,
+    "PUT",
+    flag,
+    { asset_id: asset, failure: true, revision: 0 },
+    403,
+  );
+  await call(
+    3,
+    "PUT",
+    flag,
+    { asset_id: asset + 1, failure: true, revision: 0 },
+    409,
+  );
+  await call(3, "PUT", flag, { asset_id: asset, failure: true, revision: 0 });
+  await call(
+    3,
+    "PUT",
+    flag,
+    { asset_id: asset, failure: false, revision: 0 },
+    409,
+  );
+  const current = await call(1, "GET", path);
+  assert.equal(current.assets[0].failures, 1);
+  assert.equal(current.summary.failures, 1);
+  const { items } = await call(
+    1,
+    "GET",
+    "reports/incidents?days=7&priority=High&asset_id=" + asset,
+  );
+  assert.equal(items.length, 2);
+  assert.equal(
+    items.find((item: { id: number }) => item.id === 1).failure,
+    true,
+  );
+});

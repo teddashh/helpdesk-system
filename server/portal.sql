@@ -69,3 +69,10 @@ CREATE TABLE IF NOT EXISTS article_votes (
  article_id int REFERENCES articles ON DELETE CASCADE, user_id int REFERENCES users,
  helpful boolean NOT NULL, PRIMARY KEY (article_id,user_id)
 );
+
+CREATE INDEX IF NOT EXISTS reporting_created ON tickets(created_at DESC,id DESC);
+CREATE TABLE IF NOT EXISTS equipment_incidents (
+ ticket_id int REFERENCES tickets, asset_id int REFERENCES assets,
+ failure boolean, revision int NOT NULL DEFAULT 1,
+ PRIMARY KEY(ticket_id,asset_id)
+);

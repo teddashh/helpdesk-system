@@ -1,0 +1,62 @@
+.report-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  background: var(--border);
+}
+.report-tiles > div {
+  display: grid;
+  gap: 4px;
+  background: var(--surface);
+  padding: 14px 16px;
+}
+.report-tiles strong {
+  font-size: var(--title);
+}
+.report-trend {
+  display: grid;
+  height: 180px;
+  background: repeating-linear-gradient(
+    var(--surface),
+    var(--surface) 44px,
+    var(--border) 44px,
+    var(--border) 45px
+  );
+  margin: 16px var(--gap) 0;
+}
+.report-trend button {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  height: 100%;
+  border-radius: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.report-trend button[aria-pressed="true"] {
+  background: var(--blue);
+}
+.report-trend button span {
+  display: block;
+  width: 40%;
+  max-width: 32px;
+  background: var(--action);
+}
+.report-trend button span + span {
+  background: var(--success);
+}
+.report-devices {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+}
+@media (max-width: 1150px) {
+  .report-devices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

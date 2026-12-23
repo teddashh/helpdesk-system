@@ -52,6 +52,7 @@ const button = (page: Page, name: string) =>
 const tab = (page: Page, name: string) =>
   page.locator('.portal-tabs a[href="#portal/' + name + '"]').click();
 const snapshot = async (page: Page, label: string) => {
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: "test-results/" + label + ".png",
     fullPage: true,
@@ -84,7 +85,7 @@ try {
     role: "requester",
     password,
   });
-  await add("assets", {
+  const asset = await add("assets", {
     name: "Conference laptop",
     tag: "LT-020",
     model: "T14",
@@ -109,8 +110,11 @@ try {
     .first()
     .waitFor();
   const ticket = member.url().split("/").at(-1);
+  const details = await (
+    await request.get(host + "/api/tickets/" + ticket)
+  ).json();
   const closed = await request.patch(host + "/api/tickets/" + ticket, {
-    data: { status: "Resolved", version: 1 },
+    data: { status: "Resolved", version: details.version, asset_id: asset.id },
   });
   assert.ok(closed.ok(), "resolve ticket");
   await member.goto(host + "/#portal/feedback");
@@ -166,9 +170,30 @@ try {
   await member.reload();
   await button(member, "提出申請").waitFor();
   await snapshot(member, "portal-zh");
+  await admin.goto(host + "/#reports");
+  await admin.getByLabel("Period", { exact: true }).selectOption("7");
+  await admin.locator("select[name=failure]").selectOption("true");
+  await button(admin, "Save").click();
+  await admin
+    .getByText("Confirmed failures 1 / 1", { exact: false })
+    .first()
+    .waitFor();
+  const exported = admin.waitForEvent("download");
+  await button(admin, "Workload CSV").click();
+  const file = await exported;
+  assert.equal(file.suggestedFilename(), "service-workload.csv");
+  const stream = await file.createReadStream();
+  const rows: string[] = [];
+  for await (const chunk of stream) rows.push(chunk.toString());
+  assert.match(rows.join(""), /Satisfaction/);
+  assert.match(rows.join(""), /"1","1"/);
+  await file.delete();
+  await snapshot(admin, "portal-reports");
+  await admin.setViewportSize({ width: 390, height: 844 });
+  await snapshot(admin, "portal-reports-mobile");
   assert.deepEqual(errors, []);
   console.log(
-    "PASS employee portal, catalog, ticket, rating, equipment approval, receipt, organization and knowledge vote",
+    "PASS employee portal, catalog, ticket, rating, equipment approval, receipt, organization, knowledge vote, reporting and CSV",
   );
 } finally {
   await browser.close();

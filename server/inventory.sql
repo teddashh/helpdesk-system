@@ -88,3 +88,10 @@ SELECT *,CASE WHEN warranty_months BETWEEN 1 AND 1200 THEN (purchased + make_int
  CASE WHEN life>0 AND purchased IS NOT NULL AND residual<=cost
  THEN round(cost-(cost-residual)*greatest(0,least(months,life))/life,2)
  ELSE cost END AS value FROM age_months;
+CREATE TABLE IF NOT EXISTS license_positions(
+ asset_id int NOT NULL REFERENCES assets,
+ seat int NOT NULL CHECK (seat>0),
+ allocation_id int REFERENCES allocations,
+ PRIMARY KEY(asset_id,seat)
+);
+CREATE INDEX IF NOT EXISTS license_assigned ON license_positions(allocation_id);

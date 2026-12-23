@@ -11,7 +11,7 @@ const field = z.strictObject({
     .max(128)
     .refine(
       (k) =>
-        !/^(source_id$|source_table$|intune\.|__proto__$|constructor$|prototype$|supplier$|manufacturer$|purchase_cost$|purchase_date$|depreciation_months$|warranty_months$|expiration_date$|asset_eol_date$|min_amt$|residual_value$)/i.test(
+        !/^(source_id$|source_table$|intune\.|__proto__$|constructor$|prototype$|supplier$|manufacturer$|purchase_cost$|purchase_date$|depreciation_months$|warranty_months$|expiration_date$|asset_eol_date$|min_amt$|residual_value$|reassignable$)/i.test(
           k,
         ),
     ),

@@ -1,3 +1,9 @@
+import {
+  licenseRoutes,
+  numberSeats,
+  reserveSeat,
+  releaseSeat,
+} from "./stock-seats.js";
 import { reportRoutes } from "./stock-reports.js";
 import { catalogRoutes, validateModel } from "./stock-catalog.js";
 import { fileRoutes } from "./stock-files.js";
@@ -51,6 +57,7 @@ const create = writable.extend({
 });
 const patch = writable.partial().extend({ version: id });
 const checkout = z.strictObject({
+  seat: id.optional(),
   version: id,
   user_id: id.nullish(),
   asset_id: id.nullish(),
@@ -60,6 +67,7 @@ const checkout = z.strictObject({
   note,
 });
 const checkin = z.strictObject({
+  seat: id.optional(),
   version: id,
   allocation_id: id,
   quantity: quantity.optional(),
@@ -140,6 +148,14 @@ export async function assign(
 ) {
   const { user_id, asset_id, target_location, quantity, due_at } = input;
   if (
+    input.seat &&
+    (stock.kind !== "License" || quantity !== 1 || input.seat > stock.quantity)
+  )
+    fail(400, "Invalid license seat");
+  if (stock.kind === "License" && quantity > 10000)
+    fail(400, "Issue up to 10000 seats at a time");
+  if (input.seat) await numberSeats(tx, stock.id);
+  if (
     [user_id, asset_id, target_location].filter(Boolean).length !== 1 ||
     stock.id === asset_id
   )
@@ -193,10 +209,14 @@ export async function assign(
     "update assets set status='Deployed',assigned_to=$2 where id=$1",
     [stock.id, stock.kind === "Hardware" ? user_id : null],
   );
+  if (input.seat)
+    await reserveSeat(tx, stock.id, input.seat, result.rows[0].id);
+  else if (stock.kind === "License") await numberSeats(tx, stock.id);
   return { ...input, allocation_id: result.rows[0].id };
 }
 
 export function assetRoutes(app: FastifyInstance, db: Pool) {
+  licenseRoutes(app, db);
   reportRoutes(app, db);
   catalogRoutes(app, db);
   fileRoutes(app, db);
@@ -328,6 +348,16 @@ export function assetRoutes(app: FastifyInstance, db: Pool) {
       }
       if (edits.quantity !== undefined) {
         checkQuantity(stock.kind, edits.quantity);
+        if (
+          stock.kind === "License" &&
+          (
+            await tx.query(
+              "select 1 from license_positions where asset_id=$1 and seat>$2 limit 1",
+              [stock.id, edits.quantity],
+            )
+          ).rowCount
+        )
+          fail(409, "Seat outside the new capacity is still occupied");
         if (edits.quantity < stock.used + stock.unavailable)
           fail(409, "Quantity is less than the current allocations");
       }
@@ -388,6 +418,10 @@ export function assetRoutes(app: FastifyInstance, db: Pool) {
         const returned = input.quantity ?? allocation.quantity;
         if (returned > allocation.quantity)
           fail(409, "Returned quantity exceeds checkout");
+        if (input.seat && (stock.kind !== "License" || returned !== 1))
+          fail(400, "Invalid license seat");
+        if (stock.kind === "License")
+          await releaseSeat(tx, stock.id, allocation.id, returned, input.seat);
         if (returned === allocation.quantity)
           await tx.query("delete from allocations where id=$1", [
             allocation.id,

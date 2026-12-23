@@ -128,8 +128,12 @@ function AssetForm({
   );
   const extra = custom.filter(
     (f) =>
-      !["supplier", "manufacturer", ...financeKeys].includes(f.key) &&
-      !model?.fields.some((spec) => spec.name === f.key),
+      ![
+        "supplier",
+        "manufacturer",
+        ...(type === "License" ? ["reassignable"] : []),
+        ...financeKeys,
+      ].includes(f.key) && !model?.fields.some((spec) => spec.name === f.key),
   );
   const [counter, setCounter] = useState(custom.length);
   return (
@@ -140,10 +144,12 @@ function AssetForm({
           text(data, "value" + f.id),
         ]);
         customEntries.push(
-          ...["supplier", "manufacturer", ...financeKeys].map((k) => [
-            k,
-            text(data, k),
-          ]),
+          ...[
+            "supplier",
+            "manufacturer",
+            ...(type === "License" ? ["reassignable"] : []),
+            ...financeKeys,
+          ].map((k) => [k, text(data, k)]),
           ...(model?.fields.map((spec, i) => [
             spec.name,
             text(data, "model_field_" + i),
@@ -266,6 +272,24 @@ function AssetForm({
         )}
       </div>
       {catalog.notice}
+      {type === "License" && (
+        <label>
+          {t("Returned seats", "歸還後席位")}
+          <select
+            name="reassignable"
+            defaultValue={
+              /^(0|false|no)$/i.test(String(asset?.details.reassignable))
+                ? "0"
+                : "1"
+            }
+          >
+            <option value="1">{t("Reusable", "可重新配發")}</option>
+            <option value="0">
+              {t("Permanently unavailable", "永久停用")}
+            </option>
+          </select>
+        </label>
+      )}
       <FinanceFields details={asset?.details} />
       <ModelFields
         catalog={catalog.value}
@@ -328,13 +352,14 @@ function AssetForm({
   );
 }
 
-type Action =
+type Action = { seat?: number } & (
   | { mode: "checkout" | "audit"; asset: Asset }
   | {
       mode: "checkin";
       asset: Asset;
       allocation: RecordDetail["allocations"][number];
-    };
+    }
+);
 function Operation({ action, close }: { action: Action; close: () => void }) {
   const { mode, asset } = action;
   const [assign, setAssign] = useState("user");
@@ -351,7 +376,9 @@ function Operation({ action, close }: { action: Action; close: () => void }) {
     mode === "checkout" ? checkOut : mode === "audit" ? audit : checkIn;
   return (
     <Dialog title={title + " · " + asset.tag} close={close}>
-      <p>{asset.name}</p>
+      <p>
+        {asset.name} {action.seat && t("Seat #", "席位 #") + action.seat}
+      </p>
       <Form
         onSave={async (data) => {
           const version = asset.version,
@@ -376,6 +403,7 @@ function Operation({ action, close }: { action: Action; close: () => void }) {
                   };
           await api("assets/" + asset.id + "/" + mode, "POST", {
             ...update,
+            seat: action.seat,
             version,
             note,
           });
@@ -453,7 +481,7 @@ function Operation({ action, close }: { action: Action; close: () => void }) {
                 type="number"
                 required
                 min={1}
-                max={asset.available}
+                max={action.seat ? 1 : asset.available}
                 defaultValue={1}
               />
             </label>
@@ -954,6 +982,109 @@ function AssetLabel({ asset }: { asset: Asset }) {
   );
 }
 
+type Seat = {
+  seat: number;
+  occupied: boolean;
+  allocation_id: number | null;
+  recipient: string;
+  due_at: string | null;
+};
+function LicenseSeats({
+  asset,
+  operate,
+}: {
+  asset: RecordDetail;
+  operate: (a: Action) => void;
+}) {
+  const [page, jump] = useState(1);
+  const { value, notice } = useData<Seat[]>(
+    "assets/" + asset.id + "/seats?page=" + page,
+  );
+  return (
+    <section className="panel">
+      <div className="bar">
+        <h2>{t("License seats", "授權席位")}</h2>
+        <span>
+          {available} {asset.available} / {asset.quantity}
+        </span>
+      </div>
+      {notice}
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>{t("Seat", "席位")}</th>
+              <th>{target}</th>
+              <th>{t("Due", "歸還日")}</th>
+              <th>{t("Actions", "操作")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {value?.map((s) => {
+              const allocation = asset.allocations.find(
+                (l) => l.id === s.allocation_id,
+              );
+              return (
+                <tr key={s.seat}>
+                  <td>#{s.seat}</td>
+                  <td>
+                    {s.recipient ||
+                      (s.occupied
+                        ? t("Unavailable", "不可配發")
+                        : t("Vacant", "空缺"))}
+                  </td>
+                  <td>{date(s.due_at)}</td>
+                  <td>
+                    {allocation ? (
+                      <button
+                        onClick={() =>
+                          operate({
+                            mode: "checkin",
+                            asset,
+                            allocation: { ...allocation, quantity: 1 },
+                            seat: s.seat,
+                          })
+                        }
+                      >
+                        {checkIn}
+                      </button>
+                    ) : (
+                      !s.occupied &&
+                      deployable(asset) && (
+                        <button
+                          onClick={() =>
+                            operate({ mode: "checkout", asset, seat: s.seat })
+                          }
+                        >
+                          {checkOut}
+                        </button>
+                      )
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {asset.quantity > 25 && (
+        <div className="bar pager">
+          <button disabled={page === 1} onClick={() => jump(page - 1)}>
+            {t("Previous", "上一頁")}
+          </button>
+          {page} / {Math.ceil(asset.quantity / 25)}
+          <button
+            disabled={page * 25 >= asset.quantity}
+            onClick={() => jump(page + 1)}
+          >
+            {t("Next", "下一頁")}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Detail({ id }: { id: number }) {
   const { value: asset, notice } = useData<RecordDetail>("assets/" + id);
   const staff = useStaff();
@@ -962,6 +1093,7 @@ function Detail({ id }: { id: number }) {
   const [tab, selectTab] = useState("overview");
   const groups = [
     ["overview", t("Overview", "總覽")],
+    ...(asset?.kind === "License" ? [["seats", t("Seats", "授權席位")]] : []),
     ["value", t("Lifecycle", "生命週期")],
     ["maintenance", t("Maintenance", "維修保養")],
     ["files", t("Files", "附件")],
@@ -991,6 +1123,9 @@ function Detail({ id }: { id: number }) {
       )}
       <div className="split">
         <div className="stack">
+          {staff && tab === "seats" && asset.kind === "License" && (
+            <LicenseSeats asset={asset} operate={setAction} />
+          )}
           {staff && tab === "value" && <AssetValue id={id} />}
           {staff && tab === "maintenance" && <Maintenance asset={asset} />}
           {staff && tab === "files" && <AssetFiles asset={asset} />}

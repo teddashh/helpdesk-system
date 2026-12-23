@@ -221,3 +221,47 @@ test("stock reports use month-based straight-line values, alert windows, safe pa
   assert.equal(detail.json().warranty, "2011-01-01");
   assert.equal(Number(detail.json().value), 50.35);
 });
+test("numbered license seats survive returns and protect existing occupants", async (t) => {
+  const { call, cleanup, db } = await inventory();
+  t.after(cleanup);
+  await call("", { name: "Office", kind: "License", quantity: 55, tag: "L1" });
+  await db.query(
+    "insert into allocations(asset_id,user_id,quantity) values(1,2,1)",
+  );
+  const page = await call("/1/seats");
+  assert.equal(page.statusCode, 200, page.body);
+  assert.equal(page.json()[0].recipient, "Pat");
+  assert.equal((await call("/1/seats", undefined, 2)).statusCode, 403);
+  const pick = { version: 1, user_id: 3, seat: 54 };
+  assert.equal((await call("/1/checkout", pick)).statusCode, 200);
+  assert.equal(
+    (await call("/1/checkout", { ...pick, version: 2 })).statusCode,
+    409,
+  );
+  assert.equal(
+    (await call("/1", { version: 2, quantity: 20 }, 1, "PATCH")).statusCode,
+    409,
+  );
+  const assigned = (await call("/1/seats?page=3")).json()[3];
+  assert.equal(assigned.recipient, "Sam");
+  assert.equal(
+    (
+      await call("/1/checkin", {
+        version: 2,
+        seat: 54,
+        allocation_id: assigned.allocation_id,
+      })
+    ).statusCode,
+    200,
+  );
+  assert.equal((await call("/1/seats?page=3")).json()[3].occupied, false);
+  await call("/1", { version: 3, details: { reassignable: "0" } }, 1, "PATCH");
+  assert.equal(
+    (await call("/1/checkin", { version: 4, seat: 1, allocation_id: 1 }))
+      .statusCode,
+    200,
+  );
+  const seat = (await call("/1/seats")).json()[0];
+  assert.equal(seat.occupied, true);
+  assert.equal(seat.allocation_id, null);
+});

@@ -164,6 +164,8 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
   const report = {
     applied: options.apply,
     users: 0,
+    catalog: 0,
+    unmatchedCatalog: 0,
     assets: 0,
     allocations: 0,
     events: 0,
@@ -209,6 +211,8 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
       table,
       [
         "name",
+        "email",
+        "deleted_at",
         "category_id",
         "manufacturer_id",
         "model_number",
@@ -223,6 +227,50 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
   const get = (table: string, id: unknown) =>
     descriptions.get(table + ":" + id);
   const name = (table: string, id: unknown) => text(get(table, id)?.name);
+  for (const [table, kind] of [
+    ["manufacturers", "Manufacturer"],
+    ["suppliers", "Supplier"],
+    ["models", "Model"],
+  ]) {
+    for (const [key, row] of descriptions) {
+      if (!key.startsWith(table + ":") || row.deleted_at || done(table, row.id))
+        continue;
+      const label = text(row.name);
+      if (!label || label.length > 200) {
+        report.unmatchedCatalog++;
+        continue;
+      }
+      const candidate = z.email().max(254).safeParse(text(row.email));
+      const maker =
+        kind === "Model" && lookup("manufacturers", row.manufacturer_id)
+          ? (name("manufacturers", row.manufacturer_id) ?? "")
+          : "";
+      const created = await tx.query(
+        "insert into stock_catalog(kind,name,maker,email,notes,archived) values ($1,$2,$3,$4,'',$5) on conflict(kind,name) do nothing returning id",
+        [
+          kind,
+          label,
+          maker,
+          candidate.success ? candidate.data : "",
+          !!Number(row.archived),
+        ],
+      );
+      const target =
+        created.rows[0] ??
+        (
+          await tx.query(
+            "select id from stock_catalog where kind=$1 and name=$2 and maker=$3 and not archived",
+            [kind, label, maker],
+          )
+        ).rows[0];
+      if (!target) {
+        report.unmatchedCatalog++;
+        continue;
+      }
+      await remember(table, row.id, target.id);
+      if (created.rowCount) report.catalog++;
+    }
+  }
   for await (const f of rows("custom_fields", [
     "db_column",
     "field_encrypted",

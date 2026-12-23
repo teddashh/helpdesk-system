@@ -27,7 +27,7 @@ test(
       await db.end();
     });
     await db.query("create schema " + prefix);
-    for (const file of ["schema", "inventory"])
+    for (const file of ["schema", "policy", "inventory", "portal"])
       await db.query(await readFile("server/" + file + ".sql", "utf8"));
     async function table(name: string, columns: string, values: string) {
       tables.push(prefix + name);
@@ -46,7 +46,17 @@ test(
       "first_name text,email text,password text",
       "(6,'Pat','pat@example.org','sensitive')",
     );
-    await table("models", "name text, category_id int", "(9,'Tower',24)");
+    await table("manufacturers", "name text", "(7,'Workbench')");
+    await table(
+      "suppliers",
+      "name text,email text",
+      "(5,'Channel','sales@example.org')",
+    );
+    await table(
+      "models",
+      "name text, category_id int,manufacturer_id int",
+      "(9,'Tower',24,7)",
+    );
     await table("categories", "name text", "(24,'Computers')");
     await table("locations", "name text", "(49,'Studio')");
     await table(
@@ -110,11 +120,23 @@ test(
     };
     const dry = await migrateSnipe(db, options);
     assert.equal(dry.assets, 7);
+    assert.equal(dry.catalog, 3);
+    assert.equal((await db.query("select * from stock_catalog")).rowCount, 0);
     assert.equal(dry.events, 2);
     assert.equal(dry.allocations, 7);
     assert.equal((await db.query("select * from assets")).rowCount, 0);
     const commit = { ...options, apply: true };
     assert.equal((await migrateSnipe(db, commit)).assets, 7);
+    assert.equal(
+      (await db.query("select maker from stock_catalog where kind='Model'"))
+        .rows[0].maker,
+      "Workbench",
+    );
+    assert.equal(
+      (await db.query("select email from stock_catalog where kind='Supplier'"))
+        .rows[0].email,
+      "sales@example.org",
+    );
     const result = await db.query("select * from assets order by tag");
     assert.equal(result.rowCount, 7);
     assert(!JSON.stringify(result.rows).includes("sensitive"));
@@ -164,6 +186,7 @@ test(
     await db.query("update assets set name='Local name' where tag='HW-7'");
     const again = await migrateSnipe(db, commit);
     assert.equal(again.assets, 0);
+    assert.equal(again.catalog, 0);
     assert.equal(again.allocations, 0);
     assert.equal(
       (await db.query("select * from assets where name='Local name'")).rowCount,

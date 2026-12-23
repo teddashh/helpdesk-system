@@ -1,0 +1,818 @@
+import { useContext, useEffect, useRef, useState } from "react";
+import {
+  ArrowUpDown,
+  Clock,
+  FileDown,
+  LockKeyhole,
+  Paperclip,
+  Pencil,
+  Plus,
+  Reply,
+  Send,
+} from "lucide-react";
+import {
+  priorities,
+  statuses,
+  type Article,
+  type Asset,
+  type Conversation,
+  type Ticket,
+  type User,
+} from "./models.js";
+import {
+  api,
+  Badge,
+  date,
+  Dialog,
+  Empty,
+  Form,
+  Heading,
+  History,
+  label,
+  Options,
+  Pager,
+  SearchBox,
+  Session,
+  t,
+  text,
+  useData,
+  useStaff,
+} from "./ui.js";
+
+function open(ticket: Ticket) {
+  return ticket.status === "Open" || ticket.status === "Pending";
+}
+function overdue(ticket: Ticket) {
+  return open(ticket) && Date.parse(ticket.due_at) < Date.now();
+}
+export function NewTicket({ asset }: { asset?: number }) {
+  return (
+    <a
+      className="button primary"
+      href={"#tickets/new" + (asset ? "?asset=" + asset : "")}
+    >
+      <Plus />
+      {t("New ticket", "新增工單")}
+    </a>
+  );
+}
+export function Dashboard() {
+  const tickets = useData<Ticket[]>("tickets");
+  const assets = useData<Asset[]>("assets");
+  const user = useContext(Session);
+  const staff = useStaff();
+  const active = tickets.value?.filter(open);
+  const mine = active?.filter((row) => row.assignee_id === user?.id);
+  const late = active?.filter(overdue);
+  const visible = active
+    ?.slice()
+    .sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at))
+    .slice(0, 8);
+  return (
+    <>
+      <Heading title={t("Dashboard", "儀表板")}>
+        <NewTicket />
+      </Heading>
+      {tickets.notice}
+      {assets.notice}
+      <div className="stats">
+        <a href="#tickets?filter=active">
+          <strong>{active?.length ?? "–"}</strong>
+          <span>{t("Active tickets", "進行中的工單")}</span>
+        </a>
+        {staff && (
+          <a href="#tickets?filter=mine">
+            <strong>{mine?.length ?? "–"}</strong>
+            <span>{t("Assigned to me", "指派給我")}</span>
+          </a>
+        )}
+        <a
+          href="#tickets?filter=overdue"
+          className={late?.length ? "danger" : ""}
+        >
+          <strong>{late?.length ?? "–"}</strong>
+          <span>{t("Overdue", "已逾期")}</span>
+        </a>
+        <a href="#assets">
+          <strong>{assets.value?.length ?? "–"}</strong>
+          <span>
+            {staff
+              ? t("Inventory records", "資產紀錄")
+              : t("My assets", "我的資產")}
+          </span>
+        </a>
+      </div>
+      <div className="split">
+        <section className="panel">
+          <div className="bar">
+            <h2>{t("Due next", "依到期日排序")}</h2>
+            <a href="#tickets">{t("View tickets", "所有工單")}</a>
+          </div>
+          {visible &&
+            (!visible.length ? (
+              <Empty>
+                {t(
+                  "No active tickets. New requests will appear here.",
+                  "目前沒有進行中的工單。新申請會出現在這裡。",
+                )}
+              </Empty>
+            ) : (
+              <TicketTable rows={visible} compact />
+            ))}
+        </section>
+        <section className="panel">
+          <div className="bar">
+            <h2>
+              {staff
+                ? t("Asset status", "資產狀態")
+                : t("Assigned equipment", "獲配設備")}
+            </h2>
+            <a href="#assets">{t("View all", "查看全部")}</a>
+          </div>
+          {assets.value &&
+            (staff ? (
+              ["Ready", "Deployed", "Pending", "Repair", "Retired"].map(
+                (status) => (
+                  <a
+                    className="list-item"
+                    key={status}
+                    href={"#assets?status=" + status}
+                  >
+                    <Badge value={status} />
+                    <strong>
+                      {assets.value?.filter((a) => a.status === status).length}
+                    </strong>
+                  </a>
+                ),
+              )
+            ) : assets.value.length === 0 ? (
+              <Empty>{t("No assets assigned.", "尚未配發資產。")}</Empty>
+            ) : (
+              assets.value.slice(0, 8).map((asset) => (
+                <a
+                  key={asset.id}
+                  className="list-item"
+                  href={"#assets/" + asset.id}
+                >
+                  {asset.name}
+                  <strong>{asset.tag}</strong>
+                </a>
+              ))
+            ))}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Due({ row }: { row: Ticket }) {
+  return open(row) ? (
+    <span className={overdue(row) ? "danger" : ""}>
+      {overdue(row) && <strong>{t("Overdue", "逾期")} · </strong>}
+      {date(row.due_at)}
+    </span>
+  ) : (
+    <span className="muted">{label(row.status)}</span>
+  );
+}
+function TicketTable({
+  rows,
+  compact = false,
+}: {
+  rows: Ticket[];
+  compact?: boolean;
+}) {
+  return (
+    <div className="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>{t("Subject", "主旨")}</th>
+            <th>{t("Priority", "優先度")}</th>
+            {!compact && (
+              <>
+                <th>{t("Status", "狀態")}</th>
+                <th>{t("Assigned to", "負責人")}</th>
+                <th>{t("Asset", "資產")}</th>
+              </>
+            )}
+            <th>{t("SLA due", "SLA 到期")}</th>
+            {!compact && <th>{t("Updated", "最後更新")}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <td className="subject">
+                <a href={"#tickets/" + row.id}>
+                  <span className="muted">#{row.id}</span> {row.subject}
+                </a>
+                <small>
+                  {row.requester} · {row.category}
+                </small>
+              </td>
+              <td>
+                <Badge value={row.priority} />
+              </td>
+              {!compact && (
+                <>
+                  <td>
+                    <Badge value={row.status} />
+                  </td>
+                  <td>{row.assignee ?? t("Unassigned", "尚未指派")}</td>
+                  <td>
+                    {row.asset_id ? (
+                      <a href={"#assets/" + row.asset_id}>{row.asset_tag}</a>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                </>
+              )}
+              <td>
+                <Due row={row} />
+              </td>
+              {!compact && <td>{date(row.updated_at)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+function TicketList({ params }: { params: URLSearchParams }) {
+  const { value, notice } = useData<Ticket[]>("tickets");
+  const user = useContext(Session);
+  const staff = useStaff();
+  const [filter, setFilter] = useState(params.get("filter") ?? "all");
+  const [priority, setPriority] = useState("");
+  const [query, search] = useState("");
+  const [order, sort] = useState("updated");
+  const rows = value
+    ?.filter((row) => {
+      if (priority && row.priority !== priority) return false;
+      if (filter === "mine" && (!open(row) || row.assignee_id !== user?.id))
+        return false;
+      if (filter === "unassigned" && (row.assignee_id || !open(row)))
+        return false;
+      if (filter === "overdue" && !overdue(row)) return false;
+      if (filter === "active" && !open(row)) return false;
+      if (statuses.some((s) => s === filter) && filter !== row.status)
+        return false;
+      return [
+        row.subject,
+        row.body,
+        row.category,
+        row.assignee,
+        row.requester,
+        row.asset_tag,
+        "#" + row.id,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase());
+    })
+    .sort((a, b) =>
+      order === "priority"
+        ? priorities.indexOf(b.priority) - priorities.indexOf(a.priority)
+        : order === "due"
+          ? Number(open(b)) - Number(open(a)) ||
+            Date.parse(a.due_at) - Date.parse(b.due_at)
+          : Date.parse(b.updated_at) - Date.parse(a.updated_at),
+    );
+  return (
+    <>
+      <Heading
+        title={staff ? t("Tickets", "工單") : t("My tickets", "我的工單")}
+      >
+        <NewTicket />
+      </Heading>
+      <section className="panel">
+        <div className="toolbar">
+          <SearchBox
+            value={query}
+            change={search}
+            hint={t("Search tickets, people or assets", "搜尋工單、人員或資產")}
+          />
+          <select
+            aria-label={t("Queue", "佇列")}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="all">{t("All tickets", "所有工單")}</option>
+            <option value="active">
+              {t("Active tickets", "進行中的工單")}
+            </option>
+            {staff && (
+              <>
+                <option value="mine">{t("Assigned to me", "指派給我")}</option>
+                <option value="unassigned">
+                  {t("Unassigned", "尚未指派")}
+                </option>
+              </>
+            )}
+            <option value="overdue">{t("Overdue", "已逾期")}</option>
+            <Options values={statuses} />
+          </select>
+          <select
+            aria-label={t("Filter priority", "篩選優先度")}
+            value={priority}
+            onChange={(e) => setPriority(e.target.value)}
+          >
+            <option value="">{t("All priorities", "所有優先度")}</option>
+            <Options values={priorities} />
+          </select>
+          <label className="row">
+            <ArrowUpDown />
+            <select
+              aria-label={t("Sort by", "排序")}
+              value={order}
+              onChange={(e) => sort(e.target.value)}
+            >
+              <option value="updated">{t("Last updated", "最近更新")}</option>
+              <option value="due">{t("Due first", "最早到期")}</option>
+              <option value="priority">
+                {t("Highest priority", "最高優先度")}
+              </option>
+            </select>
+          </label>
+        </div>
+        {notice}
+        {rows && (
+          <Pager
+            key={JSON.stringify([filter, priority, order, query])}
+            items={rows}
+            render={(slice) => <TicketTable rows={slice} />}
+          />
+        )}
+      </section>
+    </>
+  );
+}
+
+function TicketForm({
+  record,
+  asset,
+  done,
+}: {
+  record?: Ticket;
+  asset?: string | null;
+  done?: () => void;
+}) {
+  const staff = useStaff();
+  const user = useContext(Session);
+  const people = useData<User[]>(staff ? "users" : "");
+  const assets = useData<Asset[]>("assets");
+  const [requester, setRequester] = useState(record?.requester_id ?? user?.id);
+  return (
+    <>
+      {people.notice}
+      {assets.notice}
+      <Form
+        onSave={async (data) => {
+          const fields = {
+            subject: text(data, "subject"),
+            category: text(data, "category"),
+            priority: text(data, "priority"),
+            asset_id: Number(data.get("asset_id")) || null,
+            ...(staff
+              ? { assignee_id: Number(data.get("assignee_id")) || null }
+              : {}),
+          };
+          if (record) {
+            await api("tickets/" + record.id, "PATCH", {
+              ...fields,
+              version: record.version,
+              status: text(data, "status"),
+            });
+            done?.();
+          } else {
+            const { id } = await api<{ id: number }>("tickets", "POST", {
+              ...fields,
+              body: text(data, "body"),
+              ...(staff ? { requester_id: requester } : {}),
+            });
+            location.hash = "tickets/" + id;
+          }
+        }}
+      >
+        {staff && !record && (
+          <label>
+            {t("Requester", "申請人")}
+            <select
+              name="requester_id"
+              required
+              value={requester}
+              onChange={(e) => setRequester(Number(e.target.value))}
+            >
+              {people.value
+                ?.filter((u) => u.active)
+                .map((u) => (
+                  <option value={u.id} key={u.id}>
+                    {u.name} · {u.email}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        <label>
+          {t("Subject", "主旨")}
+          <input
+            name="subject"
+            required
+            maxLength={240}
+            defaultValue={record?.subject}
+          />
+        </label>
+        {!record && (
+          <label>
+            {t("Description", "說明")}
+            <textarea name="body" required rows={6} maxLength={40000} />
+          </label>
+        )}
+        <div className="fields">
+          <label>
+            {t("Category", "分類")}
+            <input
+              required
+              name="category"
+              maxLength={80}
+              defaultValue={record?.category ?? t("General", "一般")}
+            />
+          </label>
+          <label>
+            {t("Priority", "優先度")}
+            <select name="priority" defaultValue={record?.priority ?? "Normal"}>
+              <Options values={priorities} />
+            </select>
+          </label>
+          {record && (
+            <label>
+              {t("Status", "狀態")}
+              <select name="status" defaultValue={record.status}>
+                <Options values={statuses} />
+              </select>
+            </label>
+          )}
+          {staff && people.value && (
+            <label>
+              {t("Assigned to", "負責人")}
+              <select
+                name="assignee_id"
+                defaultValue={record?.assignee_id ?? ""}
+              >
+                <option value="">{t("Unassigned", "尚未指派")}</option>
+                {people.value
+                  .filter(
+                    (u) =>
+                      u.role !== "requester" &&
+                      (u.active || u.id === record?.assignee_id),
+                  )
+                  .map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {assets.value && (
+            <label>
+              {t("Linked asset", "相關資產")}
+              <select
+                name="asset_id"
+                defaultValue={record?.asset_id ?? asset ?? ""}
+              >
+                <option value="">{t("No asset", "無資產")}</option>
+                {assets.value
+                  .slice()
+                  .sort(
+                    (a, b) =>
+                      Number(b.assigned_to === requester) -
+                      Number(a.assigned_to === requester),
+                  )
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.tag} · {a.name}
+                      {a.assigned_to === requester ? " ✓" : ""}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+        </div>
+        <div className="row end">
+          <button
+            type="submit"
+            disabled={!assets.value || (staff && !people.value)}
+            className="primary"
+          >
+            {record
+              ? t("Save changes", "儲存變更")
+              : t("Create ticket", "建立工單")}
+          </button>
+        </div>
+      </Form>
+    </>
+  );
+}
+
+async function attachment(input: FormDataEntryValue | null) {
+  if (!(input instanceof File) || !input.name) return undefined;
+  if (input.size > 5 * 1024 ** 2 || input.size === 0)
+    throw new Error(
+      t(
+        "Attach a nonempty file up to 5 MiB.",
+        "請附上 5 MiB 以下的非空白檔案。",
+      ),
+    );
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(input);
+  });
+  return { name: input.name, base64 };
+}
+function Composer({ id }: { id: number }) {
+  const staff = useStaff();
+  const [internal, setInternal] = useState(false);
+  const [body, setBody] = useState("");
+  const [privateBody, setPrivate] = useState("");
+  const [file, setFile] = useState("");
+  const area = useRef<HTMLTextAreaElement>(null);
+  const articles = useData<Article[]>(staff ? "articles" : "");
+  const draft = internal ? privateBody : body;
+  const write = internal ? setPrivate : setBody;
+  const switchMode = (value: boolean) => {
+    if (value !== internal) {
+      setFile("");
+      setInternal(value);
+    }
+    area.current?.focus();
+  };
+  return (
+    <section className={"panel pad " + (internal ? "note" : "")}>
+      <Form
+        onSave={async (data, form) => {
+          const file = await attachment(data.get("file"));
+          await api("tickets/" + id + "/messages", "POST", {
+            body: text(data, "body"),
+            internal,
+            file,
+          });
+          setFile("");
+          write("");
+          form.reset();
+        }}
+      >
+        <div className="bar">
+          <div className="row">
+            <button
+              type="button"
+              aria-pressed={!internal}
+              onClick={() => switchMode(false)}
+            >
+              <Reply />
+              {t("Reply", "回覆")}
+            </button>
+            {staff && (
+              <button
+                type="button"
+                aria-pressed={internal}
+                onClick={() => switchMode(true)}
+              >
+                <LockKeyhole />
+                {t("Internal note", "內部備註")}
+              </button>
+            )}
+          </div>
+          {articles.value && articles.value.length > 0 && (
+            <select
+              aria-label={t("Insert article", "插入文章")}
+              value=""
+              onChange={(e) => {
+                const article = articles.value?.find(
+                  (a) => a.id === Number(e.target.value),
+                );
+                if (article) write(draft + (draft ? "\n" : "") + article.body);
+              }}
+            >
+              <option value="">{t("Insert article", "插入文章")}</option>
+              {articles.value
+                .filter((a) => !a.internal || internal)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.title}
+                  </option>
+                ))}
+            </select>
+          )}
+        </div>
+        {articles.notice}
+        <label>
+          {internal
+            ? t("Visible to support staff only", "僅客服人員可見")
+            : t("Public reply", "公開回覆")}
+          <textarea
+            ref={area}
+            rows={5}
+            name="body"
+            value={draft}
+            onChange={(e) => write(e.target.value)}
+            maxLength={40000}
+            onKeyDown={(e) => {
+              if (
+                (e.ctrlKey || e.metaKey) &&
+                e.key === "Enter" &&
+                (draft.trim() || file)
+              ) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
+        </label>
+        <div className="bar">
+          <label className="file">
+            <Paperclip />
+            {file || t("Attach file · 5 MiB", "附加檔案 · 5 MiB")}
+            <input
+              type="file"
+              key={String(internal)}
+              name="file"
+              onChange={(e) => setFile(e.target.files?.[0]?.name ?? "")}
+            />
+          </label>
+          <button
+            className="primary"
+            type="submit"
+            disabled={!draft.trim() && !file}
+          >
+            <Send />
+            {internal ? t("Add note", "新增備註") : t("Send reply", "傳送回覆")}
+          </button>
+        </div>
+      </Form>
+    </section>
+  );
+}
+function TicketDetail({ id }: { id: number }) {
+  const { value: row, notice } = useData<Conversation>("tickets/" + id);
+  const [editing, edit] = useState<Ticket | null>(null);
+  const staff = useStaff();
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (
+        e.key === "r" &&
+        !document.querySelector("dialog[open]") &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        !(e.target as HTMLElement).closest("input,select,textarea")
+      ) {
+        e.preventDefault();
+        document
+          .querySelector<HTMLTextAreaElement>("textarea[name=body]")
+          ?.focus();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
+  if (!row) return notice;
+  return (
+    <>
+      {notice}
+      <Heading back="tickets" title={"#" + row.id + " " + row.subject}>
+        <Badge value={row.status} />
+      </Heading>
+      <div className="split conversation">
+        <div className="stack">
+          <section className="panel">
+            <article className="entry">
+              <div className="bar">
+                <strong>{row.requester}</strong>
+                <small>{date(row.created_at)}</small>
+              </div>
+              <p className="prose">{row.body}</p>
+            </article>
+            {row.messages.map((m) => (
+              <article
+                key={m.id}
+                className={"entry " + (m.internal ? "note" : "")}
+              >
+                <div className="bar">
+                  <span className="row">
+                    <strong>{m.author}</strong>
+                    {m.internal && (
+                      <span className="row">
+                        <LockKeyhole />
+                        {t("Internal note", "內部備註")}
+                      </span>
+                    )}
+                  </span>
+                  <small>{date(m.created_at)}</small>
+                </div>
+                <p className="prose">{m.body}</p>
+                {m.filename && (
+                  <a className="row" download href={"/api/files/" + m.id}>
+                    <FileDown />
+                    {m.filename}
+                  </a>
+                )}
+              </article>
+            ))}
+          </section>
+          <Composer id={row.id} />
+          {staff && <History entries={row.history} />}
+        </div>
+        <aside className="panel">
+          <div className="bar">
+            <h2>{t("Ticket details", "工單資訊")}</h2>
+            {staff && (
+              <button onClick={() => edit(row)}>
+                <Pencil />
+                {t("Edit", "編輯")}
+              </button>
+            )}
+          </div>
+          <dl>
+            <dt>{t("Requester", "申請人")}</dt>
+            <dd>{row.requester}</dd>
+            <dt>{t("Assigned to", "負責人")}</dt>
+            <dd>{row.assignee ?? t("Unassigned", "尚未指派")}</dd>
+            <dt>{t("Priority", "優先度")}</dt>
+            <dd>
+              <Badge value={row.priority} />
+            </dd>
+            <dt>{t("Category", "分類")}</dt>
+            <dd>{row.category}</dd>
+            <dt>{t("Asset", "資產")}</dt>
+            <dd>
+              {row.asset_id ? (
+                <a href={"#assets/" + row.asset_id}>{row.asset_tag}</a>
+              ) : (
+                "—"
+              )}
+            </dd>
+            <dt>
+              <Clock /> {t("SLA due", "SLA 到期")}
+            </dt>
+            <dd>
+              <Due row={row} />
+            </dd>
+            {row.resolved_at && (
+              <>
+                <dt>{t("Resolved", "解決時間")}</dt>
+                <dd>{date(row.resolved_at)}</dd>
+              </>
+            )}
+          </dl>
+          {!staff && (
+            <div className="pad">
+              <Form
+                onSave={async () => {
+                  await api("tickets/" + id, "PATCH", {
+                    version: row.version,
+                    status: open(row) ? "Closed" : "Open",
+                  });
+                }}
+              >
+                <button type="submit">
+                  {open(row)
+                    ? t("Close ticket", "關閉工單")
+                    : t("Reopen ticket", "重新開啟")}
+                </button>
+              </Form>
+            </div>
+          )}
+        </aside>
+      </div>
+      {editing && (
+        <Dialog title={t("Edit ticket", "編輯工單")} close={() => edit(null)}>
+          <TicketForm record={editing} done={() => edit(null)} />
+        </Dialog>
+      )}
+    </>
+  );
+}
+export function Tickets({
+  id,
+  params,
+}: {
+  id?: string;
+  params: URLSearchParams;
+}) {
+  if (id === "new")
+    return (
+      <>
+        <Heading back="tickets" title={t("New ticket", "新增工單")} />
+        <section className="panel pad narrow">
+          <TicketForm asset={params.get("asset")} />
+        </section>
+      </>
+    );
+  if (id) return <TicketDetail id={Number(id)} />;
+  return <TicketList params={params} />;
+}

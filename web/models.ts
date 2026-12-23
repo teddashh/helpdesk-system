@@ -1,0 +1,121 @@
+export const priorities = ["Low", "Normal", "High", "Urgent"] as const;
+export const statuses = ["Open", "Pending", "Resolved", "Closed"] as const;
+export const kinds = [
+  "Hardware",
+  "License",
+  "Accessory",
+  "Consumable",
+  "Component",
+] as const;
+export const assetStatuses = [
+  "Ready",
+  "Deployed",
+  "Pending",
+  "Repair",
+  "Retired",
+] as const;
+export const roles = ["requester", "agent", "admin"] as const;
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: (typeof roles)[number];
+  active: boolean;
+}
+export interface Ticket {
+  id: number;
+  subject: string;
+  body: string;
+  category: string;
+  priority: (typeof priorities)[number];
+  status: (typeof statuses)[number];
+  requester: string;
+  requester_id: number;
+  assignee: string | null;
+  assignee_id: number | null;
+  asset_id: number | null;
+  asset_tag: string | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  due_at: string;
+  resolved_at: string | null;
+}
+interface HistoryEntry {
+  action: string;
+  author?: string | null;
+  actor_name?: string | null;
+  data: Record<string, unknown>;
+  created_at: string;
+}
+export interface Conversation extends Ticket {
+  messages: {
+    id: number;
+    author: string;
+    body: string;
+    internal: boolean;
+    created_at: string;
+    filename: string | null;
+  }[];
+  history: HistoryEntry[];
+}
+export interface Article {
+  id: number;
+  title: string;
+  body: string;
+  internal: boolean;
+  created_at: string;
+}
+export interface Asset {
+  id: number;
+  tag: string;
+  name: string;
+  serial: string | null;
+  model: string | null;
+  category: string | null;
+  location: string | null;
+  status: (typeof assetStatuses)[number];
+  assigned_to: number | null;
+  assigned_name: string | null;
+  kind: (typeof kinds)[number];
+  quantity: number;
+  available: number;
+  unavailable: number;
+  updated_at: string;
+  last_audit: string | null;
+  next_audit: string | null;
+  version: number;
+}
+export interface RecordDetail extends Asset {
+  installed?: {
+    id: number;
+    tag: string;
+    name: string;
+    kind: string;
+    quantity: number;
+  }[];
+  details: Record<string, unknown>;
+  allocations: {
+    id: number;
+    user_id: number | null;
+    user_name: string | null;
+    asset_id: number | null;
+    asset_tag: string | null;
+    quantity: number;
+    checked_out: string;
+    due_at: string | null;
+  }[];
+  history: HistoryEntry[];
+  tickets: Pick<Ticket, "id" | "subject" | "status">[];
+}
+export interface Settings {
+  integrations: {
+    name: string;
+    state: string;
+    message: string;
+    updated_at: string;
+  }[];
+  smtp: boolean;
+  failed: number;
+  sla: Record<Ticket["priority"], number>;
+}

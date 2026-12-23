@@ -1,0 +1,168 @@
+import { chromium, type Page } from "@playwright/test";
+import { Pool } from "pg";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdir } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+const url = new URL(process.env.TEST_DATABASE_URL || "");
+assert.ok(url.pathname.endsWith("_test"));
+const db = new Pool({ connectionString: url.href });
+const schema = "ui_" + randomUUID().replaceAll("-", "");
+const port = Number(process.env.TEST_PORT || 3467);
+const host = "http://127.0.0.1:" + port;
+const password = randomUUID();
+const email = "agent@example.org";
+await db.query("create schema " + schema);
+url.searchParams.set("options", "-c search_path=" + schema);
+const child = spawn(process.execPath, ["dist/server/main.js"], {
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    PORT: String(port),
+    ADMIN_EMAIL: email,
+    ADMIN_PASSWORD: password,
+    DATABASE_URL: url.href,
+    SMTP_HOST: "",
+    PUBLIC_URL: host,
+    HOST: "127.0.0.1",
+  },
+});
+const browser = await chromium.launch();
+const dir = "test-results";
+const errors: string[] = [];
+async function shot(page: Page, label: string) {
+  await page.screenshot({ path: dir + "/" + label + ".png", fullPage: true });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+    false,
+    "Overflow " + label,
+  );
+}
+try {
+  await mkdir(dir, { recursive: true });
+  for (let i = 0; i < 80; i++) {
+    if ((await fetch(host + "/healthz").catch(() => null))?.ok) break;
+    assert.equal(child.exitCode, null);
+    await delay(250);
+  }
+  for (const width of [1440, 768, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    page.setDefaultTimeout(30000);
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("response", (res) => {
+      if (res.status() >= 400 && !res.url().endsWith("/api/me"))
+        errors.push(res.status() + " " + res.url());
+    });
+    const input = (key: string) => page.locator('[name="' + key + '"]');
+    const submit = () =>
+      page.locator("form button[type=submit]").last().click();
+    const navigate = async (path: string) => {
+      await page.goto(host + "/#" + path);
+    };
+    try {
+      await page.goto(host);
+      await page.locator("input[type=email]").fill(email);
+      await page.locator("input[type=password]").fill(password);
+      await submit();
+      await page.locator(".stats").waitFor();
+      await shot(page, "dashboard-" + width);
+      await navigate("assets/new");
+      await input("tag").fill("IT-" + width);
+      await input("name").fill("Engineering laptop");
+      await input("model").fill("T14");
+      await input("serial").fill("LAP" + width);
+      await submit();
+      await page.waitForURL(/#assets\/\d+$/);
+      const assetId = page.url().split("/").at(-1)!;
+      await page
+        .getByRole("button", { name: "Check out", exact: true })
+        .first()
+        .click();
+      await input("user_id").selectOption({ index: 1 });
+      await submit();
+      await page.locator("dialog").waitFor({ state: "hidden" });
+      await page
+        .getByRole("button", { name: "Check in", exact: true })
+        .first()
+        .waitFor();
+      await shot(page, "issued-" + width);
+      await navigate("tickets/new?asset=" + assetId);
+      await input("subject").fill("Display fails to wake " + width);
+      await input("body").fill("After undocking and reconnecting.");
+      await input("asset_id").selectOption(assetId);
+      await input("priority").selectOption("High");
+      await submit();
+      await page.waitForURL(/#tickets\/\d+$/);
+      await input("body").fill("Please check the dock.");
+      await input("file").setInputFiles({
+        name: "status.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Checked"),
+      });
+      const posted = page.waitForResponse(
+        (result) =>
+          result.url().endsWith("/messages") &&
+          result.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "Send reply" }).click();
+      assert.equal((await posted).status(), 200);
+      await page
+        .locator("article")
+        .getByText("Please check the dock.", { exact: true })
+        .first()
+        .waitFor();
+      await page.reload();
+      await page
+        .locator("article")
+        .getByText("Please check the dock.", { exact: true })
+        .first()
+        .waitFor();
+      await shot(page, "ticket-" + width);
+      await navigate("assets/" + assetId);
+      await page
+        .getByText("Display fails to wake " + width, { exact: false })
+        .first()
+        .waitFor();
+      await page
+        .getByRole("button", { name: "Check in", exact: true })
+        .first()
+        .click();
+      await submit();
+      await page.locator("dialog").waitFor({ state: "hidden" });
+      await page
+        .getByRole("button", { name: "Check out", exact: true })
+        .first()
+        .waitFor();
+      await navigate("assets");
+      await page.locator("table").first().waitFor();
+      await shot(page, "inventory-" + width);
+      console.log(
+        "PASS",
+        width,
+        "login, asset issue, ticket link, reply, upload, reload, return",
+      );
+    } catch (e) {
+      await page.screenshot({ path: dir + "/failure.png", fullPage: true });
+      console.error(
+        (await page.locator("body").innerText()).slice(-600),
+        errors,
+      );
+      throw e;
+    } finally {
+      await page.close();
+    }
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  if (child.exitCode === null) {
+    child.kill("SIGTERM");
+    await once(child, "exit");
+  }
+  await db.query("drop schema " + schema + " cascade");
+  await db.end();
+}

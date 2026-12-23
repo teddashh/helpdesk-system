@@ -1,0 +1,1038 @@
+import { useState, useRef, useEffect } from "react";
+import {
+  ArrowDownToLine,
+  ArrowUpDown,
+  ClipboardCheck,
+  Download,
+  Pencil,
+  Plus,
+  Printer,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import QRCode from "qrcode";
+import {
+  assetStatuses,
+  kinds,
+  type Asset,
+  type RecordDetail,
+  type User,
+} from "./models.js";
+import {
+  api,
+  Badge,
+  date,
+  Dialog,
+  Empty,
+  Form,
+  Heading,
+  History,
+  label,
+  Options,
+  Pager,
+  SearchBox,
+  t,
+  text,
+  useData,
+  useStaff,
+} from "./ui.js";
+import { NewTicket } from "./tickets.js";
+
+const checkOut = t("Check out", "借出");
+const checkIn = t("Check in", "歸還");
+const audit = t("Audit", "盤點");
+const status = t("Status", "狀態");
+const available = t("Available", "可用數量");
+const quantity = t("Quantity", "數量");
+const target = t("Assigned to", "配發對象");
+const tag = t("Asset tag", "資產編號");
+const kind = t("Type", "類型");
+const name = t("Asset name", "資產名稱");
+const fields = {
+  model: t("Model", "型號"),
+  serial: t("Serial", "序號"),
+  category: t("Category", "分類"),
+  location: t("Location", "位置"),
+};
+const columns = {
+  tag,
+  name,
+  kind,
+  ...fields,
+  status,
+  assigned_name: target,
+  quantity,
+  available,
+  next_audit: t("Next audit", "下次盤點"),
+};
+const optionalFields = Object.keys(fields) as (keyof typeof fields)[];
+const keys = Object.keys(columns) as (keyof typeof columns)[];
+const deployable = (asset: Asset) =>
+  asset.available > 0 && ["Ready", "Deployed"].includes(asset.status);
+
+function download(records: Asset[]) {
+  function cell(value: unknown) {
+    const raw = String(value ?? "");
+    const protectedText = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
+    return '"' + protectedText.replace(/"/g, '""') + '"';
+  }
+  const rows = [
+    Object.values(columns).map(cell),
+    ...records.map((a) => keys.map((k) => cell(a[k]))),
+  ];
+  const file = new Blob(
+    ["\ufeff", rows.map((row) => row.join(",")).join("\r\n")],
+    { type: "text/csv;charset=utf-8" },
+  );
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download =
+    "relay-assets-" + new Date().toISOString().slice(0, 10) + ".csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function AssetForm({
+  asset,
+  initial,
+  close,
+}: {
+  asset?: RecordDetail;
+  initial?: string | null;
+  close?: () => void;
+}) {
+  const [type, choose] = useState<string>(
+    asset?.kind ?? kinds.find((k) => k === initial) ?? "Hardware",
+  );
+  const [custom, update] = useState(() =>
+    Object.entries(asset?.details ?? {})
+      .filter(
+        ([k, v]) =>
+          typeof v === "string" && !/^(source_(id|table)$|intune\.)/i.test(k),
+      )
+      .map(([key, value], index) => ({ id: index, key, value: String(value) })),
+  );
+  const [counter, setCounter] = useState(custom.length);
+  return (
+    <Form
+      onSave={async (data) => {
+        const customEntries = custom.map((f) => [
+          text(data, "key" + f.id),
+          text(data, "value" + f.id),
+        ]);
+        if (new Set(customEntries.map(([k]) => k)).size !== custom.length)
+          throw new Error(
+            t(
+              "Choose a unique name for each custom field.",
+              "自訂欄位名稱不可重複。",
+            ),
+          );
+        const patch = {
+          tag: text(data, "tag"),
+          name: text(data, "name"),
+          ...Object.fromEntries(optionalFields.map((k) => [k, text(data, k)])),
+          quantity: type === "Hardware" ? 1 : Number(data.get("quantity")),
+          ...(asset?.status === "Deployed"
+            ? {}
+            : { status: text(data, "status") }),
+          details: Object.fromEntries(customEntries),
+        };
+        if (asset) {
+          await api("assets/" + asset.id, "PATCH", {
+            ...patch,
+            version: asset.version,
+          });
+          close?.();
+        } else {
+          const row = await api<{ id: number }>("assets", "POST", {
+            ...patch,
+            kind: type,
+          });
+          location.hash = "assets/" + row.id;
+        }
+      }}
+    >
+      <div className="fields">
+        <label>
+          {tag}
+          <input
+            name="tag"
+            required
+            maxLength={191}
+            defaultValue={asset?.tag}
+          />
+        </label>
+        <label>
+          {name}
+          <input
+            name="name"
+            required
+            maxLength={255}
+            defaultValue={asset?.name}
+          />
+        </label>
+        <label>
+          {kind}
+          <select
+            name="kind"
+            value={type}
+            disabled={!!asset}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <Options values={kinds} />
+          </select>
+        </label>
+        <label>
+          {status}
+          <select
+            name="status"
+            defaultValue={asset?.status ?? "Ready"}
+            disabled={asset?.status === "Deployed"}
+          >
+            <Options
+              values={assetStatuses.filter(
+                (s) => s !== "Deployed" || asset?.status === "Deployed",
+              )}
+            />
+          </select>
+        </label>
+        {optionalFields.map((field) => (
+          <label key={field}>
+            {fields[field]}
+            <input
+              name={field}
+              maxLength={256}
+              defaultValue={asset?.[field] ?? ""}
+            />
+          </label>
+        ))}
+        {type !== "Hardware" && (
+          <label>
+            {quantity}
+            <input
+              type="number"
+              name="quantity"
+              min={1}
+              max={1000000000}
+              required
+              defaultValue={asset?.quantity ?? 1}
+            />
+          </label>
+        )}
+      </div>
+      <div className="bar">
+        <h2>{t("Custom fields", "自訂欄位")}</h2>
+        <button
+          type="button"
+          onClick={() => {
+            update([...custom, { id: counter, key: "", value: "" }]);
+            setCounter(counter + 1);
+          }}
+        >
+          <Plus />
+          {t("Add field", "新增欄位")}
+        </button>
+      </div>
+      {custom.map((f) => (
+        <div className="custom" key={f.id}>
+          <label>
+            {t("Field", "欄位名")}
+            <input
+              required
+              name={"key" + f.id}
+              defaultValue={f.key}
+              readOnly={!!f.key}
+              maxLength={128}
+            />
+          </label>
+          <label>
+            {t("Value", "內容")}
+            <input
+              name={"value" + f.id}
+              defaultValue={f.value}
+              maxLength={4000}
+            />
+          </label>
+          {!f.key && (
+            <button
+              className="danger"
+              aria-label={t("Remove field", "移除欄位")}
+              type="button"
+              onClick={() => update(custom.filter((item) => item !== f))}
+            >
+              <Trash2 />
+            </button>
+          )}
+        </div>
+      ))}
+      <div className="row end">
+        <button className="primary" type="submit">
+          {asset
+            ? t("Save changes", "儲存變更")
+            : t("Create asset", "建立資產")}
+        </button>
+      </div>
+    </Form>
+  );
+}
+
+type Action =
+  | { mode: "checkout" | "audit"; asset: Asset }
+  | {
+      mode: "checkin";
+      asset: Asset;
+      allocation: RecordDetail["allocations"][number];
+    };
+function Operation({ action, close }: { action: Action; close: () => void }) {
+  const { mode, asset } = action;
+  const [assign, setAssign] = useState("user");
+  const people = useData<User[]>(
+    mode === "checkout" && assign === "user" ? "users" : "",
+  );
+  const assets = useData<Asset[]>(
+    mode === "checkout" && assign === "asset" ? "assets" : "",
+  );
+  const title =
+    mode === "checkout" ? checkOut : mode === "audit" ? audit : checkIn;
+  return (
+    <Dialog title={title + " · " + asset.tag} close={close}>
+      <p>{asset.name}</p>
+      <Form
+        onSave={async (data) => {
+          const version = asset.version,
+            note = text(data, "note");
+          const update =
+            mode === "checkout"
+              ? {
+                  ...(assign === "location"
+                    ? { target_location: text(data, "target_location") }
+                    : { [assign + "_id"]: Number(data.get(assign + "_id")) }),
+                  quantity: Number(data.get("quantity")),
+                  due_at: text(data, "due_at"),
+                }
+              : action.mode === "checkin"
+                ? {
+                    allocation_id: action.allocation.id,
+                    quantity: Number(data.get("quantity")),
+                  }
+                : {
+                    location: text(data, "location"),
+                    next_audit: text(data, "next_audit"),
+                  };
+          await api("assets/" + asset.id + "/" + mode, "POST", {
+            ...update,
+            version,
+            note,
+          });
+          close();
+        }}
+      >
+        {mode === "checkout" && (
+          <>
+            <label>
+              {t("Check out to", "借出給")}
+              <select
+                name="target"
+                value={assign}
+                onChange={(e) => setAssign(e.target.value)}
+              >
+                <option value="user">{t("Person", "人員")}</option>
+                <option value="asset">{t("Hardware", "硬體")}</option>
+                <option value="location">{fields.location}</option>
+              </select>
+            </label>
+            {people.notice}
+            {assets.notice}
+            {assign === "user" && (
+              <label>
+                {t("Person", "人員")}
+                <select required name="user_id" defaultValue="">
+                  <option value="">{t("Select a person", "請選擇人員")}</option>
+                  {people.value
+                    ?.filter((p) => p.active)
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} · {u.email}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {assign === "asset" && (
+              <label>
+                {t("Hardware", "硬體")}
+                <select required name="asset_id" defaultValue="">
+                  <option value="">{t("Select hardware", "請選擇硬體")}</option>
+                  {assets.value
+                    ?.filter(
+                      (a) =>
+                        a.kind === "Hardware" &&
+                        a.id !== asset.id &&
+                        a.status !== "Retired",
+                    )
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.tag} · {a.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {assign === "location" && (
+              <label>
+                {fields.location}
+                <input required name="target_location" maxLength={256} />
+              </label>
+            )}
+            <label>
+              {quantity}
+              <input
+                name="quantity"
+                type="number"
+                required
+                min={1}
+                max={asset.available}
+                defaultValue={1}
+              />
+            </label>
+            {asset.kind !== "Consumable" ? (
+              <label>
+                {t("Expected check-in", "預計歸還日")}
+                <input type="date" name="due_at" />
+              </label>
+            ) : (
+              <p>
+                {t(
+                  "Issued consumables cannot be returned.",
+                  "耗材領用後無法歸還。",
+                )}
+              </p>
+            )}
+          </>
+        )}
+        {action.mode === "checkin" && (
+          <>
+            <p>{action.allocation.user_name ?? action.allocation.asset_tag}</p>
+            <label>
+              {quantity}
+              <input
+                type="number"
+                required
+                min={1}
+                max={action.allocation.quantity}
+                defaultValue={action.allocation.quantity}
+                name="quantity"
+              />
+            </label>
+          </>
+        )}
+        {mode === "audit" && (
+          <>
+            <label>
+              {fields.location}
+              <input
+                name="location"
+                defaultValue={asset.location ?? ""}
+                maxLength={256}
+              />
+            </label>
+            <label>
+              {columns.next_audit}
+              <input
+                type="date"
+                name="next_audit"
+                defaultValue={asset.next_audit ?? ""}
+              />
+            </label>
+          </>
+        )}
+        <label>
+          {t("Note", "備註")}
+          <textarea name="note" maxLength={2000} rows={3} />
+        </label>
+        <button type="submit" className="primary">
+          {title}
+        </button>
+      </Form>
+    </Dialog>
+  );
+}
+function BulkAudit({
+  records,
+  close,
+}: {
+  records: Asset[];
+  close: () => void;
+}) {
+  const [result, setResult] = useState<string[] | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [running, setRunning] = useState(false);
+  return (
+    <Dialog
+      title={audit + " · " + records.length}
+      close={() => {
+        if (!running) close();
+      }}
+    >
+      {result ? (
+        <>
+          <p role="status">
+            {records.length - result.length} / {records.length}{" "}
+            {t("saved", "已儲存")}
+          </p>
+          {result.map((line) => (
+            <p key={line} className="danger">
+              {line}
+            </p>
+          ))}
+          <button onClick={close}>{t("Done", "完成")}</button>
+        </>
+      ) : (
+        <Form
+          onSave={async (data) => {
+            setRunning(true);
+            const failed: string[] = [];
+            for (const [i, asset] of records.entries()) {
+              try {
+                await api("assets/" + asset.id + "/audit", "POST", {
+                  version: asset.version,
+                  note: text(data, "note"),
+                  ...(data.get("next_audit")
+                    ? { next_audit: data.get("next_audit") }
+                    : {}),
+                });
+              } catch (e) {
+                failed.push(asset.tag + " · " + String(e));
+              }
+              setProgress(i + 1);
+            }
+            setRunning(false);
+            setResult(failed);
+          }}
+        >
+          <p className="prose">{records.map((a) => a.tag).join(", ")}</p>
+          <label>
+            {columns.next_audit}
+            <input type="date" name="next_audit" />
+          </label>
+          <label>
+            {t("Note", "備註")}
+            <textarea name="note" rows={3} maxLength={2000} />
+          </label>
+          {progress > 0 && <progress max={records.length} value={progress} />}
+          <button type="submit" className="primary">
+            {t("Confirm audit", "確認盤點")}
+          </button>
+        </Form>
+      )}
+    </Dialog>
+  );
+}
+
+function AssetList({ params }: { params: URLSearchParams }) {
+  const { value: items, notice } = useData<Asset[]>("assets");
+  const staff = useStaff();
+  const [query, search] = useState("");
+  const [type, setType] = useState(params.get("kind") ?? "");
+  const [state, setStatus] = useState(params.get("status") ?? "");
+  const [action, setAction] = useState<Action | null>(null);
+  const [batch, setBatch] = useState<Asset[] | null>(null);
+  const [chosen, choose] = useState<number[]>([]);
+  const [order, sort] = useState<keyof Asset>("updated_at");
+  const [asc, ascending] = useState(false);
+  const [hidden, hide] = useState<string[]>([
+    "category",
+    "quantity",
+    "next_audit",
+  ]);
+  const visible = keys.filter((k) => !hidden.includes(k));
+  const filtered =
+    items
+      ?.filter(
+        (a) =>
+          (!type || a.kind === type) &&
+          (!state || a.status === state) &&
+          keys
+            .map((k) => a[k])
+            .join(" ")
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+      )
+      .sort(
+        (a, b) =>
+          String(a[order] ?? "").localeCompare(
+            String(b[order] ?? ""),
+            undefined,
+            { numeric: true },
+          ) * (asc ? 1 : -1),
+      ) ?? [];
+  const selected = filtered.filter((a) => chosen.includes(a.id));
+  return (
+    <>
+      <Heading
+        title={staff ? t("Assets", "資產管理") : t("My assets", "我的資產")}
+      >
+        {staff && (
+          <a href={"#assets/new?kind=" + type} className="button primary">
+            <Plus />
+            {t("New asset", "新增資產")}
+          </a>
+        )}
+      </Heading>
+      <section className="panel">
+        <div className="toolbar">
+          <SearchBox
+            value={query}
+            change={search}
+            hint={t("Search by tag, serial or person", "搜尋編號、序號或人員")}
+          />
+          <select
+            aria-label={kind}
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+          >
+            <option value="">{t("All types", "所有類型")}</option>
+            <Options values={kinds} />
+          </select>
+          <select
+            aria-label={status}
+            value={state}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">{t("All statuses", "所有狀態")}</option>
+            <Options values={assetStatuses} />
+          </select>
+          <details className="column-options">
+            <summary>{t("Columns", "顯示欄位")}</summary>
+            <div className="stack">
+              {keys
+                .filter((k) => k !== "tag")
+                .map((k) => (
+                  <label className="row" key={k}>
+                    <input
+                      type="checkbox"
+                      checked={!hidden.includes(k)}
+                      onChange={(e) =>
+                        hide(
+                          e.target.checked
+                            ? hidden.filter((f) => f !== k)
+                            : [...hidden, k],
+                        )
+                      }
+                    />
+                    {columns[k]}
+                  </label>
+                ))}
+            </div>
+          </details>
+          <button
+            disabled={!filtered.length}
+            onClick={() => download(selected.length ? selected : filtered)}
+          >
+            <Download />
+            {t("Export CSV", "匯出 CSV")}
+            {selected.length ? " (" + selected.length + ")" : ""}
+          </button>
+          {staff && selected.length > 0 && (
+            <button onClick={() => setBatch(selected)}>
+              <ClipboardCheck />
+              {audit} ({selected.length})
+            </button>
+          )}
+        </div>
+        {notice}
+        {items && (
+          <Pager
+            key={JSON.stringify([type, state, query, order, asc])}
+            items={filtered}
+            render={(slice) => (
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      {staff && (
+                        <th>
+                          <input
+                            type="checkbox"
+                            aria-label={t("Select page", "選取整頁")}
+                            checked={slice.every((a) => chosen.includes(a.id))}
+                            onChange={(e) =>
+                              choose(
+                                e.target.checked
+                                  ? [
+                                      ...new Set([
+                                        ...chosen,
+                                        ...slice.map((a) => a.id),
+                                      ]),
+                                    ]
+                                  : chosen.filter(
+                                      (id) => !slice.some((a) => a.id === id),
+                                    ),
+                              )
+                            }
+                          />
+                        </th>
+                      )}
+                      {visible.map((k) => (
+                        <th
+                          key={k}
+                          aria-sort={
+                            k === order
+                              ? asc
+                                ? "ascending"
+                                : "descending"
+                              : "none"
+                          }
+                        >
+                          <button
+                            type="button"
+                            className="bare"
+                            onClick={() => {
+                              sort(k);
+                              ascending(k === order ? !asc : true);
+                            }}
+                          >
+                            {columns[k]}
+                            <ArrowUpDown size={13} />
+                          </button>
+                        </th>
+                      ))}
+                      {staff && <th>{t("Actions", "操作")}</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {slice.map((asset) => (
+                      <tr key={asset.id}>
+                        {staff && (
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={asset.tag}
+                              checked={chosen.includes(asset.id)}
+                              onChange={(e) =>
+                                choose(
+                                  e.target.checked
+                                    ? [...chosen, asset.id]
+                                    : chosen.filter((id) => id !== asset.id),
+                                )
+                              }
+                            />
+                          </td>
+                        )}
+                        {visible.map((k) => (
+                          <td key={k}>
+                            {k === "tag" || k === "name" ? (
+                              <a href={"#assets/" + asset.id}>{asset[k]}</a>
+                            ) : k === "status" ? (
+                              <Badge value={asset[k]} />
+                            ) : k === "kind" ? (
+                              label(asset[k])
+                            ) : k === "available" ? (
+                              asset.available + " / " + asset.quantity
+                            ) : (
+                              (asset[k] ?? "—")
+                            )}
+                          </td>
+                        ))}
+                        {staff && (
+                          <td>
+                            <div className="row nowrap">
+                              {deployable(asset) && (
+                                <button
+                                  onClick={() =>
+                                    setAction({ mode: "checkout", asset })
+                                  }
+                                >
+                                  {checkOut}
+                                </button>
+                              )}
+                              {asset.available <
+                                asset.quantity - asset.unavailable &&
+                                asset.kind !== "Consumable" && (
+                                  <a
+                                    className="button"
+                                    href={"#assets/" + asset.id}
+                                  >
+                                    {checkIn}
+                                  </a>
+                                )}
+                              <button
+                                title={audit}
+                                aria-label={audit + " " + asset.tag}
+                                onClick={() =>
+                                  setAction({ mode: "audit", asset })
+                                }
+                              >
+                                <ClipboardCheck />
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          />
+        )}
+      </section>
+      {action && <Operation action={action} close={() => setAction(null)} />}
+      {batch && (
+        <BulkAudit
+          records={batch}
+          close={() => {
+            setBatch(null);
+            choose([]);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function AssetLabel({ asset }: { asset: Asset }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (canvas.current)
+      void QRCode.toCanvas(
+        canvas.current,
+        location.origin + location.pathname + "#assets/" + asset.id,
+        { width: 128, margin: 2 },
+      ).then(() => setReady(true));
+  }, [asset.id]);
+  return (
+    <div className="tag-label">
+      <div className="print-label">
+        <canvas
+          ref={canvas}
+          aria-label={t("Scan to open this asset", "掃描查看此資產")}
+        />
+        <div>
+          <strong>{asset.tag}</strong>
+          <p>{asset.name}</p>
+        </div>
+      </div>
+      <button disabled={!ready} onClick={() => window.print()}>
+        <Printer />
+        {t("Print label", "列印標籤")}
+      </button>
+    </div>
+  );
+}
+
+function Detail({ id }: { id: number }) {
+  const { value: asset, notice } = useData<RecordDetail>("assets/" + id);
+  const staff = useStaff();
+  const [editing, edit] = useState<RecordDetail | null>(null);
+  const [action, setAction] = useState<Action | null>(null);
+  if (!asset) return notice;
+  return (
+    <>
+      {notice}
+      <Heading back="assets" title={asset.tag + " · " + asset.name}>
+        <NewTicket asset={id} />
+      </Heading>
+      <div className="split">
+        <div className="stack">
+          <section className="panel">
+            <div className="bar">
+              <h2>
+                {t("Assignments", "配發記錄")} ({asset.allocations.length})
+              </h2>
+              {staff && deployable(asset) && (
+                <button onClick={() => setAction({ mode: "checkout", asset })}>
+                  <Upload />
+                  {checkOut}
+                </button>
+              )}
+            </div>
+            {asset.allocations.length ? (
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{target}</th>
+                      <th>{quantity}</th>
+                      <th>{t("Checked out", "借出時間")}</th>
+                      <th>{t("Due", "預計歸還日")}</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {asset.allocations.map((a) => (
+                      <tr key={a.id}>
+                        <td>
+                          {a.asset_id ? (
+                            <a href={"#assets/" + a.asset_id}>{a.asset_tag}</a>
+                          ) : (
+                            (a.user_name ?? a.asset_tag)
+                          )}
+                        </td>
+                        <td>{a.quantity}</td>
+                        <td>{date(a.checked_out)}</td>
+                        <td>{date(a.due_at)}</td>
+                        <td>
+                          {staff && asset.kind !== "Consumable" && (
+                            <button
+                              onClick={() =>
+                                setAction({
+                                  mode: "checkin",
+                                  asset,
+                                  allocation: a,
+                                })
+                              }
+                            >
+                              <ArrowDownToLine />
+                              {checkIn}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty>
+                {t("No current assignments.", "目前尚無配發紀錄。")}
+              </Empty>
+            )}
+          </section>
+          {staff && !!asset.installed?.length && (
+            <section className="panel">
+              <div className="bar">
+                <h2>{t("Installed items", "已安裝項目")}</h2>
+              </div>
+              {asset.installed.map((item, i) => (
+                <a key={i} href={"#assets/" + item.id} className="list-item">
+                  {item.tag} · {item.name}
+                  <strong>× {item.quantity}</strong>
+                </a>
+              ))}
+            </section>
+          )}
+          <section className="panel">
+            <div className="bar">
+              <h2>
+                {t("Linked tickets", "相關工單")} ({asset.tickets.length})
+              </h2>
+            </div>
+            {asset.tickets.length ? (
+              asset.tickets.map((row) => (
+                <a
+                  href={"#tickets/" + row.id}
+                  key={row.id}
+                  className="list-item"
+                >
+                  #{row.id} {row.subject}
+                  <Badge value={row.status} />
+                </a>
+              ))
+            ) : (
+              <Empty>
+                {t("No tickets linked to this asset.", "尚無相關工單。")}
+              </Empty>
+            )}
+          </section>
+          {staff && Object.keys(asset.details).length > 0 && (
+            <details className="panel" open>
+              <summary>{t("Custom fields", "自訂欄位")}</summary>
+              <dl>
+                {Object.entries(asset.details).map(([key, value]) => (
+                  <div key={key}>
+                    <dt>{key}</dt>
+                    <dd>
+                      {typeof value === "object" ? (
+                        <pre>{JSON.stringify(value, null, 2)}</pre>
+                      ) : (
+                        String(value)
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+          {staff && <History entries={asset.history} />}
+        </div>
+        <aside className="panel">
+          <div className="bar">
+            <h2>{t("Asset details", "資產資訊")}</h2>
+            {staff && (
+              <button onClick={() => edit(asset)}>
+                <Pencil />
+                {t("Edit", "編輯")}
+              </button>
+            )}
+          </div>
+          <dl>
+            <dt>{kind}</dt>
+            <dd>{label(asset.kind)}</dd>
+            <dt>{status}</dt>
+            <dd>
+              <Badge value={asset.status} />
+            </dd>
+            {asset.unavailable > 0 && (
+              <>
+                <dt>{t("Unavailable", "不可分配")}</dt>
+                <dd>{asset.unavailable}</dd>
+              </>
+            )}
+            <dt>{available}</dt>
+            <dd>
+              {asset.available} / {asset.quantity}
+            </dd>
+            {optionalFields.map((k) => (
+              <div key={k}>
+                <dt>{fields[k]}</dt>
+                <dd>{asset[k] || "—"}</dd>
+              </div>
+            ))}
+            <dt>{t("Last audit", "最近盤點")}</dt>
+            <dd>{date(asset.last_audit)}</dd>
+            <dt>{columns.next_audit}</dt>
+            <dd>{date(asset.next_audit)}</dd>
+          </dl>
+          {staff && (
+            <div className="row pad">
+              <button onClick={() => setAction({ mode: "audit", asset })}>
+                <ClipboardCheck />
+                {audit}
+              </button>
+            </div>
+          )}
+          <AssetLabel asset={asset} />
+        </aside>
+      </div>
+      {editing && (
+        <Dialog title={t("Edit asset", "編輯資產")} close={() => edit(null)}>
+          <AssetForm asset={editing} close={() => edit(null)} />
+        </Dialog>
+      )}
+      {action && <Operation action={action} close={() => setAction(null)} />}
+    </>
+  );
+}
+
+export function Inventory({
+  id,
+  params,
+}: {
+  id?: string;
+  params: URLSearchParams;
+}) {
+  const staff = useStaff();
+  if (id === "new" && staff)
+    return (
+      <>
+        <Heading back="assets" title={t("New asset", "新增資產")} />
+        <section className="panel pad narrow">
+          <AssetForm initial={params.get("kind")} />
+        </section>
+      </>
+    );
+  if (id) return <Detail id={Number(id)} />;
+  return <AssetList params={params} />;
+}

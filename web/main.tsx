@@ -1,0 +1,361 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  BookOpen,
+  CircleUser,
+  Globe,
+  Headphones,
+  Keyboard,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Monitor,
+  RefreshCw,
+  Settings,
+  Ticket,
+  Users,
+  X,
+} from "lucide-react";
+import type { User } from "./models.js";
+import {
+  api,
+  ApiError,
+  chinese,
+  Dialog,
+  errorText,
+  Form,
+  label,
+  refresh,
+  Session,
+  t,
+  text,
+} from "./ui.js";
+import { Dashboard, Tickets } from "./tickets.js";
+import { Inventory } from "./inventory.js";
+import { Account, Administration, Articles, People } from "./settings.js";
+import "./style.css";
+
+document.documentElement.lang = t("en", "zh-TW");
+
+function Language() {
+  return (
+    <button
+      className="bare"
+      onClick={() => {
+        localStorage.setItem("relay.locale", chinese ? "en" : "zh-TW");
+        location.reload();
+      }}
+    >
+      <Globe />
+      {t("繁中", "English")}
+    </button>
+  );
+}
+function Brand() {
+  return (
+    <a className="brand" href="#dashboard">
+      <Headphones strokeWidth={2.3} />
+      Relay Desk
+    </a>
+  );
+}
+function SignIn({ login }: { login: (u: User) => void }) {
+  return (
+    <main className="signin">
+      <section className="panel">
+        <div className="bar">
+          <Brand />
+          <Language />
+        </div>
+        <div className="stack pad">
+          <h1>{t("Sign in", "登入")}</h1>
+          <Form
+            onSave={async (data) => {
+              const user = await api<User>("login", "POST", {
+                email: text(data, "email"),
+                password: data.get("password"),
+              });
+              login(user);
+            }}
+          >
+            <label>
+              {t("Email", "電子郵件")}
+              <input
+                required
+                type="email"
+                autoComplete="username"
+                name="email"
+                maxLength={254}
+              />
+            </label>
+            <label>
+              {t("Password", "密碼")}
+              <input
+                required
+                type="password"
+                autoComplete="current-password"
+                name="password"
+                maxLength={256}
+              />
+            </label>
+            <button type="submit" className="primary">
+              {t("Sign in", "登入")}
+            </button>
+          </Form>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function Workspace({ user, logout }: { user: User; logout: () => void }) {
+  const [hash, navigate] = useState(location.hash);
+  const [drawer, menu] = useState(false);
+  const [help, showHelp] = useState(false);
+  const [online, connect] = useState(false);
+  const staff = user.role !== "requester",
+    admin = user.role === "admin";
+  const [route, query] = hash.slice(1).split("?");
+  const [section, id] = (route || "dashboard").split("/");
+  const params = new URLSearchParams(query);
+  useEffect(() => {
+    const hashChange = () => {
+      navigate(location.hash);
+      menu(false);
+      showHelp(false);
+      window.scrollTo(0, 0);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") menu(false);
+      if (
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        document.querySelector("dialog[open]") ||
+        (e.target as HTMLElement).closest("input,textarea,select")
+      )
+        return;
+      if (e.key === "?") showHelp(true);
+      if (e.key === "n") location.hash = "tickets/new";
+      if (e.key === "/") {
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+      }
+    };
+    window.addEventListener("hashchange", hashChange);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("hashchange", hashChange);
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
+  useEffect(() => {
+    const stream = new EventSource("/api/events");
+    let pending: number | undefined;
+    const update = () => {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(refresh, 250);
+    };
+    stream.onopen = () => {
+      connect(true);
+      update();
+    };
+    stream.onerror = () => {
+      connect(false);
+      update();
+    };
+    stream.onmessage = update;
+    const heartbeat = window.setInterval(() => {
+      if (stream.readyState !== EventSource.OPEN) update();
+      void api<User>("me")
+        .then((current) => {
+          if (current.id !== user.id || current.role !== user.role)
+            location.reload();
+        })
+        .catch((e) => {
+          if (e instanceof ApiError && e.status === 401) logout();
+        });
+    }, 60000);
+    return () => {
+      stream.close();
+      window.clearTimeout(pending);
+      window.clearInterval(heartbeat);
+    };
+  }, [user, logout]);
+  const entries = [
+    ["dashboard", LayoutDashboard, t("Dashboard", "儀表板"), true],
+    [
+      "tickets",
+      Ticket,
+      staff ? t("Tickets", "工單") : t("My tickets", "我的工單"),
+      true,
+    ],
+    [
+      "assets",
+      Monitor,
+      staff ? t("Assets", "資產管理") : t("My assets", "我的資產"),
+      true,
+    ],
+    ["articles", BookOpen, t("Knowledge base", "知識庫"), true],
+    ["people", Users, t("People", "人員"), staff],
+    ["settings", Settings, t("Settings", "設定"), admin],
+    ["account", CircleUser, t("My account", "我的帳號"), true],
+  ] as const;
+  const valid = !id || id === "new" || /^\d+$/.test(id);
+  const content =
+    section === "tickets" && valid ? (
+      <Tickets params={params} id={id} />
+    ) : section === "assets" && valid ? (
+      <Inventory params={params} id={id} />
+    ) : section === "articles" ? (
+      <Articles />
+    ) : section === "people" && staff ? (
+      <People />
+    ) : section === "settings" && admin ? (
+      <Administration />
+    ) : section === "account" ? (
+      <Account user={user} />
+    ) : section === "dashboard" ? (
+      <Dashboard />
+    ) : (
+      <p>
+        {t("Page unavailable.", "此頁面無法使用。")}{" "}
+        <a href="#dashboard">{t("Dashboard", "儀表板")}</a>
+      </p>
+    );
+  return (
+    <Session.Provider value={user}>
+      <header>
+        <button
+          className="bare hamburger"
+          aria-label={t("Menu", "選單")}
+          aria-expanded={drawer}
+          onClick={() => menu(!drawer)}
+        >
+          {drawer ? <X /> : <Menu />}
+        </button>
+        <Brand />
+        <div className="row tools">
+          <span className="connection" title={t("Live updates", "即時更新")}>
+            <span className={online ? "live" : ""} />
+            {online ? t("Live", "即時") : t("Reconnecting", "重新連線中")}
+          </span>
+          <button
+            className="bare"
+            onClick={refresh}
+            aria-label={t("Refresh", "重新整理")}
+          >
+            <RefreshCw />
+          </button>
+          <button
+            className="bare shortcuts"
+            onClick={() => showHelp(true)}
+            aria-label={t("Keyboard shortcuts", "鍵盤快速鍵")}
+          >
+            <Keyboard />
+          </button>
+          <Language />
+        </div>
+      </header>
+      {drawer && (
+        <button
+          className="scrim"
+          aria-label={t("Close menu", "關閉選單")}
+          onClick={() => menu(false)}
+        />
+      )}
+      <nav className={drawer ? "shown" : ""}>
+        <a href="#account" className="identity" onClick={() => menu(false)}>
+          <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span>
+          <div>
+            {user.name}
+            <small>{label(user.role)}</small>
+          </div>
+        </a>
+        {entries.map(
+          ([path, Icon, title, allowed]) =>
+            allowed && (
+              <a
+                key={path}
+                href={"#" + path}
+                aria-current={section === path ? "page" : undefined}
+                onClick={() => menu(false)}
+              >
+                <Icon />
+                {title}
+              </a>
+            ),
+        )}
+        <Form
+          className="signout"
+          onSave={async () => {
+            await api("logout", "POST");
+            location.hash = "";
+            logout();
+          }}
+        >
+          <button className="bare" type="submit">
+            <LogOut />
+            {t("Sign out", "登出")}
+          </button>
+        </Form>
+      </nav>
+      <main key={hash}>{content}</main>
+      {help && (
+        <Dialog
+          title={t("Keyboard shortcuts", "鍵盤快速鍵")}
+          close={() => showHelp(false)}
+        >
+          {Object.entries({
+            "?": t("Show shortcuts", "顯示快速鍵"),
+            "/": t("Focus search on list pages", "搜尋清單"),
+            N: t("New ticket", "新增工單"),
+            R: t("Focus the ticket editor", "編輯工單回覆"),
+            "Ctrl / ⌘ + Enter": t("Send reply or note", "送出回覆或備註"),
+          }).map(([key, title]) => (
+            <div className="list-item" key={key}>
+              {title}
+              <kbd>{key}</kbd>
+            </div>
+          ))}
+        </Dialog>
+      )}
+    </Session.Provider>
+  );
+}
+function App() {
+  const [user, setUser] = useState<User | null>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const expired = () => setUser(null);
+    api<User>("me")
+      .then(setUser)
+      .catch((e) =>
+        e instanceof ApiError && e.status === 401
+          ? expired()
+          : setError(errorText(e)),
+      );
+    window.addEventListener("relay-expired", expired);
+    return () => window.removeEventListener("relay-expired", expired);
+  }, []);
+  if (error)
+    return (
+      <div className="alert" role="alert">
+        {error}
+        <button onClick={() => location.reload()}>{t("Retry", "重試")}</button>
+      </div>
+    );
+  if (user === undefined)
+    return (
+      <div className="loading" role="status">
+        {t("Loading…", "載入中…")}
+      </div>
+    );
+  return user ? (
+    <Workspace user={user} logout={() => setUser(null)} />
+  ) : (
+    <SignIn login={setUser} />
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

@@ -7,12 +7,14 @@
   },
   "scripts": {
     "test": "tsx --test --test-concurrency=1 test/*.test.ts",
-    "build": "tsc && cp server/*.sql dist/server/",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint server test",
+    "build": "tsc && cp server/*.sql dist/server/ && vite build web --outDir ../dist/web --emptyOutDir",
+    "typecheck": "tsc --noEmit && tsc -p web",
+    "lint": "eslint server test web",
     "check": "npm run build && npm run typecheck && npm run lint && npm test",
     "start": "node dist/server/main.js",
-    "migrate": "node dist/server/migrate.js"
+    "migrate": "node dist/server/migrate.js",
+    "browser": "tsx test/browser.ts",
+    "benchmark": "tsx test/benchmark.ts"
   },
   "keywords": [],
   "author": "teddashh",

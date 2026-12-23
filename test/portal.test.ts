@@ -120,3 +120,87 @@ test("catalog owners can publish forms, persist validated answers as tickets and
   await call(2, "POST", submit, { version: 1, answers: ["HR", ""] }, 409);
   assert.equal((await call(2, "GET", "portal/catalog")).length, 0);
 });
+
+test("equipment requests enforce separation, atomic stock and personal signed custody", async (t) => {
+  const { call, db } = await fixture(t);
+  const { id } = await call(
+    1,
+    "POST",
+    "assets",
+    { tag: "A1", name: "Tablet" },
+    201,
+  );
+  await call(
+    2,
+    "POST",
+    "portal/equipment/" + id + "/request",
+    { note: "Use in field" },
+    409,
+  );
+  await call(1, "PUT", "portal/equipment/" + id, { published: true });
+  const ask = (actor: number) =>
+    call(actor, "POST", "portal/equipment/" + id + "/request", {
+      note: "Use in field",
+    });
+  const path = (n: number) => "portal/requests/" + n;
+  const approve = { decision: "approved", note: "OK" };
+  const my = await ask(1);
+  await call(1, "PUT", path(my.id), approve, 403);
+  await call(1, "PUT", path(my.id), { decision: "cancelled", note: "" });
+  const other = await ask(4);
+  const got = await ask(2);
+  await call(3, "PUT", path(got.id), approve, 403);
+  assert.equal((await call(2, "GET", "portal/requests")).length, 1);
+  await call(1, "PUT", path(got.id), approve);
+  await call(1, "PUT", path(got.id), approve, 409);
+  await call(1, "PUT", path(other.id), approve, 409);
+  await call(1, "PUT", path(other.id), {
+    decision: "rejected",
+    note: "Out of stock",
+  });
+  const [row] = await call(2, "GET", "portal/receipts");
+  assert.equal(row.asset_id, id);
+  const receipt = "portal/receipts/" + row.id;
+  await call(
+    4,
+    "POST",
+    receipt,
+    { signature: "Paul", accepted: true, quantity: 1 },
+    404,
+  );
+  await call(
+    2,
+    "POST",
+    receipt,
+    { signature: "Ruth", accepted: true, quantity: 2 },
+    409,
+  );
+  await call(2, "POST", receipt, {
+    signature: "Ruth",
+    accepted: true,
+    quantity: 1,
+  });
+  await call(
+    2,
+    "POST",
+    receipt,
+    { signature: "Ruth", accepted: true, quantity: 1 },
+    409,
+  );
+  assert.equal((await call(2, "GET", "portal/receipts"))[0].signature, "Ruth");
+  const asset = await call(1, "GET", "assets/" + id);
+  await call(1, "POST", "assets/" + id + "/checkin", {
+    version: asset.version,
+    allocation_id: row.id,
+  });
+  assert.equal(
+    (await db.query("select signature from portal_receipts")).rows[0].signature,
+    "Ruth",
+  );
+  assert.equal(
+    (await call(1, "GET", "portal/requests")).find(
+      (r: { id: number }) => r.id === got.id,
+    ).signature,
+    "Ruth",
+  );
+});

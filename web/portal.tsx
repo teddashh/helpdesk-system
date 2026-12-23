@@ -1,3 +1,4 @@
+import { Equipment, Requests, Receipts } from "./portalEquipment.js";
 import { Catalog } from "./portalCatalog.js";
 import { useState, useContext } from "react";
 import { ShieldCheck, BookOpen, Ticket, Monitor } from "lucide-react";
@@ -107,6 +108,9 @@ export function Portal() {
   const tab = location.hash.split("/")[1] || "catalog";
   const links = [
     ["catalog", t("Services", "服務目錄"), true],
+    ["equipment", t("Equipment", "設備申請"), true],
+    ["requests", t("Requests", "申請紀錄"), true],
+    ["receipts", t("Receipts", "設備簽收"), true],
     ["permissions", t("Permissions", "權限"), user?.role === "admin"],
   ] as const;
   return (
@@ -135,6 +139,12 @@ export function Portal() {
           </div>
           {tab === "permissions" && user?.role === "admin" ? (
             <Permissions />
+          ) : tab === "equipment" ? (
+            <Equipment manage={value.catalog} />
+          ) : tab === "requests" ? (
+            <Requests review={value.approval} />
+          ) : tab === "receipts" ? (
+            <Receipts />
           ) : (
             <>
               <div className="portal-actions">

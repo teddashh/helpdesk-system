@@ -1,3 +1,4 @@
+import { equipmentRoutes } from "./equipment.js";
 import { catalogRoutes } from "./catalog.js";
 import { portalRoutes, allow } from "./portal.js";
 import { z } from "zod";
@@ -13,6 +14,7 @@ const article = z.strictObject({
 });
 export function settingsRoutes(app: FastifyInstance, db: Pool) {
   portalRoutes(app, db);
+  equipmentRoutes(app, db);
   catalogRoutes(app, db);
   app.get("/api/admin", async (req) => {
     admin(req);

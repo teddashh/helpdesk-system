@@ -30,9 +30,13 @@ const captions = {
     "Review response targets, staff workloads and equipment failures.",
     "檢視回覆時限、客服負載及設備故障。",
   ],
+  new: [
+    "Pick a requester, check their equipment and attach a screenshot before filing.",
+    "選擇申請人，確認名下設備並附上截圖後送出。",
+  ],
   queue: [
-    "Ticket #6 links a display problem to IT-2406.",
-    "工單 #6 的螢幕問題與設備 IT-2406 相關。",
+    "Switch between five views, assign selected tickets or edit priority and category in the grid.",
+    "切換五種檢視，批次指派或在格線編輯優先度與分類。",
   ],
   conversation: [
     "Keep troubleshooting notes separate from public replies.",

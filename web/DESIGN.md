@@ -2,7 +2,7 @@
 
 ## Visual theme
 
-Keep the navigation and actions stable while staff move between support and inventory. Pair a blue application header with a light navigation rail and white work surfaces. Dense tables keep the asset tag, assignee and action in view.
+Keep the navigation and actions stable while staff move between support and inventory. Use a white header with five personal and team views, an understated navigation rail and a compact command bar. The active view has a brand-colored underline. Keep read state visible in the title weight and label status beside its vertical rule. Dense tables keep the asset tag, assignee and action in view.
 
 ## Palette
 

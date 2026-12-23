@@ -26,6 +26,7 @@ try {
       if (locale === "zh-TW") await page.click("#lang");
       for (const key of [
         "queue",
+        "new",
         "conversation",
         "assistant",
         "people",
@@ -72,7 +73,7 @@ try {
     console.log(
       "PASS",
       width,
-      "both languages, 22 screenshots, install actions",
+      "both languages, 24 screenshots, install actions",
     );
   }
   assert.deepEqual(errors, []);

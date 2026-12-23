@@ -39,7 +39,14 @@ Staff can see organization-wide records. Internal notes and their files are rest
 
 ## From a question to a resolution
 
-Employees start at **My tickets → New ticket**. Enter the problem, check **Ask knowledge base**, attach a file and select an assigned device. Use **Service portal** for a form or equipment request. Agents start in the ticket queue. Choose a requester to narrow the device list, switch to **Conversation view**, assign the case and send a reply with a status change. **IT inventory** contains Assets, Licenses and People. Reports, automation and settings are under **More tools**.
+Employees start at **My tickets → New ticket**. Enter the problem, check **Ask knowledge base**, attach a file and select an assigned device. Use **Service portal** for a form or equipment request.
+
+Agents land on **My tickets**. **My overdue**, **Group tickets**, **Unassigned** and **Unread** show active work. Use **Tickets** for the full list. A new message increments the ticket revision for read tracking. Opening your assigned ticket marks that revision read. The toolbar can reverse it.
+
+- Use **New** to select a requester, narrow the asset list and add a screenshot. Configure category suggestions in `.env` with `TICKET_CATEGORIES=Hardware|Software|Network`.
+- Select rows to assign work, copy links or export CSV. With no selection **Export** downloads the current page. **Edit in grid view** saves priority and category in one transaction. A stale row cancels the batch.
+- Reply or add a private note above the conversation. Update the assignment, priority, status or category alongside it. **Tickets** on the conversation returns to your previous view.
+- **IT inventory** contains Assets, Licenses and People. **More tools** holds the conversation view, open tabs, dashboard, service portal and automation. Reports and administrator settings are on the left.
 
 **Email** uses the relay below. With SMTP configured, new inbound tickets receive an acknowledgement. Reply to that email to keep the same ticket. Matching uses Message-ID, In-Reply-To and References. Staff-only notes never enter the notification queue. An authorized public reply can include an attachment. Failed outbound deliveries can be retried from Settings.
 
@@ -135,14 +142,14 @@ npm run test:site
 npm run benchmark
 ```
 
-The core suite passed 44 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
+The core suite passed 47 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
 
 | Endpoint | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 12.72 ms | 18.74 ms |
-| GET /api/assets | 11.79 ms | 14.61 ms |
-| POST /api/tickets | 5.05 ms | 7.10 ms |
-| GET /api/tickets/page?size=25 | 4.54 ms | 6.59 ms |
-| GET /api/assets/page?size=25 | 6.75 ms | 7.53 ms |
+| GET /api/tickets | 13.31 ms | 15.43 ms |
+| GET /api/assets | 12.07 ms | 12.76 ms |
+| POST /api/tickets | 41.58 ms | 41.96 ms |
+| GET /api/tickets/page?size=25 | 5.68 ms | 6.35 ms |
+| GET /api/assets/page?size=25 | 6.25 ms | 7.09 ms |
 
 [MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Relay Desk has its own schema and does not run Snipe-IT plugins.

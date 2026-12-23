@@ -1525,6 +1525,8 @@ function Custody({ asset }: { asset: RecordDetail }) {
         Intune ·{" "}
         {[
           asset.managed || t("Unlinked", "未連結"),
+          asset.observed_at && date(asset.observed_at),
+          asset.legal_hold && t("Frozen record", "保全時紀錄"),
           d["intune.deviceName"],
           d["intune.userPrincipalName"],
           d["intune.complianceState"],

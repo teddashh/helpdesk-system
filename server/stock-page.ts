@@ -54,7 +54,7 @@ function scope(req: FastifyRequest, sql: string) {
   if (who && owner && owner !== who) fail(403, "Cannot search other users");
   const clause = ` AND ($3::text IS NULL OR a.kind=$3) AND ($4::text IS NULL OR a.status=$4) AND
  ($5::integer IS NULL OR a.assigned_to=$5 OR EXISTS(SELECT 1 FROM allocations l WHERE l.asset_id=a.id AND l.user_id=$5))
- AND ($7='' OR a.service_state=$7 OR ($7='Legal Hold' AND a.legal_hold) OR a.details->>'intune.presence'=$7)
+ AND ($7='' OR a.service_state=$7 OR ($7='Legal Hold' AND a.legal_hold) OR coalesce(h.presence,a.details->>'intune.presence')=$7)
  AND ($6='' OR strpos(lower(concat_ws(' ',a.tag,a.name,a.serial,a.model,a.category,a.location,a.kind,a.status,u.name,case when $1::int is null then q.asset_tag end,case when $1::int is null then q.site end)),lower($6))>0)`;
   const dir = asc === "1" ? "asc" : "desc";
   return {

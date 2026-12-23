@@ -82,6 +82,7 @@ export interface Asset {
   service_state?: string;
   legal_hold?: boolean;
   managed?: string;
+  observed_at?: string;
   manufacturer?: string;
   expiry?: string;
   id: number;

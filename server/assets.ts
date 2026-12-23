@@ -90,13 +90,14 @@ const selectAssets = `
 SELECT a.id,a.tag,a.name,a.serial,a.model,a.category,a.location,a.kind,a.status,a.quantity,a.unavailable,a.assigned_to,
  case when $1::int is null then a.service_state end as service_state,
  case when $1::int is null then a.legal_hold end as legal_hold,
- case when $1::int is null then a.details->>'intune.presence' end as managed,
+ case when $1::int is null then coalesce(h.presence,a.details->>'intune.presence') end as managed,
+ case when $1::int is null then h.observed_at end as observed_at,
  case when $1::int is null then a.details->>'expiration_date' end as expiry,
  case when $1::int is null then a.details->>'manufacturer' end as manufacturer,
  a.version,a.updated_at,a.last_audit,a.next_audit::text,
  (a.quantity-a.unavailable-coalesce(q.assigned,0))::int AS available,
  case when $1::integer is null then coalesce(u.name,q.asset_tag,q.site) else u.name end AS assigned_name
-FROM assets a LEFT JOIN users u ON u.id=a.assigned_to
+FROM assets a LEFT JOIN users u ON u.id=a.assigned_to LEFT JOIN held_observations h ON a.legal_hold AND h.asset_id=a.id AND h.version=a.version
 LEFT JOIN LATERAL(
  SELECT sum(l.quantity) AS assigned, max(target.tag) AS asset_tag, max(l.target_location) AS site,
  bool_or(l.user_id=$1) AS mine FROM allocations l LEFT JOIN assets target ON target.id=l.target_asset_id WHERE l.asset_id=a.id

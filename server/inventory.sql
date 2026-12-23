@@ -133,3 +133,8 @@ END;
 $$;
 CREATE OR REPLACE TRIGGER custody_guard BEFORE INSERT OR UPDATE OR DELETE ON allocations
  FOR EACH ROW EXECUTE FUNCTION custody_guard();
+
+CREATE TABLE IF NOT EXISTS held_observations (
+ asset_id int PRIMARY KEY REFERENCES assets ON DELETE CASCADE,version int NOT NULL,
+ presence text NOT NULL CHECK(presence IN ('Managed','Missing')), observed_at timestamptz NOT NULL DEFAULT now()
+);

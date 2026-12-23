@@ -36,6 +36,12 @@ test("custodians are independent of access and holds prevent even indirect trans
   await call("POST", p + "/lifecycle", change, 409);
   const item = await call("GET", p);
   assert.equal(item.legal_hold, true);
+  await db.query(
+    "insert into held_observations(asset_id,version,presence) values($1,$2,'Missing')",
+    [a.id, item.version],
+  );
+  assert.equal((await call("GET", p)).managed, "Missing");
+  assert.equal((await call("GET", "assets/page?service=Missing")).total, 1);
   assert.equal((await call("GET", "assets/page?service=Legal+Hold")).total, 1);
   await call(
     "POST",

@@ -1,3 +1,4 @@
+import { maintenanceRoutes } from "./stock-service.js";
 import { pageRoutes } from "./stock-page.js";
 import { staff, idParam, audit as record } from "./auth.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -193,6 +194,7 @@ export async function assign(
 }
 
 export function assetRoutes(app: FastifyInstance, db: Pool) {
+  maintenanceRoutes(app, db);
   pageRoutes(app, db, selectAssets);
   app.get("/api/assets", async (request) => {
     const who = request.user.role === "requester" ? request.user.id : null;

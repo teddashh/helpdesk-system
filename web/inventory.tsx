@@ -1,3 +1,5 @@
+import { Maintenance } from "./stock-service.js";
+import "./stock.css";
 import { useContext, useState, useRef, useEffect } from "react";
 import {
   ArrowDownToLine,
@@ -26,7 +28,6 @@ import {
   Empty,
   Form,
   Heading,
-  History,
   label,
   Options,
   Session,
@@ -897,6 +898,13 @@ function Detail({ id }: { id: number }) {
   const staff = useStaff();
   const [editing, edit] = useState<RecordDetail | null>(null);
   const [action, setAction] = useState<Action | null>(null);
+  const [tab, selectTab] = useState("overview");
+  const groups = [
+    ["overview", t("Overview", "總覽")],
+    ["maintenance", t("Maintenance", "維修保養")],
+    ["audit", t("Audits", "盤點")],
+    ["activity", t("Activity", "活動")],
+  ];
   if (!asset) return notice;
   return (
     <>
@@ -904,128 +912,192 @@ function Detail({ id }: { id: number }) {
       <Heading back="assets" title={asset.tag + " · " + asset.name}>
         <NewTicket asset={id} />
       </Heading>
+      {staff && (
+        <div className="stock-tabs">
+          {groups.map(([key, name]) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={key === tab}
+              onClick={() => selectTab(key)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="split">
         <div className="stack">
-          <section className="panel">
-            <div className="bar">
-              <h2>
-                {t("Assignments", "配發記錄")} ({asset.allocations.length})
-              </h2>
-              {staff && deployable(asset) && (
-                <button onClick={() => setAction({ mode: "checkout", asset })}>
-                  <Upload />
-                  {checkOut}
-                </button>
-              )}
-            </div>
-            {asset.allocations.length ? (
-              <div className="scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>{target}</th>
-                      <th>{quantity}</th>
-                      <th>{t("Checked out", "借出時間")}</th>
-                      <th>{t("Due", "預計歸還日")}</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {asset.allocations.map((a) => (
-                      <tr key={a.id}>
-                        <td>
-                          {a.asset_id ? (
-                            <a href={"#assets/" + a.asset_id}>{a.asset_tag}</a>
-                          ) : (
-                            (a.user_name ?? a.asset_tag)
-                          )}
-                        </td>
-                        <td>{a.quantity}</td>
-                        <td>{date(a.checked_out)}</td>
-                        <td>{date(a.due_at)}</td>
-                        <td>
-                          {staff && asset.kind !== "Consumable" && (
-                            <button
-                              onClick={() =>
-                                setAction({
-                                  mode: "checkin",
-                                  asset,
-                                  allocation: a,
-                                })
-                              }
-                            >
-                              <ArrowDownToLine />
-                              {checkIn}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <Empty>
-                {t("No current assignments.", "目前尚無配發紀錄。")}
-              </Empty>
-            )}
-          </section>
-          {staff && !!asset.installed?.length && (
+          {staff && tab === "maintenance" && <Maintenance asset={asset} />}
+          {staff && (tab === "activity" || tab === "audit") && (
             <section className="panel">
               <div className="bar">
-                <h2>{t("Installed items", "已安裝項目")}</h2>
+                <h2>
+                  {tab === "audit" ? audit : t("Activity history", "活動記錄")}
+                </h2>
               </div>
-              {asset.installed.map((item, i) => (
-                <a key={i} href={"#assets/" + item.id} className="list-item">
-                  {item.tag} · {item.name}
-                  <strong>× {item.quantity}</strong>
-                </a>
-              ))}
+              {asset.history
+                .filter((e) => tab === "activity" || /audit/i.test(e.action))
+                .map((e, i) => (
+                  <article key={i} className="entry">
+                    <div className="bar">
+                      <strong>{e.action}</strong>
+                      <small>
+                        {date(e.created_at)} ·{" "}
+                        {e.actor_name ?? t("System", "系統")}
+                      </small>
+                    </div>
+                    <dl>
+                      {Object.entries(e.data ?? {}).map(([key, val]) => (
+                        <div key={key}>
+                          <dt>{key.replaceAll("_", " ")}</dt>
+                          <dd>
+                            {typeof val === "object"
+                              ? JSON.stringify(val)
+                              : String(val)}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </article>
+                ))}
+              {tab === "audit" &&
+                !asset.history.some((e) => /audit/i.test(e.action)) && (
+                  <Empty>{t("No audits on record.", "尚無盤點紀錄。")}</Empty>
+                )}
             </section>
           )}
-          <section className="panel">
-            <div className="bar">
-              <h2>
-                {t("Linked tickets", "相關工單")} ({asset.tickets.length})
-              </h2>
-            </div>
-            {asset.tickets.length ? (
-              asset.tickets.map((row) => (
-                <a
-                  href={"#tickets/" + row.id}
-                  key={row.id}
-                  className="list-item"
-                >
-                  #{row.id} {row.subject}
-                  <Badge value={row.status} />
-                </a>
-              ))
-            ) : (
-              <Empty>
-                {t("No tickets linked to this asset.", "尚無相關工單。")}
-              </Empty>
-            )}
-          </section>
-          {staff && Object.keys(asset.details).length > 0 && (
-            <details className="panel" open>
-              <summary>{t("Custom fields", "自訂欄位")}</summary>
-              <dl>
-                {Object.entries(asset.details).map(([key, value]) => (
-                  <div key={key}>
-                    <dt>{key}</dt>
-                    <dd>
-                      {typeof value === "object" ? (
-                        <pre>{JSON.stringify(value, null, 2)}</pre>
-                      ) : (
-                        String(value)
-                      )}
-                    </dd>
+          {(!staff || tab === "overview") && (
+            <>
+              <section className="panel">
+                <div className="bar">
+                  <h2>
+                    {t("Assignments", "配發記錄")} ({asset.allocations.length})
+                  </h2>
+                  {staff && deployable(asset) && (
+                    <button
+                      onClick={() => setAction({ mode: "checkout", asset })}
+                    >
+                      <Upload />
+                      {checkOut}
+                    </button>
+                  )}
+                </div>
+                {asset.allocations.length ? (
+                  <div className="scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>{target}</th>
+                          <th>{quantity}</th>
+                          <th>{t("Checked out", "借出時間")}</th>
+                          <th>{t("Due", "預計歸還日")}</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {asset.allocations.map((a) => (
+                          <tr key={a.id}>
+                            <td>
+                              {a.asset_id ? (
+                                <a href={"#assets/" + a.asset_id}>
+                                  {a.asset_tag}
+                                </a>
+                              ) : (
+                                (a.user_name ?? a.asset_tag)
+                              )}
+                            </td>
+                            <td>{a.quantity}</td>
+                            <td>{date(a.checked_out)}</td>
+                            <td>{date(a.due_at)}</td>
+                            <td>
+                              {staff && asset.kind !== "Consumable" && (
+                                <button
+                                  onClick={() =>
+                                    setAction({
+                                      mode: "checkin",
+                                      asset,
+                                      allocation: a,
+                                    })
+                                  }
+                                >
+                                  <ArrowDownToLine />
+                                  {checkIn}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                ))}
-              </dl>
-            </details>
+                ) : (
+                  <Empty>
+                    {t("No current assignments.", "目前尚無配發紀錄。")}
+                  </Empty>
+                )}
+              </section>
+              {staff && !!asset.installed?.length && (
+                <section className="panel">
+                  <div className="bar">
+                    <h2>{t("Installed items", "已安裝項目")}</h2>
+                  </div>
+                  {asset.installed.map((item, i) => (
+                    <a
+                      key={i}
+                      href={"#assets/" + item.id}
+                      className="list-item"
+                    >
+                      {item.tag} · {item.name}
+                      <strong>× {item.quantity}</strong>
+                    </a>
+                  ))}
+                </section>
+              )}
+              <section className="panel">
+                <div className="bar">
+                  <h2>
+                    {t("Linked tickets", "相關工單")} ({asset.tickets.length})
+                  </h2>
+                </div>
+                {asset.tickets.length ? (
+                  asset.tickets.map((row) => (
+                    <a
+                      href={"#tickets/" + row.id}
+                      key={row.id}
+                      className="list-item"
+                    >
+                      #{row.id} {row.subject}
+                      <Badge value={row.status} />
+                    </a>
+                  ))
+                ) : (
+                  <Empty>
+                    {t("No tickets linked to this asset.", "尚無相關工單。")}
+                  </Empty>
+                )}
+              </section>
+              {staff && Object.keys(asset.details).length > 0 && (
+                <details className="panel" open>
+                  <summary>{t("Custom fields", "自訂欄位")}</summary>
+                  <dl>
+                    {Object.entries(asset.details).map(([key, value]) => (
+                      <div key={key}>
+                        <dt>{key}</dt>
+                        <dd>
+                          {typeof value === "object" ? (
+                            <pre>{JSON.stringify(value, null, 2)}</pre>
+                          ) : (
+                            String(value)
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              )}
+            </>
           )}
-          {staff && <History entries={asset.history} />}
         </div>
         <aside className="panel">
           <div className="bar">

@@ -28,3 +28,60 @@ test("asset page and CSV enforce custody, exact filters and bounded stable order
   assert.doesNotMatch(csv.body, /IT-42/);
   assert.doesNotMatch((await call("/export", undefined, 2)).body, /South/);
 });
+test("imported maintenance remains actionable with independent due and completion dates", async (t) => {
+  const { db, call, cleanup } = await inventory();
+  t.after(cleanup);
+  await call("", { tag: "IT-23", name: "PC" });
+  await db.query(
+    "insert into history(entity,entity_id,action,data,created_at) values('asset',1,'Maintenance',$1,'2024-01-01')",
+    [
+      {
+        snipe_id: 32,
+        name: "Panel",
+        expected_completion_date: "2024-06-01",
+        type: "Repair",
+      },
+    ],
+  );
+  const path = "/1/maintenance";
+  const original = (await call(path)).json();
+  assert.equal(original.length, 1);
+  const ticket = {
+    ...original[0],
+    version: 1,
+    cost: "5.20",
+    completed_at: "2024-05-15",
+  };
+  assert.equal((await call(path, ticket, 2)).statusCode, 403);
+  assert.equal(
+    (await call(path, { ...ticket, completed_at: "2099-02-01" })).statusCode,
+    400,
+  );
+  const save = await call(path, ticket);
+  assert.equal(save.statusCode, 200, save.body);
+  assert.equal((await call(path, ticket)).statusCode, 409);
+  const result = (await call(path)).json()[0];
+  assert.equal(result.expected_completion_date, "2024-06-01");
+  assert.equal(result.completed_at, "2024-05-15");
+  assert.equal(
+    (
+      await call(path, {
+        version: 2,
+        name: "Keyboard",
+        type: "Repair",
+        start_date: "2024-12-01",
+      })
+    ).statusCode,
+    200,
+  );
+  assert.equal((await call(path)).json().length, 2);
+  assert.equal(
+    (await call(path, { ...result, version: 3, archived: true })).statusCode,
+    200,
+  );
+  assert.equal(
+    (await call(path)).json().find((v: { id: number }) => v.id === result.id)
+      .archived,
+    true,
+  );
+});

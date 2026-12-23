@@ -1,6 +1,6 @@
 import test from "node:test";
 import { strict as assert } from "node:assert";
-import {inventory} from "./stock.helpers.js";
+import { inventory } from "./stock.helpers.js";
 
 test("hardware has a single assignee across concurrent requests, with private audit history", async (t) => {
   const { call, cleanup } = await inventory();

@@ -1,0 +1,22 @@
+.stock-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.stock-tabs > button {
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+}
+.stock-tabs > button[aria-pressed="true"] {
+  border-color: var(--action);
+  background: var(--surface);
+  color: var(--action);
+}
+.stock-tabs > button:hover {
+  background: var(--blue);
+}

@@ -26,3 +26,11 @@ CREATE TABLE IF NOT EXISTS snipe_map (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS snipe_person ON snipe_map(target_id) WHERE source_table='users';
 CREATE INDEX IF NOT EXISTS asset_order ON assets(updated_at DESC,id DESC);
+CREATE TABLE IF NOT EXISTS work_edits (
+ history_id int PRIMARY KEY REFERENCES history ON DELETE CASCADE,
+ data jsonb NOT NULL
+);
+CREATE OR REPLACE VIEW work_orders AS
+ SELECT h.entity_id as asset_id,h.id,h.created_at,h.data||coalesce(e.data,'{}'::jsonb) as data
+ FROM history h LEFT JOIN work_edits e ON h.id=e.history_id
+ WHERE h.entity='asset' AND h.action='Maintenance';

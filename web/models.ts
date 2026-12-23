@@ -21,6 +21,7 @@ export interface User {
   email: string;
   role: (typeof roles)[number];
   active: boolean;
+  version: number;
 }
 export interface Ticket {
   id: number;

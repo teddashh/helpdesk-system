@@ -260,7 +260,7 @@ export function People() {
                   role: text(data, "role"),
                   ...(pass ? { password: pass } : {}),
                   ...(current
-                    ? { active: data.has("active") }
+                    ? { active: data.has("active"), version: current.version }
                     : { email: text(data, "email") }),
                 },
               );

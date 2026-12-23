@@ -127,8 +127,73 @@ test("roles, ownership, stale edits, notes, attachments, SLA and session revocat
     false,
   );
   await send("DELETE", "articles/" + kb.id, admin);
-  await send("PATCH", "users/" + agent.id, admin, { active: false });
+  await send("PATCH", "users/" + agent.id, admin, {
+    active: false,
+    version: 1,
+  });
   await send("GET", "tickets", agent.sid, undefined, 401);
   await send("POST", "logout", a.sid, {});
   await send("GET", "tickets", a.sid, undefined, 401);
+});
+
+test("simultaneous administrator revocations leave a usable login and reject stale privilege edits", async (t) => {
+  const connectionString = process.env.TEST_DATABASE_URL;
+  assert.ok(
+    connectionString && new URL(connectionString).pathname.endsWith("_test"),
+  );
+  const schema = "admin_" + crypto.randomUUID().replaceAll("-", "");
+  const db = new Pool({
+    connectionString,
+    options: "-c search_path=" + schema,
+  });
+  await db.query("create schema " + schema);
+  const password = crypto.randomUUID(),
+    email = "one@example.test";
+  const app = await buildApp(db, { email, password });
+  t.after(async () => {
+    await db.query("drop schema " + schema + " cascade");
+    await app.close();
+  });
+  const login = async (email: string) =>
+    "sid=" +
+    (
+      await app.inject({
+        url: "/api/login",
+        method: "POST",
+        payload: { email, password },
+      })
+    ).cookies[0].value;
+  const a = await login(email);
+  const second = "two@example.test";
+  const create = await app.inject({
+    url: "/api/users",
+    method: "POST",
+    headers: { cookie: a },
+    payload: { email: second, password, name: "Second", role: "admin" },
+  });
+  assert.equal(create.statusCode, 200);
+  const b = await login(second);
+  const disable = (cookie: string, id: number) =>
+    app.inject({
+      url: "/api/users/" + id,
+      method: "PATCH",
+      headers: { cookie },
+      payload: { active: false, version: 1 },
+    });
+  const results = await Promise.all([disable(a, 2), disable(b, 1)]);
+  assert.equal(results.filter((r) => r.statusCode === 200).length, 1);
+  const active = (
+    await db.query(
+      "select id from users where role='admin' and active and password is not null",
+    )
+  ).rows;
+  assert.equal(active.length, 1);
+  const winner = active[0].id === 1;
+  const stale = await app.inject({
+    url: "/api/users/" + (winner ? 2 : 1),
+    method: "PATCH",
+    headers: { cookie: winner ? a : b },
+    payload: { name: "Changed", role: "admin", active: true, version: 1 },
+  });
+  assert.equal(stale.statusCode, 409);
 });

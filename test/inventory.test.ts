@@ -37,6 +37,7 @@ async function inventory() {
     request.user = {
       ...users[Number(request.headers["x-user"]) - 1],
       active: true,
+      version: 1,
     };
   });
   app.setErrorHandler((error, _, reply) => {

@@ -44,3 +44,4 @@ CREATE INDEX IF NOT EXISTS mail_pending ON mail_queue(next_try) WHERE sent_at IS
 CREATE TABLE IF NOT EXISTS ticket_origins (
  ticket_id int PRIMARY KEY REFERENCES tickets, source text NOT NULL, url text
 );
+ALTER TABLE users ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1;

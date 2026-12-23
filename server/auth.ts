@@ -10,6 +10,7 @@ export type User = {
   email: string;
   role: z.infer<typeof role>;
   active: boolean;
+  version: number;
 };
 declare module "fastify" {
   interface FastifyRequest {
@@ -23,7 +24,8 @@ const account = z.strictObject({ email, name, password, role });
 const edit = account
   .omit({ email: true })
   .extend({ active: z.boolean() })
-  .partial();
+  .partial()
+  .extend({ version: z.number().int().positive() });
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 function derive(value: string, salt = randomBytes(16).toString("hex")) {
   return new Promise<string>((resolve, reject) =>
@@ -90,8 +92,16 @@ export async function bootstrap(
       );
   });
 }
+async function lockAdmin(tx: PoolClient, req: FastifyRequest) {
+  await tx.query("select pg_advisory_xact_lock(739401)");
+  const actor = await tx.query(
+    "select 1 from users u join sessions s on s.user_id=u.id where u.id=$1 and u.active and u.role='admin' and u.password is not null and s.token=$2 and s.expires>now() for update of u",
+    [req.user.id, digest(req.cookies.sid!)],
+  );
+  if (!actor.rowCount) fail(403, "Administrator access revoked");
+}
 export function authRoutes(app: FastifyInstance, db: Pool) {
-  const fields = "id,name,email,role,active";
+  const fields = "id,name,email,role,active,version";
   app.decorateRequest("user");
   app.addHook("onRequest", async (req, reply) => {
     const path = req.routeOptions.url;
@@ -155,6 +165,7 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
         email: record.email,
         role: record.role,
         active: record.active,
+        version: record.version,
       };
     },
   );
@@ -178,10 +189,10 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
       ).rows[0];
       if (!(await valid(body.current, row.password)))
         fail(400, "Current password is incorrect");
-      await tx.query("update users set password=$1 where id=$2", [
-        await derive(body.password),
-        req.user.id,
-      ]);
+      await tx.query(
+        "update users set password=$1,version=version+1 where id=$2",
+        [await derive(body.password), req.user.id],
+      );
       await tx.query("delete from sessions where user_id=$1 and token<>$2", [
         req.user.id,
         digest(req.cookies.sid!),
@@ -199,6 +210,7 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
     admin(req);
     const input = account.parse(req.body);
     return transaction(db, async (tx) => {
+      await lockAdmin(tx, req);
       const row = (
         await tx.query(
           "insert into users(name,email,password,role) values ($1,$2,$3,$4) returning " +
@@ -222,9 +234,10 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
     )
       fail(409, "Cannot remove your own admin access");
     return transaction(db, async (tx) => {
+      await lockAdmin(tx, req);
       const row = (
         await tx.query(
-          "update users set name=coalesce($1,name),role=coalesce($2,role),active=coalesce($3,active),password=coalesce($4,password) where id=$5 returning " +
+          "update users set name=coalesce($1,name),role=coalesce($2,role),active=coalesce($3,active),password=coalesce($4,password),version=version+1 where id=$5 and version=$6 returning " +
             fields,
           [
             data.name,
@@ -232,10 +245,11 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
             data.active,
             data.password ? await derive(data.password) : null,
             id,
+            data.version,
           ],
         )
       ).rows[0];
-      if (!row) fail(404, "User not found");
+      if (!row) fail(409, "Account changed. Reopen before editing.");
       await tx.query("delete from sessions where user_id=$1", [id]);
       await audit(tx, "user", id, req.user.id, "Updated", {
         fields: Object.keys(data),

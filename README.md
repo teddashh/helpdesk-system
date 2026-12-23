@@ -37,6 +37,14 @@ Check readiness with `curl -fsS http://127.0.0.1:3410/healthz`. To stop while ke
 
 Staff can see organization-wide records. Internal notes and their files are restricted to staff. A public reply can reopen a case. Deadlines default to continuous time until you set a calendar. When upgrading, unresolved cases without an earlier public staff response receive a first-response window starting at upgrade. Existing resolution deadlines are preserved.
 
+## Microsoft Entra sign-in
+
+1. Register a single-tenant **Web** application with the exact redirect URI `https://desk.example.org/auth/entra/callback`, replacing the origin with your own. Add the [optional ID token claim](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference) `acct`. Leave implicit flows off. The app requests `openid profile email`.
+2. Upload the public RSA certificate to Entra. Put the matching PEM files `client.crt` and `client.key` in a dedicated directory outside the repository. Restrict access to the app container user (UID 1000). Set `ENTRA_CERT_DIR` to the absolute directory path, `PUBLIC_URL` to the HTTPS origin, and `ENTRA_TENANT_ID` and `ENTRA_CLIENT_ID` to the directory and application IDs in `.env`. Run `docker compose up -d --build --wait app`. Check `/auth/options` for `{"entra":true}`. Rotate the certificate before expiration and recreate the app.
+3. Sign in with a member account. New members start as requesters. A local administrator can verify the account in **People** and change the role. Keep an active local administrator for recovery.
+
+Relay Desk checks the tenant and object ID. A matching email alone never grants access to existing records. For an imported active requester without a password, use **People → Link Microsoft SSO** after independently verifying the employee's Entra user object ID. Re-enter the requester email and check the SSO badge. Password changes for linked accounts take place in Microsoft. Signing out ends the local session. Deactivate an account in **People** to revoke desk sessions immediately.
+
 ## Email intake
 
 Configure a trusted relay that verifies the sender and replaces any client-supplied verification header. Set `INBOUND_ADDRESS` and a random `INBOUND_TOKEN` of at least 32 characters in the app environment. Leave both empty to disable intake. Send raw MIME over HTTPS with a unique Message-ID. The verified sender must match an active account and the From address. The receiver uses message references to thread replies and deduplicates retries. Limit each request to 10 MiB, up to ten files of 5 MiB each. Use a single intake path per mailbox.
@@ -53,6 +61,7 @@ curl --fail-with-body "$PUBLIC_URL/hooks/mail" \
 ```mermaid
 flowchart LR
   UI[React portal] -->|HTTP session| API[Fastify]
+  Entra[Microsoft Entra] <-->|Optional OIDC| API
   API <-->|Tickets, accounts, stock, attachments| DB[(PostgreSQL)]
   Relay[Verified MIME relay] --> API
   API <--> Redis
@@ -105,19 +114,19 @@ export TEST_MYSQL_URL=mysql://root:local-test@127.0.0.1:3306/inventory_test
 export REDIS_URL=redis://127.0.0.1:6379
 npm ci
 npx playwright install --with-deps chromium
-npm run check && npm run browser && npm run browser:portal && npm run browser:stock
+npm run check && npm run browser && npm run browser:entra && npm run browser:portal && npm run browser:stock
 npm run test:site
 npm run benchmark
 ```
 
-The core suite passed 35 tests plus the browser workflows. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
+The core suite passed 37 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
 
 | Endpoint | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 27.63 ms | 64.33 ms |
-| GET /api/assets | 26.10 ms | 45.34 ms |
-| POST /api/tickets | 12.90 ms | 23.02 ms |
-| GET /api/tickets/page?size=25 | 7.79 ms | 13.98 ms |
-| GET /api/assets/page?size=25 | 9.37 ms | 22.58 ms |
+| GET /api/tickets | 13.86 ms | 17.55 ms |
+| GET /api/assets | 9.98 ms | 13.71 ms |
+| POST /api/tickets | 4.39 ms | 7.11 ms |
+| GET /api/tickets/page?size=25 | 4.93 ms | 7.64 ms |
+| GET /api/assets/page?size=25 | 6.31 ms | 9.32 ms |
 
 [MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Relay Desk has its own schema and does not run Snipe-IT plugins.

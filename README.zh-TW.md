@@ -37,11 +37,20 @@ Relay Desk 讓同一個組織的員工與 IT 人員共用工單和設備履歷�
 
 按 **?** 查看快捷鍵。客服與管理員可查看全組織工單及內部備註。預設全天計時。升級時會保留原結案期限，尚無客服公開回覆的未結工單會從升級時開始計算首回期限。
 
+## Microsoft Entra 單一登入
+
+1. 註冊單租戶 Web 應用程式，回呼網址使用實際 HTTPS 網址加上 `/auth/entra/callback`。在 ID 權杖加入 [`acct` 選用宣告](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)。維持隱含流程關閉。登入會請求 `openid profile email`。
+2. 將 RSA 公開憑證上傳到 Entra。把 PEM 格式的 `client.crt` 和 `client.key` 放在版本庫外的專用目錄，限制為應用容器使用者（UID 1000）可讀。在 `.env` 設定 `ENTRA_CERT_DIR` 絕對路徑、`PUBLIC_URL` 的 HTTPS 網址（結尾不加斜線）、`ENTRA_TENANT_ID` 和 `ENTRA_CLIENT_ID`。執行 `docker compose up -d --build --wait app`，確認 `/auth/options` 回傳 `{"entra":true}`。到期前更換憑證，重新建立應用容器。
+3. 使用公司成員帳號登入。新使用者預設為申請人。管理員可到「人員」核對身分後調整角色。保留一個啟用中的本機備援管理員。
+
+系統依租戶和物件識別碼核對身分，不會依同名信箱接管帳號。已匯入且沒有密碼的啟用中申請人，請先查核該員工的 Entra 使用者物件識別碼，再到「人員 → 綁定 Microsoft SSO」填入識別碼並重新輸入電子郵件。確認帳號出現 SSO 標記。已綁定帳號由 Microsoft 管理密碼。登出會結束本機工作階段。若要立即撤銷所有服務台工作階段，可在「人員」停用該帳號。
+
 ## 資料流與設定
 
 ```mermaid
 flowchart LR
   UI[React 使用者入口] --> API[Fastify]
+  Entra[Microsoft Entra] <-->|選用 OIDC| API
   API <--> DB[(PostgreSQL 工單與資產)]
   Relay[已驗證寄件者的郵件轉送器] --> API
   API <--> Redis
@@ -72,14 +81,14 @@ console.log(response.status, await response.json())
 
 [開發與備份指令](README.md#verification)使用獨立測試資料庫。備份檔應存放於版本庫外的加密儲存空間，並在獨立資料庫試還原。
 
-Linux、Node.js 24 和 PostgreSQL 17 的本機測試使用已登入的 HTTP 工作階段，初始各有 500 筆工單及資產。分頁測試各有一萬筆，每頁取 25 筆。公開版通過 35 項自動化測試及瀏覽器流程。每項預熱 10 次後依序測量 100 次，包含 JSON 解析及建立工單時的交易和稽核紀錄，不含外部郵件和廣域網路延遲。
+Linux、Node.js 24 和 PostgreSQL 17 的本機測試使用已登入的 HTTP 工作階段，初始各有 500 筆工單及資產。分頁測試各有一萬筆，每頁取 25 筆。公開版通過 37 項自動化測試及瀏覽器流程。每項預熱 10 次後依序測量 100 次，包含 JSON 解析及建立工單時的交易和稽核紀錄，不含外部郵件和廣域網路延遲。
 
 | 操作 | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 27.63 ms | 64.33 ms |
-| GET /api/assets | 26.10 ms | 45.34 ms |
-| POST /api/tickets | 12.90 ms | 23.02 ms |
-| GET /api/tickets/page?size=25 | 7.79 ms | 13.98 ms |
-| GET /api/assets/page?size=25 | 9.37 ms | 22.58 ms |
+| GET /api/tickets | 13.86 ms | 17.55 ms |
+| GET /api/assets | 9.98 ms | 13.71 ms |
+| POST /api/tickets | 4.39 ms | 7.11 ms |
+| GET /api/tickets/page?size=25 | 4.93 ms | 7.64 ms |
+| GET /api/assets/page?size=25 | 6.31 ms | 9.32 ms |
 
 [MIT 授權](LICENSE)

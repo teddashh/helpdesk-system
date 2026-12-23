@@ -97,6 +97,21 @@ try {
       await input("priority").selectOption("High");
       await submit();
       await page.waitForURL(/#tickets\/\d+$/);
+      const link = page.url();
+      await input("body").fill("Keep my draft");
+      await page
+        .getByRole("button", { name: "Internal note", exact: true })
+        .click();
+      await input("body").fill("Staff only");
+      await navigate("assets/" + assetId);
+      await page.locator("h1").waitFor();
+      await page.goto(link);
+      assert.equal(await input("body").inputValue(), "Keep my draft");
+      await page
+        .getByRole("button", { name: "Internal note", exact: true })
+        .click();
+      assert.equal(await input("body").inputValue(), "Staff only");
+      await page.getByRole("button", { name: "Reply", exact: true }).click();
       await input("body").fill("Please check the dock.");
       await input("file").setInputFiles({
         name: "status.txt",
@@ -121,6 +136,7 @@ try {
         .getByText("Please check the dock.", { exact: true })
         .first()
         .waitFor();
+      assert.equal(await input("body").inputValue(), "");
       await shot(page, "ticket-" + width);
       await navigate("assets/" + assetId);
       await page

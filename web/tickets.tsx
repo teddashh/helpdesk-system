@@ -36,6 +36,7 @@ import {
   t,
   text,
   useData,
+  useSessionValue,
   useStaff,
 } from "./ui.js";
 
@@ -537,8 +538,11 @@ async function attachment(input: FormDataEntryValue | null) {
 function Composer({ id }: { id: number }) {
   const staff = useStaff();
   const [internal, setInternal] = useState(false);
-  const [body, setBody] = useState("");
-  const [privateBody, setPrivate] = useState("");
+  const user = useContext(Session)!;
+  const [body, setBody] = useSessionValue("reply." + user.id + "." + id);
+  const [privateBody, setPrivate] = useSessionValue(
+    "note." + user.id + "." + id,
+  );
   const [file, setFile] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
   const articles = useData<Article[]>(staff ? "articles" : "");

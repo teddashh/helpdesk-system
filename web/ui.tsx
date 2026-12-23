@@ -384,3 +384,20 @@ export function History({ entries }: { entries: Conversation["history"] }) {
     </details>
   );
 }
+
+export function clearWorkspace() {
+  for (const key of Object.keys(sessionStorage))
+    if (key.startsWith("desk.")) sessionStorage.removeItem(key);
+}
+export function useSessionValue(key: string, initial = "") {
+  const full = "desk." + key;
+  const [value, set] = useState(() => sessionStorage.getItem(full) ?? initial);
+  return [
+    value,
+    (next: string) => {
+      set(next);
+      if (next === initial) sessionStorage.removeItem(full);
+      else sessionStorage.setItem(full, next);
+    },
+  ] as const;
+}

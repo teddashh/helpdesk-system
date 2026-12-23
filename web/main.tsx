@@ -19,6 +19,7 @@ import {
 import type { User } from "./models.js";
 import {
   api,
+  clearWorkspace,
   ApiError,
   chinese,
   Dialog,
@@ -327,7 +328,10 @@ function App() {
   const [user, setUser] = useState<User | null>();
   const [error, setError] = useState("");
   useEffect(() => {
-    const expired = () => setUser(null);
+    const expired = () => {
+      clearWorkspace();
+      setUser(null);
+    };
     api<User>("me")
       .then(setUser)
       .catch((e) =>
@@ -352,7 +356,13 @@ function App() {
       </div>
     );
   return user ? (
-    <Workspace user={user} logout={() => setUser(null)} />
+    <Workspace
+      user={user}
+      logout={() => {
+        clearWorkspace();
+        setUser(null);
+      }}
+    />
   ) : (
     <SignIn login={setUser} />
   );

@@ -173,7 +173,13 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   const staff = user.role !== "requester",
     admin = user.role === "admin";
   const [route, query] = hash.slice(1).split("?");
-  const [section, id] = (route || "tickets").split("/");
+  const [path, id] = (route || "tickets").split("/");
+  const section =
+    admin &&
+    path === "portal" &&
+    (id === "permissions" || id === "organization")
+      ? "settings"
+      : path;
   const { value: work } = useData<DeskWork>("work");
   const params = new URLSearchParams(query);
   if (staff && !route) params.set("filter", "mine");
@@ -270,9 +276,9 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     ) : section === "reports" && staff ? (
       <Reports />
     ) : section === "policy" && admin ? (
-      <Policy />
+      <Policy tab={id} />
     ) : section === "settings" && admin ? (
-      <Administration />
+      <Administration tab={id} />
     ) : section === "account" ? (
       <Account user={user} />
     ) : section === "dashboard" ? (

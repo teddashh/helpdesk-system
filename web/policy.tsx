@@ -93,7 +93,8 @@ export function Macros({ row }: { row: Conversation }) {
     </div>
   );
 }
-export function Policy() {
+export function Policy({ tab }: { tab?: string }) {
+  const active = tab === "calendar" || tab === "teams" ? tab : "rules";
   const { value, notice } = useData<Config>("policy");
   const users = useData<User[]>("users");
   const [event, select] = useState("created");
@@ -117,26 +118,43 @@ export function Policy() {
   return (
     <>
       <Heading title={t("Automation", "自動化")}>
-        <Form
-          onSave={async () => {
-            const r = await api<{ processed: number }>(
-              "policy/run",
-              "POST",
-              {},
-            );
-            show(t("Escalations", "已升級") + " " + r.processed);
-          }}
-        >
-          <button type="submit">
-            {t("Run escalations now", "立即檢查逾期")}
-          </button>
-        </Form>
+        {active === "rules" && (
+          <Form
+            onSave={async () => {
+              const r = await api<{ processed: number }>(
+                "policy/run",
+                "POST",
+                {},
+              );
+              show(t("Escalations", "已升級") + " " + r.processed);
+            }}
+          >
+            <button type="submit">
+              {t("Run escalations now", "立即檢查逾期")}
+            </button>
+          </Form>
+        )}
       </Heading>
+      <div className="section-links">
+        {[
+          ["rules", t("Routing and macros", "自動分派與巨集")],
+          ["teams", t("Support teams", "客服團隊")],
+          ["calendar", t("SLA calendar", "服務時段")],
+        ].map(([key, title]) => (
+          <a
+            key={key}
+            href={"#policy/" + key}
+            aria-current={key === active ? "page" : undefined}
+          >
+            {title}
+          </a>
+        ))}
+      </div>
       {notice}
       {users.notice}
       {msg && <span role="status">{msg}</span>}
-      <div className="split">
-        <div className="stack">
+      <div className="stack narrow">
+        {active === "rules" ? (
           <section className="panel">
             <div className="bar">
               <h2>{t("Routing and macros", "自動分派與巨集")}</h2>
@@ -260,6 +278,7 @@ export function Policy() {
               </Form>
             </div>
           </section>
+        ) : active === "teams" ? (
           <section className="panel pad stack">
             <h2>{t("Support teams", "客服團隊")}</h2>
             {value.teams.map((g) => (
@@ -304,99 +323,108 @@ export function Policy() {
               <button type="submit">{t("Save team", "儲存團隊")}</button>
             </Form>
           </section>
-        </div>
-        <section className="panel pad stack">
-          <h2>{t("SLA calendar", "服務時段")}</h2>
-          <small>
-            {t(
-              "Local hours for new deadlines. Resolution targets are in Settings.",
-              "新期限依此時區計算。各優先級解決時數請至設定調整。",
-            )}
-          </small>
-          <Form
-            key={JSON.stringify(c)}
-            onSave={async (d) => {
-              await api("policy/calendar", "PUT", {
-                zone: text(d, "zone"),
-                days: d.getAll("days").map(Number),
-                start: Number(d.get("start")),
-                end: Number(d.get("end")),
-                holidays: text(d, "holidays")
-                  .split(/[,\s]+/)
-                  .filter(Boolean),
-                response: Number(d.get("response")),
-                pause: d.has("pause"),
-              });
-              show(t("Calendar saved", "行事曆已儲存"));
-            }}
-          >
-            <label>
-              {t("Time zone", "時區")}
-              <input required name="zone" defaultValue={c.zone} list="zones" />
-              <datalist id="zones">
-                {Intl.supportedValuesOf("timeZone").map((z) => (
-                  <option key={z}>{z}</option>
-                ))}
-              </datalist>
-            </label>
-            <label>
-              {t("First reply · minutes", "首次回覆 · 分鐘")}
-              <input
-                required
-                name="response"
-                defaultValue={c.response}
-                type="number"
-                min="1"
-                max="10080"
-              />
-            </label>
-            <div className="fields">
-              {(["start", "end"] as const).map((k) => (
-                <label key={k}>
-                  {k === "start"
-                    ? t("From", "開始時間")
-                    : t("Until", "結束時間")}
-                  <input
-                    name={k}
-                    type="number"
-                    min={0}
-                    max={24}
-                    defaultValue={c[k]}
-                    required
-                  />
-                </label>
-              ))}
-            </div>
-            <div className="row">
-              {t("Mon Tue Wed Thu Fri Sat Sun", "一 二 三 四 五 六 日")
-                .split(" ")
-                .map((day, i) => (
-                  <label className="row" key={day}>
+        ) : (
+          <section className="panel pad stack">
+            <h2>{t("SLA calendar", "服務時段")}</h2>
+            <small>
+              {t(
+                "Local hours for new deadlines. Resolution targets are in Settings.",
+                "新期限依此時區計算。各優先級解決時數請至設定調整。",
+              )}
+            </small>
+            <Form
+              key={JSON.stringify(c)}
+              onSave={async (d) => {
+                await api("policy/calendar", "PUT", {
+                  zone: text(d, "zone"),
+                  days: d.getAll("days").map(Number),
+                  start: Number(d.get("start")),
+                  end: Number(d.get("end")),
+                  holidays: text(d, "holidays")
+                    .split(/[,\s]+/)
+                    .filter(Boolean),
+                  response: Number(d.get("response")),
+                  pause: d.has("pause"),
+                });
+                show(t("Calendar saved", "行事曆已儲存"));
+              }}
+            >
+              <label>
+                {t("Time zone", "時區")}
+                <input
+                  required
+                  name="zone"
+                  defaultValue={c.zone}
+                  list="zones"
+                />
+                <datalist id="zones">
+                  {Intl.supportedValuesOf("timeZone").map((z) => (
+                    <option key={z}>{z}</option>
+                  ))}
+                </datalist>
+              </label>
+              <label>
+                {t("First reply · minutes", "首次回覆 · 分鐘")}
+                <input
+                  required
+                  name="response"
+                  defaultValue={c.response}
+                  type="number"
+                  min="1"
+                  max="10080"
+                />
+              </label>
+              <div className="fields">
+                {(["start", "end"] as const).map((k) => (
+                  <label key={k}>
+                    {k === "start"
+                      ? t("From", "開始時間")
+                      : t("Until", "結束時間")}
                     <input
-                      type="checkbox"
-                      name="days"
-                      defaultChecked={c.days.includes(i + 1)}
-                      value={i + 1}
+                      name={k}
+                      type="number"
+                      min={0}
+                      max={24}
+                      defaultValue={c[k]}
+                      required
                     />
-                    {day}
                   </label>
                 ))}
-            </div>
-            <label>
-              {t("Holidays · YYYY-MM-DD", "假日 · YYYY-MM-DD")}
-              <textarea
-                name="holidays"
-                rows={4}
-                defaultValue={c.holidays.join("\n")}
-              />
-            </label>
-            <label className="row">
-              <input type="checkbox" name="pause" defaultChecked={c.pause} />
-              {t("Pause while pending", "待回覆時暫停計時")}
-            </label>
-            <button type="submit">{t("Save calendar", "儲存行事曆")}</button>
-          </Form>
-        </section>
+              </div>
+              <div className="row">
+                {t("Mon Tue Wed Thu Fri Sat Sun", "一 二 三 四 五 六 日")
+                  .split(" ")
+                  .map((day, i) => (
+                    <label className="row" key={day}>
+                      <input
+                        type="checkbox"
+                        name="days"
+                        defaultChecked={c.days.includes(i + 1)}
+                        value={i + 1}
+                      />
+                      {day}
+                    </label>
+                  ))}
+              </div>
+              <label>
+                {t("Holidays · YYYY-MM-DD", "假日 · YYYY-MM-DD")}
+                <textarea
+                  name="holidays"
+                  rows={4}
+                  defaultValue={c.holidays.join("\n")}
+                />
+              </label>
+              <label className="row">
+                <input type="checkbox" name="pause" defaultChecked={c.pause} />
+                {t("Pause while pending", "待回覆時暫停計時")}
+              </label>
+              <button type="submit">{t("Save calendar", "儲存行事曆")}</button>
+            </Form>
+            <a href="#settings/sla">
+              {t("Edit resolution targets", "編輯解決時限")} →
+            </a>
+          </section>
+        )}
       </div>
     </>
   );

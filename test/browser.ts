@@ -339,7 +339,12 @@ try {
       await input("body").waitFor();
       await page.getByText("Requester history").waitFor();
       await shot(page, "inbox-" + width);
-      await navigate("policy");
+      await navigate("settings");
+      await page.locator('a[href="#settings/permissions"]').click();
+      await page.getByRole("heading", { name: /Agent permissions/ }).waitFor();
+      await page.locator('a[href="#settings/sla"]').click();
+      await page.locator('a[href="#policy/calendar"]').click();
+      await page.waitForURL(/#policy\/calendar$/);
       await page.getByRole("button", { name: "Save calendar" }).click();
       await page.getByText("Calendar saved").waitFor();
       await shot(page, "automation-" + width);

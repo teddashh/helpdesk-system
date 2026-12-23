@@ -1,3 +1,5 @@
+import { Permissions } from "./portal.js";
+import { Directory } from "./portalDirectory.js";
 import { Assistant, AssistantStatus } from "./assistant.js";
 import { Controls } from "./controls.js";
 import { useContext, useState } from "react";
@@ -621,17 +623,50 @@ export function People({ person }: { person?: string }) {
   );
 }
 
-export function Administration() {
+export function Administration({ tab = "delivery" }: { tab?: string }) {
+  const links = [
+    ["delivery", t("Delivery & sync", "投遞與同步")],
+    ["sla", t("SLA targets", "服務時限")],
+    ["assistant", t("Knowledge & AI", "知識庫與 AI")],
+    ["permissions", t("Agent permissions", "客服權限")],
+    ["organization", t("Organization", "組織")],
+  ];
+  const active = links.some(([key]) => key === tab) ? tab : "delivery";
+  return (
+    <>
+      <Heading title={t("Settings", "設定")} />
+      <div className="section-links">
+        {links.map(([key, title]) => (
+          <a
+            key={key}
+            href={"#settings/" + key}
+            aria-current={active === key ? "page" : undefined}
+          >
+            {title}
+          </a>
+        ))}
+      </div>
+      {active === "organization" ? (
+        <Directory />
+      ) : active === "permissions" ? (
+        <Permissions />
+      ) : active === "assistant" ? (
+        <AssistantStatus />
+      ) : (
+        <ServiceSettings sla={active === "sla"} />
+      )}
+    </>
+  );
+}
+function ServiceSettings({ sla }: { sla: boolean }) {
   const { value, notice } = useData<Settings>("admin");
   const [saved, set] = useState(false);
   return (
     <>
-      <Heading title={t("Settings", "設定")} />
-      <AssistantStatus />
       {notice}
-      {value && (
-        <div className="split">
-          <section className="panel pad stack">
+      {value &&
+        (sla ? (
+          <section className="panel pad stack narrow">
             <h2>{t("SLA targets", "服務時限")}</h2>
             <p>
               {t(
@@ -674,7 +709,11 @@ export function Administration() {
                 {saved && <span role="status">{t("Saved", "已儲存")}</span>}
               </div>
             </Form>
+            <a href="#policy/calendar">
+              {t("Edit service hours and holidays", "編輯上班時段及假日")} →
+            </a>
           </section>
+        ) : (
           <section className="panel">
             <div className="bar">
               <h2>{t("Integrations", "整合服務")}</h2>
@@ -701,9 +740,8 @@ export function Administration() {
               <Empty>{t("No sync reports yet.", "尚無同步報告。")}</Empty>
             )}
           </section>
-        </div>
-      )}
-      <Controls />
+        ))}
+      {!sla && <Controls />}
     </>
   );
 }

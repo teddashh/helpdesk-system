@@ -64,7 +64,7 @@ function Permission({ agent }: { agent: PermissionRow }) {
     </Form>
   );
 }
-function Permissions() {
+export function Permissions() {
   const [query, set] = useState("");
   const { value, notice } = useData<PermissionRow[]>("portal/permissions");
   return (
@@ -113,9 +113,12 @@ export function Portal() {
     ["equipment", t("Equipment", "設備申請"), true],
     ["requests", t("Requests", "申請紀錄"), true],
     ["receipts", t("Receipts", "設備簽收"), true],
-    ["organization", t("Organization", "組織"), value?.directory],
+    [
+      "organization",
+      t("Organization", "組織"),
+      value?.directory && user?.role !== "admin",
+    ],
     ["feedback", t("Feedback", "滿意度"), true],
-    ["permissions", t("Permissions", "權限"), user?.role === "admin"],
   ] as const;
   return (
     <div className="stack">

@@ -142,7 +142,8 @@ try {
   await member.locator("dialog button.primary").click();
   await member.getByText("Morgan Lee × 1", { exact: false }).waitFor();
   await snapshot(member, "portal-receipt");
-  await tab(admin, "organization");
+  await admin.goto(host + "/#settings");
+  await admin.locator('a[href="#settings/organization"]').click();
   await button(admin, "New unit").click();
   await admin.locator("dialog [name=name]").fill("Operations");
   await admin.locator("dialog button.primary").click();

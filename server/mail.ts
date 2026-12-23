@@ -27,10 +27,13 @@ export async function dispatch(db: Pool) {
         );
         if (!job) return true;
         const subject = job.reason + " #" + job.ticket_id;
+        const messageId = "<" + job.delivery_id + "@relay.invalid>";
         try {
           if (job.active)
             await transport.sendMail({
               from: env.SMTP_FROM,
+              messageId,
+              replyTo: env.INBOUND_ADDRESS || undefined,
               to: job.email,
               subject,
               text:
@@ -46,6 +49,11 @@ export async function dispatch(db: Pool) {
           );
           return false;
         }
+        if (job.active)
+          await tx.query(
+            "insert into mail_ids(message_id,ticket_id) values ($1,$2) on conflict do nothing",
+            [messageId, job.ticket_id],
+          );
         await tx.query("update mail_queue set sent_at=now() where id=$1", [
           job.id,
         ]);

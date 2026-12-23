@@ -123,6 +123,11 @@ export function relationRoutes(app: FastifyInstance, db: Pool) {
             source.created_at,
           ],
         );
+
+        await tx.query("update mail_ids set ticket_id=$1 where ticket_id=$2", [
+          b,
+          a,
+        ]);
         await tx.query("update messages set ticket_id=$1 where ticket_id=$2", [
           b,
           a,

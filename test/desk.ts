@@ -55,5 +55,5 @@ export async function desk(t: TestContext) {
     ).cookies[0].value;
     return { id, sid, ...person };
   }
-  return { db, call, account };
+  return { db, call, account, app };
 }

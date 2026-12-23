@@ -52,3 +52,7 @@ CREATE INDEX IF NOT EXISTS merged_parent ON tickets(merged_into) WHERE merged_in
 CREATE TABLE IF NOT EXISTS ticket_links(a integer REFERENCES tickets,b integer REFERENCES tickets,kind text NOT NULL,PRIMARY KEY(a,b),CHECK(a<b));
 CREATE INDEX IF NOT EXISTS linked_b ON ticket_links(b);
 CREATE TABLE IF NOT EXISTS viewers(ticket integer REFERENCES tickets,viewer integer REFERENCES users,seen timestamptz DEFAULT now(),editing boolean NOT NULL,PRIMARY KEY(ticket,viewer));
+CREATE TABLE IF NOT EXISTS integration_controls(name text PRIMARY KEY,paused boolean NOT NULL DEFAULT false,requested_at timestamptz,processed_at timestamptz);
+CREATE TABLE IF NOT EXISTS integration_runs(id serial PRIMARY KEY,name text NOT NULL,mode text NOT NULL,state text NOT NULL,summary jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS mail_ids(message_id text PRIMARY KEY,ticket_id int NOT NULL REFERENCES tickets,sender int REFERENCES users);
+ALTER TABLE mail_queue ADD COLUMN IF NOT EXISTS delivery_id uuid DEFAULT gen_random_uuid();

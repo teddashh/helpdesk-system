@@ -29,7 +29,20 @@ try {
     ["tickets", "GET"],
     ["assets", "GET"],
     ["tickets", "POST"],
+    ["tickets/page?size=25", "GET"],
+    ["assets/page?size=25", "GET"],
   ]) {
+    const paginated = path.includes("/page");
+    if (path.startsWith("tickets/page")) {
+      await db.query(
+        "insert into tickets(subject,requester_id) select 'Issue '||n,1 from generate_series(611,10000)n",
+      );
+      await db.query(
+        "insert into assets(name,tag) select 'Laptop','IT-'||n from generate_series(501,10000)n",
+      );
+      await db.query("analyze tickets; analyze assets");
+    }
+    let bytes = 0;
     const times: number[] = [];
     for (let i = 0; i < 110; i++) {
       const start = performance.now();
@@ -45,9 +58,14 @@ try {
               })
             : undefined,
       });
-      const rows = await result.json();
+      const data = await result.text();
+      bytes = Buffer.byteLength(data);
+      const rows = JSON.parse(data);
       assert.equal(result.status, 200);
-      if (method === "GET") assert.equal(rows.length, 500);
+      if (paginated) {
+        assert.equal(rows.items.length, 25);
+        assert.equal(rows.total, 10000);
+      } else if (method === "GET") assert.equal(rows.length, 500);
       else assert.ok(rows.id);
       if (i >= 10) times.push(performance.now() - start);
     }
@@ -60,6 +78,8 @@ try {
       "ms p95",
       times[94].toFixed(2),
       "ms",
+      bytes,
+      "bytes",
     );
   }
 } finally {

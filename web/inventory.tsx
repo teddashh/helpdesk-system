@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useContext, useState, useRef, useEffect } from "react";
 import {
   ArrowDownToLine,
   ArrowUpDown,
@@ -29,7 +29,7 @@ import {
   History,
   label,
   Options,
-  Pager,
+  Session,
   SearchBox,
   t,
   text,
@@ -289,8 +289,11 @@ function Operation({ action, close }: { action: Action; close: () => void }) {
   const people = useData<User[]>(
     mode === "checkout" && assign === "user" ? "users" : "",
   );
-  const assets = useData<Asset[]>(
-    mode === "checkout" && assign === "asset" ? "assets" : "",
+  const [find, search] = useState("");
+  const assets = useData<AssetPage>(
+    mode === "checkout" && assign === "asset"
+      ? "assets/page?kind=Hardware&q=" + encodeURIComponent(find)
+      : "",
   );
   const title =
     mode === "checkout" ? checkOut : mode === "audit" ? audit : checkIn;
@@ -359,12 +362,19 @@ function Operation({ action, close }: { action: Action; close: () => void }) {
               </label>
             )}
             {assign === "asset" && (
+              <SearchBox
+                value={find}
+                change={search}
+                hint={t("Search hardware", "搜尋硬體")}
+              />
+            )}
+            {assign === "asset" && (
               <label>
                 {t("Hardware", "硬體")}
                 <select required name="asset_id" defaultValue="">
                   <option value="">{t("Select hardware", "請選擇硬體")}</option>
-                  {assets.value
-                    ?.filter(
+                  {assets.value?.items
+                    .filter(
                       (a) =>
                         a.kind === "Hardware" &&
                         a.id !== asset.id &&
@@ -529,44 +539,58 @@ function BulkAudit({
   );
 }
 
+type AssetPage = { items: Asset[]; total: number };
 function AssetList({ params }: { params: URLSearchParams }) {
-  const { value: items, notice } = useData<Asset[]>("assets");
   const staff = useStaff();
-  const [query, search] = useState("");
-  const [type, setType] = useState(params.get("kind") ?? "");
-  const [state, setStatus] = useState(params.get("status") ?? "");
+  const cache = "relay.inventory." + useContext(Session)?.id + "." + params;
+  const [prefs, save] = useState(() => {
+    const previous = new URLSearchParams(
+      sessionStorage.getItem(cache) ?? params,
+    );
+    return {
+      q: previous.get("q") ?? "",
+      kind: previous.get("kind") ?? "",
+      status: previous.get("status") ?? "",
+      sort: previous.get("sort") ?? "updated_at",
+      asc: previous.get("asc") ?? "0",
+      page: previous.get("page") ?? "1",
+      size: previous.get("size") ?? "25",
+      hidden: previous.get("hidden") ?? "category,quantity,next_audit",
+    };
+  });
+  const { hidden: hideList, ...filters } = prefs;
+  const { q: query, kind: type, status: state, sort: order } = filters;
+  const asc = prefs.asc === "1",
+    size = Number(prefs.size),
+    page = Number(prefs.page);
+  const [searchTerm, setQuery] = useState(query);
   const [action, setAction] = useState<Action | null>(null);
   const [batch, setBatch] = useState<Asset[] | null>(null);
   const [chosen, choose] = useState<number[]>([]);
-  const [order, sort] = useState<keyof Asset>("updated_at");
-  const [asc, ascending] = useState(false);
-  const [hidden, hide] = useState<string[]>([
-    "category",
-    "quantity",
-    "next_audit",
-  ]);
+  function update(changes: Partial<typeof prefs>) {
+    choose([]);
+    save((prev) => ({ ...prev, page: "1", ...changes }));
+  }
+  useEffect(() => {
+    sessionStorage.setItem(cache, new URLSearchParams(prefs).toString());
+  }, [cache, prefs]);
+  useEffect(() => {
+    if (query === searchTerm) return;
+    const id = window.setTimeout(() => update({ q: searchTerm }), 220);
+    return () => clearTimeout(id);
+  }, [query, searchTerm]);
+  const url = new URLSearchParams({
+    ...filters,
+    lang: t("en", "zh"),
+  }).toString();
+  const { value: items, notice } = useData<AssetPage>("assets/page?" + url);
+  const slice = items?.items ?? [];
+  const total = items?.total ?? 0;
+  const selected = slice.filter((a) => chosen.includes(a.id));
+  const hidden = hideList.split(",");
   const visible = keys.filter((k) => !hidden.includes(k));
-  const filtered =
-    items
-      ?.filter(
-        (a) =>
-          (!type || a.kind === type) &&
-          (!state || a.status === state) &&
-          keys
-            .map((k) => a[k])
-            .join(" ")
-            .toLowerCase()
-            .includes(query.trim().toLowerCase()),
-      )
-      .sort(
-        (a, b) =>
-          String(a[order] ?? "").localeCompare(
-            String(b[order] ?? ""),
-            undefined,
-            { numeric: true },
-          ) * (asc ? 1 : -1),
-      ) ?? [];
-  const selected = filtered.filter((a) => chosen.includes(a.id));
+  const hide = (fields: string[]) =>
+    save({ ...prefs, hidden: fields.join(",") });
   return (
     <>
       <Heading
@@ -582,14 +606,14 @@ function AssetList({ params }: { params: URLSearchParams }) {
       <section className="panel">
         <div className="toolbar">
           <SearchBox
-            value={query}
-            change={search}
+            value={searchTerm}
+            change={(value) => setQuery(value.slice(0, 256))}
             hint={t("Search by tag, serial or person", "搜尋編號、序號或人員")}
           />
           <select
             aria-label={kind}
             value={type}
-            onChange={(e) => setType(e.target.value)}
+            onChange={(e) => update({ kind: e.target.value })}
           >
             <option value="">{t("All types", "所有類型")}</option>
             <Options values={kinds} />
@@ -597,7 +621,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
           <select
             aria-label={status}
             value={state}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => update({ status: e.target.value })}
           >
             <option value="">{t("All statuses", "所有狀態")}</option>
             <Options values={assetStatuses} />
@@ -626,8 +650,12 @@ function AssetList({ params }: { params: URLSearchParams }) {
             </div>
           </details>
           <button
-            disabled={!filtered.length}
-            onClick={() => download(selected.length ? selected : filtered)}
+            disabled={!total}
+            onClick={() =>
+              selected.length
+                ? download(selected)
+                : location.assign("/api/assets/export?" + url)
+            }
           >
             <Download />
             {t("Export CSV", "匯出 CSV")}
@@ -642,10 +670,12 @@ function AssetList({ params }: { params: URLSearchParams }) {
         </div>
         {notice}
         {items && (
-          <Pager
-            key={JSON.stringify([type, state, query, order, asc])}
-            items={filtered}
-            render={(slice) => (
+          <>
+            {!slice.length ? (
+              <Empty>
+                {t("No matching assets.", "找不到符合條件的資產。")}
+              </Empty>
+            ) : (
               <div className="scroll">
                 <table>
                   <thead>
@@ -688,8 +718,10 @@ function AssetList({ params }: { params: URLSearchParams }) {
                             type="button"
                             className="bare"
                             onClick={() => {
-                              sort(k);
-                              ascending(k === order ? !asc : true);
+                              update({
+                                sort: k,
+                                asc: k === order && asc ? "0" : "1",
+                              });
                             }}
                           >
                             {columns[k]}
@@ -774,7 +806,45 @@ function AssetList({ params }: { params: URLSearchParams }) {
                 </table>
               </div>
             )}
-          />
+            <div className="bar pager">
+              <span>
+                {slice.length ? (page - 1) * size + 1 : 0}–
+                {slice.length ? (page - 1) * size + slice.length : 0} / {total}
+              </span>
+              <div className="row">
+                <select
+                  aria-label={t("Rows per page", "每頁筆數")}
+                  value={size}
+                  onChange={(e) => update({ size: e.target.value })}
+                >
+                  {[25, 50, 100].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+                <button
+                  disabled={page <= 1}
+                  onClick={() =>
+                    update({
+                      page: String(
+                        Math.max(
+                          1,
+                          Math.min(page - 1, Math.ceil(total / size)),
+                        ),
+                      ),
+                    })
+                  }
+                >
+                  {t("Previous", "上一頁")}
+                </button>
+                <button
+                  disabled={page * size >= total}
+                  onClick={() => update({ page: String(page + 1) })}
+                >
+                  {t("Next", "下一頁")}
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </section>
       {action && <Operation action={action} close={() => setAction(null)} />}

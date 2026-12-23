@@ -1,3 +1,4 @@
+import { pageRoutes } from "./stock-page.js";
 import { staff, idParam, audit as record } from "./auth.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
@@ -84,7 +85,7 @@ LEFT JOIN LATERAL(
 ) q ON true
 WHERE ($1::integer IS NULL OR a.assigned_to=$1 OR q.mine) AND ($2::integer IS NULL OR a.id=$2)
 `;
-interface Stock {
+export interface Stock {
   id: number;
   version: number;
   kind: string;
@@ -128,7 +129,7 @@ async function change(
   });
 }
 
-async function assign(
+export async function assign(
   tx: PoolClient,
   stock: Stock,
   input: z.infer<typeof checkout>,
@@ -192,6 +193,7 @@ async function assign(
 }
 
 export function assetRoutes(app: FastifyInstance, db: Pool) {
+  pageRoutes(app, db, selectAssets);
   app.get("/api/assets", async (request) => {
     const who = request.user.role === "requester" ? request.user.id : null;
     return (

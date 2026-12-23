@@ -25,3 +25,4 @@ CREATE TABLE IF NOT EXISTS snipe_map (
     target_id integer NOT NULL, PRIMARY KEY(source_table,source_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS snipe_person ON snipe_map(target_id) WHERE source_table='users';
+CREATE INDEX IF NOT EXISTS asset_order ON assets(updated_at DESC,id DESC);

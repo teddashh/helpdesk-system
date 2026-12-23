@@ -662,6 +662,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
     lang: t("en", "zh"),
   }).toString();
   const { value: items, notice } = useData<AssetPage>("assets/page?" + url);
+  const totals = useData<Record<string, number>>("assets/totals");
   const slice = items?.items ?? [];
   const total = items?.total ?? 0;
   const selected = slice.filter((a) => chosen.includes(a.id));
@@ -675,37 +676,47 @@ function AssetList({ params }: { params: URLSearchParams }) {
         title={staff ? t("Assets", "資產管理") : t("My assets", "我的資產")}
       >
         {staff && (
-          <a href="#assets?view=reports" className="button">
-            {t("Reports & alerts", "報表與提醒")}
-          </a>
-        )}
-        {staff && (
-          <a className="button" href="#assets?view=catalog">
-            {t("Asset directory", "資產名錄")}
-          </a>
-        )}
-        {staff && (
-          <a href={"#assets/new?kind=" + type} className="button primary">
-            <Plus />
-            {t("New asset", "新增資產")}
-          </a>
+          <div className="row">
+            <a href="#assets?view=reports" className="button">
+              {t("Reports & alerts", "報表與提醒")}
+            </a>
+            <a className="button" href="#assets?view=catalog">
+              {t("Asset directory", "資產名錄")}
+            </a>
+            <a href={"#assets/new?kind=" + type} className="button primary">
+              <Plus />
+              {t("New asset", "新增資產")}
+            </a>
+          </div>
         )}
       </Heading>
-      <section className="panel">
+      {totals.notice}
+      {totals.value && (
+        <div className="stock-totals" role="group" aria-label={kind}>
+          {["", ...kinds].map((k) => (
+            <button
+              key={k}
+              aria-pressed={k === type}
+              onClick={() => update({ kind: k })}
+            >
+              <span>{k ? label(k) : t("All types", "所有類型")}</span>
+              <strong>
+                {(k
+                  ? (totals.value?.[k] ?? 0)
+                  : Object.values(totals.value ?? {}).reduce((a, b) => a + b, 0)
+                ).toLocaleString()}
+              </strong>
+            </button>
+          ))}
+        </div>
+      )}
+      <section className="panel stock-list">
         <div className="toolbar">
           <SearchBox
             value={searchTerm}
             change={(value) => setQuery(value.slice(0, 256))}
             hint={t("Search by tag, serial or person", "搜尋編號、序號或人員")}
           />
-          <select
-            aria-label={kind}
-            value={type}
-            onChange={(e) => update({ kind: e.target.value })}
-          >
-            <option value="">{t("All types", "所有類型")}</option>
-            <Options values={kinds} />
-          </select>
           <select
             aria-label={status}
             value={state}
@@ -714,6 +725,43 @@ function AssetList({ params }: { params: URLSearchParams }) {
             <option value="">{t("All statuses", "所有狀態")}</option>
             <Options values={assetStatuses} />
           </select>
+          <label className="stock-mobile-sort">
+            {t("Sort", "排序")}
+            <select
+              value={order}
+              onChange={(e) => update({ sort: e.target.value })}
+            >
+              <option value="updated_at">
+                {t("Last updated", "最後更新")}
+              </option>
+              {keys.map((k) => (
+                <option key={k} value={k}>
+                  {columns[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="stock-mobile-sort"
+            onClick={() => update({ asc: asc ? "0" : "1" })}
+          >
+            {asc ? t("Ascending", "升冪") : t("Descending", "降冪")}
+          </button>
+          {staff && (
+            <label className="stock-mobile-sort row">
+              <input
+                type="checkbox"
+                checked={
+                  !!slice.length && slice.every((a) => chosen.includes(a.id))
+                }
+                onChange={(e) =>
+                  choose(e.target.checked ? slice.map((a) => a.id) : [])
+                }
+              />
+              {t("Select page", "選取整頁")}
+            </label>
+          )}
           <details className="column-options">
             <summary>{t("Columns", "顯示欄位")}</summary>
             <div className="stack">
@@ -840,7 +888,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
                           </td>
                         )}
                         {visible.map((k) => (
-                          <td key={k}>
+                          <td key={k} data-heading={columns[k]}>
                             {k === "tag" || k === "name" ? (
                               <a href={"#assets/" + asset.id}>{asset[k]}</a>
                             ) : k === "status" ? (

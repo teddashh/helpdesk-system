@@ -10,7 +10,7 @@ export async function numberSeats(tx: PoolClient, item: number) {
   const {
     rows: [state],
   } = await tx.query(
-    `select a.quantity as capacity,a.unavailable-coalesce(p.retired,0) retired,
+    `select a.quantity as capacity,p.total as occupied,a.unavailable-coalesce(p.retired,0) retired,
   coalesce((select sum(quantity) from allocations where asset_id=a.id),0)+a.unavailable-p.total as missing
   from assets a cross join lateral(select count(*) filter(where allocation_id is null) retired,count(*) total from license_positions where asset_id=a.id)p
   where a.id=$1 and a.kind='License' for update of a`,
@@ -29,7 +29,12 @@ export async function numberSeats(tx: PoolClient, item: number) {
  where not exists(select 1 from license_positions where asset_id=$1 and seat=number) limit $4)
  insert into license_positions(asset_id,seat,allocation_id)
  select $1,number,id from free join targets using(n)`,
-      [item, Number(state.retired), state.capacity, missing],
+      [
+        item,
+        Number(state.retired),
+        Math.min(Number(state.occupied) + missing, state.capacity),
+        missing,
+      ],
     );
     if (result.rowCount !== missing) fail(409, "License count mismatch");
   }
@@ -81,6 +86,7 @@ export function licenseRoutes(app: FastifyInstance, db: Pool) {
     const item = idParam(req),
       { page } = query.parse(req.query);
     return transaction(db, async (tx) => {
+      await tx.query("select 1 from assets where id=$1 for update", [item]);
       const capacity = await numberSeats(tx, item);
       return (
         await tx.query(

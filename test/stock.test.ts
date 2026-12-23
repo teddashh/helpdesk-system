@@ -306,3 +306,15 @@ test("bulk audit and edit are atomic under stale versions, deadlock safe and sco
   assert.equal(item.version, 2);
   assert.equal(item.history[0].action, "Audited");
 });
+test("kind totals count only visible records and never reveal private other inventory", async (t) => {
+  const { call, cleanup } = await inventory();
+  t.after(cleanup);
+  await call("", { tag: "A1", name: "Laptop" });
+  await call("", { tag: "A2", name: "Phone" });
+  await call("/1/checkout", { version: 1, user_id: 2 });
+  assert.deepEqual((await call("/totals")).json(), { Hardware: 2 });
+  assert.deepEqual((await call("/totals", undefined, 2)).json(), {
+    Hardware: 1,
+  });
+  assert.deepEqual((await call("/totals", undefined, 3)).json(), {});
+});

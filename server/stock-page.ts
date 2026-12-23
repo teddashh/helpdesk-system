@@ -111,6 +111,14 @@ async function* snapshot(db: Pool, view: ReturnType<typeof scope>) {
   }
 }
 export function pageRoutes(app: FastifyInstance, db: Pool, sql: string) {
+  app.get("/api/assets/totals", async (req) => {
+    const who = req.user.role === "requester" ? req.user.id : null;
+    const result = await db.query(
+      "select kind,count(*)::int as total from assets a where ($1::int is null or a.assigned_to=$1 or exists(select 1 from allocations l where l.asset_id=a.id and l.user_id=$1)) group by kind",
+      [who],
+    );
+    return Object.fromEntries(result.rows.map((r) => [r.kind, r.total]));
+  });
   app.get("/api/assets/page", async (req) => {
     const { base, order, values, page, size } = scope(req, sql);
     return transaction(db, async (tx) => {

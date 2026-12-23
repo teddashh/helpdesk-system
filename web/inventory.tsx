@@ -1,3 +1,4 @@
+import { AssetFiles } from "./stock-files.js";
 import { Maintenance } from "./stock-service.js";
 import "./stock.css";
 import { useContext, useState, useRef, useEffect } from "react";
@@ -902,6 +903,7 @@ function Detail({ id }: { id: number }) {
   const groups = [
     ["overview", t("Overview", "總覽")],
     ["maintenance", t("Maintenance", "維修保養")],
+    ["files", t("Files", "附件")],
     ["audit", t("Audits", "盤點")],
     ["activity", t("Activity", "活動")],
   ];
@@ -929,6 +931,7 @@ function Detail({ id }: { id: number }) {
       <div className="split">
         <div className="stack">
           {staff && tab === "maintenance" && <Maintenance asset={asset} />}
+          {staff && tab === "files" && <AssetFiles asset={asset} />}
           {staff && (tab === "activity" || tab === "audit") && (
             <section className="panel">
               <div className="bar">

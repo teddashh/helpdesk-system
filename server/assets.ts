@@ -1,3 +1,4 @@
+import { fileRoutes } from "./stock-files.js";
 import { maintenanceRoutes } from "./stock-service.js";
 import { pageRoutes } from "./stock-page.js";
 import { staff, idParam, audit as record } from "./auth.js";
@@ -194,6 +195,7 @@ export async function assign(
 }
 
 export function assetRoutes(app: FastifyInstance, db: Pool) {
+  fileRoutes(app, db);
   maintenanceRoutes(app, db);
   pageRoutes(app, db, selectAssets);
   app.get("/api/assets", async (request) => {

@@ -1,3 +1,4 @@
+import { revision } from "./stock-version.js";
 import { staff, idParam, audit } from "./auth.js";
 import { z } from "zod";
 import { fail, transaction } from "./db.js";
@@ -47,11 +48,7 @@ export function maintenanceRoutes(app: FastifyInstance, db: Pool) {
     )
       fail(400, "Check service dates");
     return transaction(db, async (tx) => {
-      const changed = await tx.query(
-        "update assets set version=version+1,updated_at=now() where id=$1 and version=$2 returning version",
-        [asset, version],
-      );
-      if (!changed.rowCount) fail(409, "Asset changed. Refresh and retry.");
+      const changed = await revision(tx, asset, version);
       if (id) {
         if (
           !(
@@ -76,7 +73,7 @@ export function maintenanceRoutes(app: FastifyInstance, db: Pool) {
         );
       } else
         await audit(tx, "asset", asset, req.user.id, "Maintenance", changes);
-      return changed.rows[0];
+      return changed;
     });
   });
 }

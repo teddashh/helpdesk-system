@@ -85,3 +85,26 @@ test("imported maintenance remains actionable with independent due and completio
     true,
   );
 });
+test("stock files are bound to the right staff-only record with audited removal", async (t) => {
+  const { call, cleanup } = await inventory();
+  t.after(cleanup);
+  await call("", { name: "Tablet", tag: "PD-7" });
+  const data = {
+    name: "invoice.pdf",
+    base64: Buffer.from("asset details").toString("base64"),
+    version: 1,
+  };
+  assert.equal((await call("/1/files", data, 2)).statusCode, 403);
+  const saved = await call("/1/files", data);
+  assert.equal(saved.statusCode, 200, saved.body);
+  const index = (await call("/1/files")).json();
+  const path = "/1/files/" + index[0].id;
+  assert.equal(index[0].size, 13);
+  assert.equal((await call(path)).body, "asset details");
+  assert.equal((await call(path, undefined, 2)).statusCode, 403);
+  assert.equal((await call("/2/files/" + index[0].id)).statusCode, 404);
+  assert.equal((await call(path + "/remove", { version: 1 })).statusCode, 409);
+  assert.equal((await call(path + "/remove", { version: 2 })).statusCode, 200);
+  assert.equal((await call(path)).statusCode, 404);
+  assert.equal((await call("/1")).json().history[0].action, "File removed");
+});

@@ -34,3 +34,12 @@ CREATE OR REPLACE VIEW work_orders AS
  SELECT h.entity_id as asset_id,h.id,h.created_at,h.data||coalesce(e.data,'{}'::jsonb) as data
  FROM history h LEFT JOIN work_edits e ON h.id=e.history_id
  WHERE h.entity='asset' AND h.action='Maintenance';
+CREATE TABLE IF NOT EXISTS asset_files (
+ id serial PRIMARY KEY,
+ asset int NOT NULL REFERENCES assets,
+ name text NOT NULL,
+ content bytea NOT NULL CHECK(octet_length(content) BETWEEN 1 AND 5242880),
+ actor int NOT NULL REFERENCES users,
+ uploaded_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS asset_files_asset ON asset_files(asset,id DESC);

@@ -1,3 +1,5 @@
+import { Portal } from "./portal.js";
+import { PanelsTopLeft } from "lucide-react";
 import { Policy } from "./policy.js";
 import { Workflow } from "lucide-react";
 import { TicketTabs } from "./workspace.js";
@@ -188,6 +190,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   }, [user, logout]);
   const entries = [
     ["dashboard", LayoutDashboard, t("Dashboard", "儀表板"), true],
+    ["portal", PanelsTopLeft, t("Service portal", "服務入口"), true],
     [
       "tickets",
       Ticket,
@@ -208,7 +211,9 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   ] as const;
   const valid = !id || id === "new" || /^\d+$/.test(id);
   const content =
-    section === "tickets" && valid ? (
+    section === "portal" ? (
+      <Portal />
+    ) : section === "tickets" && valid ? (
       <Tickets params={params} id={id} />
     ) : section === "assets" && valid ? (
       <Inventory params={params} id={id} />

@@ -828,6 +828,11 @@ function TicketDetail({ id }: { id: number }) {
             <Composer id={row.id} />
           )}
           {staff && <Relations row={row} />}
+          {!staff && !open(row) && !row.merged_into && (
+            <a className="button" href="#portal/feedback">
+              {t("Rate support", "服務評分")}
+            </a>
+          )}
           {staff && <History entries={row.history} />}
         </div>
         <aside className="panel">

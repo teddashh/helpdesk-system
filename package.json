@@ -16,7 +16,8 @@
     "browser": "tsx test/browser.ts",
     "benchmark": "tsx test/benchmark.ts",
     "build:site": "mkdir -p dist/site && cp site/*.png site/index.html site/site.js site/site.css dist/site/",
-    "test:site": "npm run build:site && tsx test/site.ts"
+    "test:site": "npm run build:site && tsx test/site.ts",
+    "browser:portal": "tsx test/portal-browser.ts"
   },
   "keywords": [],
   "author": "teddashh",

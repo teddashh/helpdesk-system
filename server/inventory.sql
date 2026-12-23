@@ -95,3 +95,41 @@ CREATE TABLE IF NOT EXISTS license_positions(
  PRIMARY KEY(asset_id,seat)
 );
 CREATE INDEX IF NOT EXISTS license_assigned ON license_positions(allocation_id);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS inventory_person boolean NOT NULL DEFAULT false,
+ ADD COLUMN IF NOT EXISTS inventory_profile jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS legal_hold boolean NOT NULL DEFAULT false,
+ ADD COLUMN IF NOT EXISTS service_state text NOT NULL DEFAULT 'Unclassified'
+ CHECK(service_state IN ('Unclassified','In service','Spare','Out of service','Archived'));
+
+CREATE OR REPLACE FUNCTION initialize_inventory_state() RETURNS void LANGUAGE sql AS $$
+ WITH initial AS (
+   INSERT INTO snipe_map(source_table,source_id,target_id)
+   SELECT 'initial_state',source_id,target_id FROM snipe_map WHERE source_table='assets'
+   ON CONFLICT DO NOTHING RETURNING target_id
+ )
+ UPDATE assets SET legal_hold=coalesce(lower(trim(details->>'source_status'))='legal hold',false),
+ service_state=CASE WHEN status='Retired' THEN 'Archived'
+ WHEN lower(details->>'source_status')='in use' THEN 'In service'
+ WHEN lower(details->>'source_status') in ('spare','ready to deploy') THEN 'Spare'
+ WHEN status='Repair' THEN 'Out of service' ELSE 'Unclassified' END
+ WHERE id IN (SELECT target_id FROM initial);
+$$;
+SELECT initialize_inventory_state();
+
+CREATE OR REPLACE FUNCTION custody_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE item record;
+BEGIN
+ FOR item IN SELECT legal_hold,service_state FROM assets
+ WHERE id IN (OLD.asset_id,OLD.target_asset_id,NEW.asset_id,NEW.target_asset_id)
+ ORDER BY id FOR SHARE LOOP
+   IF item.legal_hold OR (TG_OP='INSERT' AND item.service_state IN ('Out of service','Archived')) THEN
+     RAISE EXCEPTION 'Custody restricted' USING ERRCODE='P4410';
+   END IF;
+ END LOOP;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END;
+$$;
+CREATE OR REPLACE TRIGGER custody_guard BEFORE INSERT OR UPDATE OR DELETE ON allocations
+ FOR EACH ROW EXECUTE FUNCTION custody_guard();

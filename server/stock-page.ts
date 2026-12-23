@@ -22,6 +22,19 @@ const params = z.strictObject({
   page: z.coerce.number().int().min(1).max(20000000).default(1),
   size: z.coerce.number().int().min(1).max(100).default(25),
   q: z.string().trim().max(256).default(""),
+  service: z
+    .enum([
+      "",
+      "Unclassified",
+      "In service",
+      "Spare",
+      "Out of service",
+      "Archived",
+      "Legal Hold",
+      "Managed",
+      "Missing",
+    ])
+    .optional(),
   owner: z.coerce.number().int().positive().max(2147483647).optional(),
   kind: z
     .enum(["", "Hardware", "License", "Accessory", "Component", "Consumable"])
@@ -34,13 +47,14 @@ const params = z.strictObject({
   lang: z.enum(["en", "zh"]).default("en"),
 });
 function scope(req: FastifyRequest, sql: string) {
-  const { owner, kind, status, q, sort, page, asc, size, lang } = params.parse(
-    req.query,
-  );
+  const { service, owner, kind, status, q, sort, page, asc, size, lang } =
+    params.parse(req.query);
   const who = req.user.role === "requester" ? req.user.id : null;
+  if (who && service) fail(403, "Staff only");
   if (who && owner && owner !== who) fail(403, "Cannot search other users");
   const clause = ` AND ($3::text IS NULL OR a.kind=$3) AND ($4::text IS NULL OR a.status=$4) AND
  ($5::integer IS NULL OR a.assigned_to=$5 OR EXISTS(SELECT 1 FROM allocations l WHERE l.asset_id=a.id AND l.user_id=$5))
+ AND ($7='' OR a.service_state=$7 OR ($7='Legal Hold' AND a.legal_hold) OR a.details->>'intune.presence'=$7)
  AND ($6='' OR strpos(lower(concat_ws(' ',a.tag,a.name,a.serial,a.model,a.category,a.location,a.kind,a.status,u.name,case when $1::int is null then q.asset_tag end,case when $1::int is null then q.site end)),lower($6))>0)`;
   const dir = asc === "1" ? "asc" : "desc";
   return {
@@ -53,7 +67,15 @@ function scope(req: FastifyRequest, sql: string) {
       (sort === "updated_at" ? "" : " NULLS LAST") +
       ",a.id " +
       dir,
-    values: [who, null, kind || null, status || null, owner || null, q],
+    values: [
+      who,
+      null,
+      kind || null,
+      status || null,
+      owner || null,
+      q,
+      service || "",
+    ],
     page,
     size,
     lang,
@@ -139,7 +161,7 @@ export function pageRoutes(app: FastifyInstance, db: Pool, sql: string) {
         )
       ).rows[0].total;
       const items = (
-        await tx.query(base + order + " limit $7 offset $8", [
+        await tx.query(base + order + " limit $8 offset $9", [
           ...values,
           size,
           (page - 1) * size,

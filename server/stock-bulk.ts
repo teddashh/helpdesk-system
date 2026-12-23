@@ -26,7 +26,7 @@ export function bulkRoutes(app: FastifyInstance, db: Pool) {
     if (new Set(ids).size !== ids.length) fail(400, "Duplicate asset");
     return transaction(db, async (tx) => {
       const rows = await tx.query(
-        "select id,version from assets where id=any($1::int[]) order by id for update",
+        "select id,version from assets where not legal_hold and id=any($1::int[]) order by id for update",
         [ids],
       );
       const expected = new Map(records.map((r) => [r.id, r.version]));

@@ -219,18 +219,20 @@ export function authRoutes(app: FastifyInstance, db: Pool, tenant?: string) {
     const {
       pin,
       q,
+      custody,
       staff: agents,
     } = z
       .strictObject({
         pin: z.coerce.number().int().positive().max(2147483647).optional(),
         q: z.string().trim().max(254).default(""),
+        custody: z.enum(["true", "false"]).default("false"),
         staff: z.enum(["true", "false"]).default("false"),
       })
       .parse(req.query);
     return (
       await db.query(
-        "select id,name,email from users where active and (not $1 or role<>'requester') and (id=$2 or $3='' or strpos(lower(name||' '||email),lower($3))>0) order by (id=$2) desc,name,id limit 50",
-        [agents === "true", pin, q],
+        "select id,name,email from users where (active or ($4 and inventory_person and not $1)) and (not $1 or role<>'requester') and (id=$2 or $3='' or strpos(lower(name||' '||email),lower($3))>0) order by (id=$2) desc,name,id limit 50",
+        [agents === "true", pin, q, custody === "true"],
       )
     ).rows;
   });
@@ -240,9 +242,11 @@ export function authRoutes(app: FastifyInstance, db: Pool, tenant?: string) {
       await db.query(
         "select " +
           fields +
-          `,coalesce(d.sso,false) as sso,
+          `,coalesce(d.sso,false) as sso,inventory_person,inventory_profile,
+            coalesce(c.hardware,0)::int hardware,coalesce(c.licenses,0)::int licenses,
             ($1 and users.active and users.role='requester' and users.password is null and d.sso is not true) as can_link
-            from users left join directory_links d on d.user_id=users.id order by name`,
+            from users left join directory_links d on d.user_id=users.id
+            left join (select l.user_id,sum(l.quantity) filter(where a.kind='Hardware') hardware,sum(l.quantity) filter(where a.kind='License') licenses from allocations l join assets a on a.id=l.asset_id group by l.user_id)c on c.user_id=users.id order by name`,
         [!!tenant && req.user.role === "admin"],
       )
     ).rows;

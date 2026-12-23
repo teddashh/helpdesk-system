@@ -10,7 +10,7 @@ import { catalogRoutes, validateModel } from "./stock-catalog.js";
 import { fileRoutes } from "./stock-files.js";
 import { maintenanceRoutes } from "./stock-service.js";
 import { pageRoutes } from "./stock-page.js";
-import { staff, idParam, audit as record } from "./auth.js";
+import { admin, staff, idParam, audit as record } from "./auth.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
@@ -88,6 +88,11 @@ function checkQuantity(kind: string, value: number) {
 
 const selectAssets = `
 SELECT a.id,a.tag,a.name,a.serial,a.model,a.category,a.location,a.kind,a.status,a.quantity,a.unavailable,a.assigned_to,
+ case when $1::int is null then a.service_state end as service_state,
+ case when $1::int is null then a.legal_hold end as legal_hold,
+ case when $1::int is null then a.details->>'intune.presence' end as managed,
+ case when $1::int is null then a.details->>'expiration_date' end as expiry,
+ case when $1::int is null then a.details->>'manufacturer' end as manufacturer,
  a.version,a.updated_at,a.last_audit,a.next_audit::text,
  (a.quantity-a.unavailable-coalesce(q.assigned,0))::int AS available,
  case when $1::integer is null then coalesce(u.name,q.asset_tag,q.site) else u.name end AS assigned_name
@@ -101,6 +106,7 @@ WHERE ($1::integer IS NULL OR a.assigned_to=$1 OR q.mine) AND ($2::integer IS NU
 export interface Stock {
   id: number;
   version: number;
+  legal_hold: boolean;
   kind: string;
   quantity: number;
   status: string;
@@ -119,11 +125,12 @@ async function change(
   return transaction(db, async (tx) => {
     if (graphChange) await tx.query("select pg_advisory_xact_lock(739403)");
     const current = await tx.query<Stock>(
-      "select id,version,kind,quantity,status,unavailable from assets where id=$1 for update",
+      "select id,legal_hold,version,kind,quantity,status,unavailable from assets where id=$1 for update",
       [item],
     );
     const stock = current.rows[0];
     if (!stock) fail(404, "Asset not found");
+    if (stock.legal_hold) fail(409, "Under legal hold");
     if (version !== stock.version)
       fail(409, "The asset changed. Refresh and try again.");
     stock.used = (
@@ -169,9 +176,10 @@ export async function assign(
   if (
     user_id &&
     !(
-      await tx.query("select id from users where id=$1 and active for share", [
-        user_id,
-      ])
+      await tx.query(
+        "select id from users where id=$1 and (active or inventory_person) for share",
+        [user_id],
+      )
     ).rowCount
   )
     fail(400, "Choose an active user");
@@ -179,7 +187,7 @@ export async function assign(
     if (
       !(
         await tx.query(
-          "select id from assets where id=$1 and kind='Hardware' and status<>'Retired' for share",
+          "select id from assets where id=$1 and kind='Hardware' and status<>'Retired' and not legal_hold and service_state not in ('Out of service','Archived') for share",
           [asset_id],
         )
       ).rowCount
@@ -217,6 +225,57 @@ export async function assign(
 }
 
 export function assetRoutes(app: FastifyInstance, db: Pool) {
+  app.post("/api/assets/:id/lifecycle", async (req) => {
+    admin(req);
+    const item = idParam(req);
+    const data = z
+      .strictObject({
+        version: id,
+        service_state: z.enum([
+          "Unclassified",
+          "In service",
+          "Spare",
+          "Out of service",
+          "Archived",
+        ]),
+        legal_hold: z.boolean(),
+        reason: z.string().trim().min(1).max(500),
+      })
+      .parse(req.body);
+    return transaction(db, async (tx) => {
+      const old = (
+        await tx.query(
+          "select service_state,legal_hold,version from assets where id=$1 and kind='Hardware' for update",
+          [item],
+        )
+      ).rows[0];
+      if (!old) fail(404, "Hardware not found");
+      if (old.version !== data.version)
+        fail(409, "Refresh before changing custody");
+      if (old.legal_hold && old.service_state !== data.service_state)
+        fail(409, "Release the hold before changing service state");
+      if (
+        data.service_state === "Archived" &&
+        old.service_state !== "Archived" &&
+        (
+          await tx.query(
+            "select 1 from allocations where asset_id=$1 or target_asset_id=$1 limit 1",
+            [item],
+          )
+        ).rowCount
+      )
+        fail(409, "Check in all assignments before archiving");
+      const result = await tx.query(
+        "update assets set service_state=$2,legal_hold=$3,version=version+1,updated_at=now() where id=$1 returning version",
+        [item, data.service_state, data.legal_hold],
+      );
+      await record(tx, "asset", item, req.user.id, "Lifecycle changed", {
+        old,
+        ...data,
+      });
+      return result.rows[0];
+    });
+  });
   bulkRoutes(app, db);
   licenseRoutes(app, db);
   reportRoutes(app, db);
@@ -276,7 +335,21 @@ export function assetRoutes(app: FastifyInstance, db: Pool) {
               [item],
             )
           ).rows;
+      const base = process.env.INVENTORY_ORIGIN;
+      const source =
+        base &&
+        !who &&
+        /^\d+$/.test(details.source_id) &&
+        ["assets", "licenses"].includes(details.source_table)
+          ? new URL(
+              (details.source_table === "licenses"
+                ? "/licenses/"
+                : "/hardware/") + details.source_id,
+              z.url({ protocol: /^https?$/ }).parse(base),
+            ).href
+          : null;
       return {
+        source,
         ...asset,
         installed,
         details,

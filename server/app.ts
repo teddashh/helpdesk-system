@@ -45,6 +45,12 @@ export async function buildApp(
             .join(": "),
         });
       }
+      if (err.code === "P4410")
+        return reply
+          .code(409)
+          .send({
+            message: "Custody restricted by legal hold or service state",
+          });
       if (err.code === "23505")
         return reply.code(409).send({ message: "That record already exists" });
       if (err.code === "23503")

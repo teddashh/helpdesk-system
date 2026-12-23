@@ -29,6 +29,9 @@ const auditTypes = new Map([
   ["License", "licenses"],
 ]);
 const properties = [
+  "license_name",
+  "license_email",
+  "termination_date",
   "purchase_cost",
   "purchase_date",
   "order_number",
@@ -402,6 +405,9 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
       "first_name",
       "last_name",
       "username",
+      "employee_num",
+      "jobtitle",
+      "start_date",
       "email",
       "activated",
       "deleted_at",
@@ -411,9 +417,27 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     ],
     true,
   )) {
+    const savePerson = async (user: number) => {
+      if (lookup("custodian", row.id)) return;
+      const profile = {
+        username: text(row.username),
+        employee: text(row.employee_num),
+        title: text(row.jobtitle),
+        start: text(row.start_date),
+        department: name("departments", row.department_id),
+        company: name("companies", row.company_id),
+        location: name("locations", row.location_id),
+      };
+      await tx.query(
+        "update users set inventory_profile=$2,inventory_person=$3 where id=$1",
+        [user, profile, !row.deleted_at],
+      );
+      await remember("custodian", row.id, user);
+    };
     const existing = lookup("users", row.id);
     if (existing) {
       report.skipped++;
+      await savePerson(existing);
       await assignMembership(row, existing);
       continue;
     }
@@ -445,6 +469,7 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
       throw new ImportError("Duplicate source email at users id " + row.id);
     await remember("users", row.id, target);
     if (inserted.rowCount) report.users++;
+    await savePerson(target);
     await assignMembership(row, target);
   }
   for (const [table, kind] of Object.entries(kinds)) {
@@ -715,6 +740,7 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     await remember("action_logs", row.id, logged.rows[0].id);
     report.events++;
   }
+  await tx.query("select initialize_inventory_state()");
   return report;
 }
 

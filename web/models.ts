@@ -40,6 +40,9 @@ export interface Ticket {
   created_at: string;
   updated_at: string;
   due_at: string;
+  paused_at?: string | null;
+  reply_due?: string | null;
+  first_reply?: string | null;
   resolved_at: string | null;
 }
 interface HistoryEntry {

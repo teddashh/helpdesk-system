@@ -1,3 +1,4 @@
+import { Macros } from "./policy.js";
 import { Presence, Relations, useTab } from "./workspace.js";
 import { useContext, useEffect, useRef, useState } from "react";
 import {
@@ -166,6 +167,7 @@ export function Dashboard() {
 }
 
 function Due({ row }: { row: Ticket }) {
+  if (row.paused_at) return <span>{t("Paused", "暫停中")}</span>;
   return open(row) ? (
     <span className={overdue(row) ? "danger" : ""}>
       {overdue(row) && <strong>{t("Overdue", "逾期")} · </strong>}
@@ -863,6 +865,14 @@ function TicketDetail({ id }: { id: number }) {
             <dd>
               <Due row={row} />
             </dd>
+            <dt>{t("First response", "首次回覆")}</dt>
+            <dd>
+              {row.first_reply
+                ? date(row.first_reply)
+                : row.paused_at
+                  ? t("Paused", "暫停中")
+                  : t("Due ", "到期 ") + date(row.reply_due)}
+            </dd>
             {row.resolved_at && (
               <>
                 <dt>{t("Resolved", "解決時間")}</dt>
@@ -870,6 +880,7 @@ function TicketDetail({ id }: { id: number }) {
               </>
             )}
           </dl>
+          {staff && !row.merged_into && <Macros row={row} />}
           {!staff && !row.merged_into && (
             <div className="pad">
               <Form

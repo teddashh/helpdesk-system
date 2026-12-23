@@ -1,3 +1,5 @@
+import { Policy } from "./policy.js";
+import { Workflow } from "lucide-react";
 import { TicketTabs } from "./workspace.js";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -200,6 +202,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     ],
     ["articles", BookOpen, t("Knowledge base", "知識庫"), true],
     ["people", Users, t("People", "人員"), staff],
+    ["policy", Workflow, t("Automation", "自動化"), admin],
     ["settings", Settings, t("Settings", "設定"), admin],
     ["account", CircleUser, t("My account", "我的帳號"), true],
   ] as const;
@@ -213,6 +216,8 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
       <Articles />
     ) : section === "people" && staff ? (
       <People />
+    ) : section === "policy" && admin ? (
+      <Policy />
     ) : section === "settings" && admin ? (
       <Administration />
     ) : section === "account" ? (

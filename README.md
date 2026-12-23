@@ -41,18 +41,19 @@ Staff can see organization-wide records. Internal notes and their files are rest
 
 Employees start at **My tickets → New ticket**. Enter the problem, check **Ask knowledge base**, attach a file and select an assigned device. Use **Service portal** for a form or equipment request.
 
-Agents land on **My tickets**. **My overdue**, **Group tickets**, **Unassigned** and **Unread** show active work. Use **Tickets** for the full list. A new message increments the ticket revision for read tracking. Opening your assigned ticket marks that revision read. The toolbar can reverse it.
+Agents land on **My tickets**. **My overdue**, **Group tickets**, **Unassigned** and **Unread** show active work. Use **All tickets** for the full list. A new message increments the ticket revision for read tracking. Opening your assigned ticket marks that revision read. The toolbar can reverse it.
 
 - Use **New** to select a requester, narrow the asset list and add a screenshot. Configure category suggestions in `.env` with `TICKET_CATEGORIES=Hardware|Software|Network`.
 - Select rows to assign work, copy links or export CSV. With no selection **Export** downloads the current page. **Edit in grid view** saves priority and category in one transaction. A stale row cancels the batch.
 - Reply or add a private note above the conversation. Update the assignment, priority, status or category alongside it. **Tickets** on the conversation returns to your previous view.
-- **IT inventory** contains Assets, Licenses and People. **More tools** holds the conversation view, open tabs, dashboard, service portal and automation. Reports and administrator settings are on the left.
+- The sidebar links directly to Inbox, Knowledge base, Service portal, Assets, Licenses and People. **Ctrl+K** searches the pages, tickets, equipment and people you can access. Open tickets stay in the tab bar. Type a page number and press Enter to jump. Mobile sorting is above the rows.
+- Administrators can page through inbound exceptions, failed deliveries and sync history independently in **Settings → [Delivery & sync](site/settings-en.png)**. Retry eligible messages or review unresolved requester lookups reported by an enterprise connector. Confirmation and revocation require a reason.
 
 **Email** uses the relay below. With SMTP configured, new inbound tickets receive an acknowledgement. Reply to that email to keep the same ticket. Matching uses Message-ID, In-Reply-To and References. Staff-only notes never enter the notification queue. An authorized public reply can include an attachment. Failed outbound deliveries can be retried from Settings.
 
-**Knowledge base** searches up to three published, non-internal articles. An employee can ask follow-up questions. **Suggest reply** uses the subject, description and latest public message from the requester. Review the article versions and insert the result into a draft. Sending is a separate action. A new installation has no articles. Publish reviewed procedures in **Knowledge base → New article** before relying on suggestions.
+**Knowledge base** searches up to three published, non-internal articles. An employee can ask follow-up questions and turn up to ten recent questions into an editable ticket. The answers stay in the conversation. The employee reviews the draft before submitting. **Suggest reply** uses the subject, description and latest public message from the requester. Review the article versions and insert the result into a draft. Sending is a separate action. A new installation has no articles. Publish reviewed procedures in **Knowledge base → New article** before relying on suggestions.
 
-The default answer is a local article excerpt. For generation, configure an approved OpenAI-compatible HTTPS base in `AI_BASE_URL` (for example `https://model.example.org/v1`), `AI_MODEL` and `AI_KEY`. The server posts to `/chat/completions`. This sends the question, relevant ticket text, follow-up context and article excerpts to that provider. Never enter secrets. Each user has `AI_DAILY_LIMIT` requests per UTC day (default 40). Settings shows consumption. A timeout, outage or exhausted allowance falls back to the excerpt. Follow-ups can use two previous questions over 15 minutes. Retrieval prunes stored questions older than 24 hours.
+The default answer is a local article excerpt. For generation, configure an approved OpenAI-compatible HTTPS base in `AI_BASE_URL` (for example `https://model.example.org/v1`), `AI_MODEL` and `AI_KEY`. The server posts to `/chat/completions`. This sends the question, relevant ticket text, follow-up context and article excerpts to that provider. Never enter secrets. Each user has `AI_DAILY_LIMIT` requests per UTC day (default 40). In **Settings → [Knowledge & AI](site/limits-en.png)** administrators can pause generation, override the daily default or set a monthly cap. Leave daily blank for the server default. Set monthly to zero to remove the monthly cap. Web and Teams share the same per-person UTC limits. Failed provider calls count toward usage. A timeout, outage or exhausted allowance falls back to the excerpt. Follow-ups can use two previous questions over 15 minutes. Retrieval prunes stored questions older than 24 hours.
 
 **Teams** requires a separate single-tenant bot. Set `TEAMS_TENANT_ID`, `TEAMS_BOT_ID` and `TEAMS_BOT_SECRET`. Register the HTTPS endpoint `/hooks/teams` with the [Bot Connector](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication?view=azure-bot-service-4.0), enable Teams personal scope and link the employee through Microsoft sign-in. Only personal conversations from the configured tenant are accepted. Ask a question, send `ticket Dock display blinks`, `my tickets` or `reply #123 I tried another cable`. Repeated activities reuse the same ticket. Failed responses retry up to eight attempts. Administrators can retry exhausted deliveries from Settings.
 
@@ -142,14 +143,16 @@ npm run test:site
 npm run benchmark
 ```
 
-The core suite passed 47 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
+The table shows the isolated repeat run. In the run immediately after the full suite, page medians were 9.67 ms for tickets and 10.48 ms for assets.
+
+The core suite passed 49 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
 
 | Endpoint | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 13.31 ms | 15.43 ms |
-| GET /api/assets | 12.07 ms | 12.76 ms |
-| POST /api/tickets | 41.58 ms | 41.96 ms |
-| GET /api/tickets/page?size=25 | 5.68 ms | 6.35 ms |
-| GET /api/assets/page?size=25 | 6.25 ms | 7.09 ms |
+| GET /api/tickets | 16.70 ms | 22.92 ms |
+| GET /api/assets | 11.11 ms | 17.27 ms |
+| POST /api/tickets | 4.33 ms | 6.85 ms |
+| GET /api/tickets/page?size=25 | 5.75 ms | 8.22 ms |
+| GET /api/assets/page?size=25 | 6.66 ms | 8.25 ms |
 
 [MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Relay Desk has its own schema and does not run Snipe-IT plugins.

@@ -22,6 +22,7 @@ try {
     });
     const result = await page.goto(live || "http://127.0.0.1:4345/");
     assert.equal(result?.status(), 200);
+    const decoded = new Set<string>();
     for (const locale of ["en", "zh-TW"]) {
       if (locale === "zh-TW") await page.click("#lang");
       for (const key of [
@@ -36,12 +37,15 @@ try {
         "inbox",
         "portal",
         "policy",
+        "settings",
+        "limits",
         "reports",
       ]) {
         await page.click('[data-key="' + key + '"]');
         await page
           .locator("#screen")
           .evaluate((img: HTMLImageElement) => img.decode());
+        decoded.add(key + "-" + locale);
         assert.ok(
           (await page.locator("#screen").getAttribute("src"))?.endsWith(
             key + "-" + locale + ".png",
@@ -60,6 +64,7 @@ try {
           });
       }
     }
+    assert.equal(decoded.size, 2 * (await page.locator("[data-key]").count()));
     await page.locator("#copy").click();
     assert.match(await page.locator("#copy").innerText(), /複製/);
     assert.ok(
@@ -73,7 +78,9 @@ try {
     console.log(
       "PASS",
       width,
-      "both languages, 24 screenshots, install actions",
+      "both languages,",
+      decoded.size,
+      "screenshots, install actions",
     );
   }
   assert.deepEqual(errors, []);

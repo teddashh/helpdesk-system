@@ -2,6 +2,14 @@ const find = (selector) => document.querySelector(selector);
 let zh = false;
 const steps = document.querySelectorAll("[data-key]");
 const captions = {
+  settings: [
+    "Review incoming mail, retry failed notifications and check connector history.",
+    "檢查收信狀態、重試寄送失敗的通知及查看同步紀錄。",
+  ],
+  limits: [
+    "Manage daily and monthly model usage across Teams and the web.",
+    "管理 Teams 和網頁共用的每日及每月模型額度。",
+  ],
   assistant: [
     "Check the article and version before adding a suggestion to the draft.",
     "核對文章及版本，再將建議插入草稿。",

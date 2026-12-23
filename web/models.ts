@@ -17,6 +17,7 @@ export const assetStatuses = [
 export const roles = ["requester", "agent", "admin"] as const;
 export interface User {
   id: number;
+  sso?: boolean;
   name: string;
   email: string;
   role: (typeof roles)[number];

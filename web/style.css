@@ -463,6 +463,21 @@ main.signin {
 .signin button.primary {
   margin-top: 6px;
 }
+.signin .button.primary {
+  min-height: 44px;
+}
+.local-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.local-option::before,
+.local-option::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
 .stats {
   display: grid;
   grid-auto-columns: 1fr;

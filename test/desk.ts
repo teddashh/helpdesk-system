@@ -1,6 +1,8 @@
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { Pool } from "pg";
+import files from "@fastify/static";
+import { resolve } from "node:path";
 import { buildApp } from "../server/app.js";
 export async function desk(
   t: TestContext,
@@ -16,6 +18,12 @@ export async function desk(
   await db.query("create schema " + schema);
   const login = { email: "desk@example.test", password: crypto.randomUUID() };
   const app = await buildApp(db, login, entra);
+  if (entra && process.env.ENTRA_BROWSER === "1")
+    await app.register(files, {
+      root: resolve("dist/web"),
+      list: false,
+      redirect: false,
+    });
   t.after(async () => {
     await db.query("drop schema " + schema + " cascade");
     await app.close();

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exportJWK, generateKeyPair, SignJWT, jwtVerify } from "jose";
 import { desk } from "./desk.js";
+import { chromium } from "@playwright/test";
 
 test("Entra routes stay off without credentials", async (t) => {
   const { app } = await desk(t);
@@ -53,12 +54,26 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
     alg: "RS256",
     use: "sig",
   };
-  let challenges = new URLSearchParams(),
+  let host = "",
+    challenges = new URLSearchParams(),
     overrides: Record<string, unknown> = {},
     exchanges = 0;
   const issuer = "https://login.microsoftonline.com/" + tenant + "/v2.0";
   const server = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
+    if (host && req.url?.startsWith("/" + tenant + "/oauth2/v2.0/authorize?")) {
+      challenges = new URL(req.url, authority).searchParams;
+      assert.equal(challenges.get("client_id"), client);
+      assert.equal(challenges.get("response_type"), "code");
+      res.writeHead(302, {
+        location:
+          host +
+          "/auth/entra/callback?code=one-use&state=" +
+          challenges.get("state"),
+      });
+      res.end();
+      return;
+    }
     if (req.url === "/" + tenant + "/discovery/v2.0/keys") {
       res.end(JSON.stringify({ keys: [jwk] }));
       return;
@@ -209,4 +224,55 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
     (await app.inject({ url: "/api/me", cookies: { sid: fresh } })).statusCode,
     401,
   );
+  if (process.env.ENTRA_BROWSER === "1") {
+    host = await app.listen({ host: "127.0.0.1", port: 0 });
+    const browser = await chromium.launch();
+    try {
+      for (const width of [1440, 390]) {
+        const page = await browser.newPage({
+          viewport: { width, height: 900 },
+        });
+        page.setDefaultTimeout(7000);
+        await page.goto(host);
+        if (width === 390)
+          await page.getByRole("button", { name: "繁中" }).click();
+        const login = page.getByRole("link", {
+          name:
+            width === 390 ? "使用 Microsoft 登入" : "Sign in with Microsoft",
+        });
+        await login.waitFor();
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+        );
+        overrides = { acct: "1" };
+        await login.click();
+        await page.getByRole("alert").waitFor();
+        overrides = {};
+        await login.click();
+        await page.locator(".stats").waitFor();
+        await page.goto(host + "/#account");
+        await page.getByText(/Microsoft Entra/).waitFor();
+        assert.equal(await page.locator("input[type=password]").count(), 0);
+        await page.goto(host + "/#people");
+        const row = page
+          .getByRole("row")
+          .filter({ hasText: "staff@example.org" });
+        await row.getByText("Microsoft SSO").waitFor();
+        await row.getByRole("button").click();
+        await page.locator("dialog").waitFor();
+        assert.equal(
+          await page.locator("dialog input[type=password]").count(),
+          0,
+        );
+        await page.close();
+        t.diagnostic(
+          "Microsoft SSO login and administrator controls at " + width + "px",
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  }
 });

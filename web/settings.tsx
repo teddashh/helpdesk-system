@@ -408,7 +408,12 @@ export function People() {
                     {rows.map((row) => (
                       <tr key={row.id}>
                         <td>{row.name}</td>
-                        <td>{row.email}</td>
+                        <td>
+                          {row.email}{" "}
+                          {row.sso && (
+                            <span className="badge">Microsoft SSO</span>
+                          )}
+                        </td>
                         <td>{label(row.role)}</td>
                         <td>
                           <Badge value={row.active ? "Active" : "Disabled"} />
@@ -476,20 +481,24 @@ export function People() {
                 <Options values={roles} />
               </select>
             </label>
-            <label>
-              {current
-                ? t("Reset password (optional)", "重設密碼（選填）")
-                : password}
-              <input
-                type="password"
-                name="password"
-                minLength={12}
-                maxLength={256}
-                required={!current}
-                autoComplete="new-password"
-                placeholder={t("At least 12 characters", "至少 12 字元")}
-              />
-            </label>
+            {current?.sso ? (
+              <MicrosoftAccount />
+            ) : (
+              <label>
+                {current
+                  ? t("Reset password (optional)", "重設密碼（選填）")
+                  : password}
+                <input
+                  type="password"
+                  name="password"
+                  minLength={12}
+                  maxLength={256}
+                  required={!current}
+                  autoComplete="new-password"
+                  placeholder={t("At least 12 characters", "至少 12 字元")}
+                />
+              </label>
+            )}
             {current && (
               <>
                 <label className="row">
@@ -604,6 +613,16 @@ export function Administration() {
   );
 }
 
+function MicrosoftAccount() {
+  return (
+    <p>
+      {t(
+        "Microsoft Entra manages sign-in and password changes for this account.",
+        "這個帳號由 Microsoft Entra 管理登入與密碼變更。",
+      )}
+    </p>
+  );
+}
 export function Account({ user }: { user: User }) {
   const [saved, set] = useState(false);
   return (
@@ -614,60 +633,64 @@ export function Account({ user }: { user: User }) {
         <p>
           {user.email} · {label(user.role)}
         </p>
-        <Form
-          onSave={async (data, form) => {
-            set(false);
-            if (data.get("password") !== data.get("repeat"))
-              throw new Error(t("Passwords do not match.", "密碼不一致。"));
-            await api("password", "POST", {
-              current: data.get("current"),
-              password: data.get("password"),
-            });
-            form.reset();
-            set(true);
-          }}
-        >
-          <label>
-            {t("Current password", "目前密碼")}
-            <input
-              required
-              type="password"
-              autoComplete="current-password"
-              name="current"
-            />
-          </label>
-          <label>
-            {t("New password", "新密碼")}
-            <input
-              required
-              type="password"
-              autoComplete="new-password"
-              minLength={12}
-              maxLength={256}
-              name="password"
-              placeholder={t("At least 12 characters", "至少 12 字元")}
-            />
-          </label>
-          <label>
-            {t("Confirm password", "確認密碼")}
-            <input
-              required
-              type="password"
-              autoComplete="new-password"
-              name="repeat"
-            />
-          </label>
-          <div className="row">
-            <button type="submit" className="primary">
-              {t("Change password", "變更密碼")}
-            </button>
-            {saved && (
-              <span role="status">
-                {t("Password changed.", "密碼已變更。")}
-              </span>
-            )}
-          </div>
-        </Form>
+        {user.sso ? (
+          <MicrosoftAccount />
+        ) : (
+          <Form
+            onSave={async (data, form) => {
+              set(false);
+              if (data.get("password") !== data.get("repeat"))
+                throw new Error(t("Passwords do not match.", "密碼不一致。"));
+              await api("password", "POST", {
+                current: data.get("current"),
+                password: data.get("password"),
+              });
+              form.reset();
+              set(true);
+            }}
+          >
+            <label>
+              {t("Current password", "目前密碼")}
+              <input
+                required
+                type="password"
+                autoComplete="current-password"
+                name="current"
+              />
+            </label>
+            <label>
+              {t("New password", "新密碼")}
+              <input
+                required
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={256}
+                name="password"
+                placeholder={t("At least 12 characters", "至少 12 字元")}
+              />
+            </label>
+            <label>
+              {t("Confirm password", "確認密碼")}
+              <input
+                required
+                type="password"
+                autoComplete="new-password"
+                name="repeat"
+              />
+            </label>
+            <div className="row">
+              <button type="submit" className="primary">
+                {t("Change password", "變更密碼")}
+              </button>
+              {saved && (
+                <span role="status">
+                  {t("Password changed.", "密碼已變更。")}
+                </span>
+              )}
+            </div>
+          </Form>
+        )}
       </section>
     </>
   );

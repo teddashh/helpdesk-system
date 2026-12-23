@@ -69,6 +69,21 @@ function Brand() {
   );
 }
 function SignIn({ login }: { login: (u: User) => void }) {
+  const [entra, setEntra] = useState<boolean | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/auth/options", {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error();
+        setEntra((await res.json()).entra === true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setEntra(null);
+      });
+    return () => controller.abort();
+  }, []);
   return (
     <main className="signin">
       <section className="panel">
@@ -78,6 +93,35 @@ function SignIn({ login }: { login: (u: User) => void }) {
         </div>
         <div className="stack pad">
           <h1>{t("Sign in", "登入")}</h1>
+          {location.hash === "#sso-error" && (
+            <div role="alert" className="alert">
+              {t(
+                "Microsoft sign-in failed. Try again with your work account. If it still fails, contact your help desk.",
+                "Microsoft 登入失敗。請使用公司帳號重試，若仍無法登入，請聯絡服務台。",
+              )}
+            </div>
+          )}
+          {entra === null && (
+            <div className="alert" role="alert">
+              {t("Could not load sign-in options.", "無法載入登入選項。")}
+              <button onClick={() => location.reload()}>
+                {t("Retry", "重試")}
+              </button>
+            </div>
+          )}
+          {entra && (
+            <>
+              <a className="button primary" href="/auth/entra/start">
+                <svg viewBox="0 0 21 21" aria-hidden="true" fill="currentColor">
+                  <path d="M0 0h10v10H0zm11 0h10v10H11zM0 11h10v10H0zm11 0h10v10H11z" />
+                </svg>
+                {t("Sign in with Microsoft", "使用 Microsoft 登入")}
+              </a>
+              <span className="local-option">
+                {t("or use a local account", "或使用本機帳號")}
+              </span>
+            </>
+          )}
           <Form
             onSave={async (data) => {
               const user = await api<User>("login", "POST", {
@@ -107,7 +151,7 @@ function SignIn({ login }: { login: (u: User) => void }) {
                 maxLength={256}
               />
             </label>
-            <button type="submit" className="primary">
+            <button type="submit" className={entra ? "" : "primary"}>
               {t("Sign in", "登入")}
             </button>
           </Form>

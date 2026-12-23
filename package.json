@@ -10,7 +10,8 @@
     "build": "tsc && cp server/*.sql dist/server/",
     "typecheck": "tsc --noEmit",
     "lint": "eslint server test",
-    "check": "npm run build && npm run typecheck && npm run lint && npm test"
+    "check": "npm run build && npm run typecheck && npm run lint && npm test",
+    "start": "node dist/server/main.js"
   },
   "keywords": [],
   "author": "teddashh",

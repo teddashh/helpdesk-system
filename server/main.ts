@@ -1,0 +1,78 @@
+import { fileURLToPath } from "node:url";
+import { Pool } from "pg";
+import files from "@fastify/static";
+import { buildApp } from "./app.js";
+import { attachRuntime } from "./runtime.js";
+import { dispatch } from "./mail.js";
+import { z } from "zod";
+async function main() {
+  const env = z
+    .object({
+      DATABASE_URL: z.url(),
+      ADMIN_EMAIL: z.email(),
+      ADMIN_PASSWORD: z.string().min(12).max(256),
+      PORT: z.coerce.number().int().min(1).max(65535).default(3410),
+    })
+    .parse(process.env);
+  if (process.env.SMTP_HOST && !process.env.SMTP_FROM)
+    throw new Error("Configure SMTP_FROM");
+  const db = new Pool({
+    connectionString: env.DATABASE_URL,
+    connectionTimeoutMillis: 5000,
+    statement_timeout: 15000,
+    max: 16,
+  });
+  db.on("error", (e) =>
+    console.error("Database connection interrupted", e.name),
+  );
+  const app = await buildApp(db, {
+    email: env.ADMIN_EMAIL,
+    password: env.ADMIN_PASSWORD,
+  });
+  const refresh = await attachRuntime(app, db);
+  await app.register(files, {
+    root: fileURLToPath(new URL("../web/", import.meta.url)),
+    list: false,
+    redirect: false,
+  });
+  let changed = "";
+  let task: Promise<void> | undefined;
+  const timer = setInterval(() => {
+    if (task) return;
+    task = (async () => {
+      await db.query("delete from sessions where expires<=now()");
+      const result = (
+        await db.query("select max(updated_at)::text latest from integrations")
+      ).rows[0].latest;
+      if (result && result !== changed) refresh();
+      changed = result;
+      await dispatch(db);
+    })()
+      .catch(() => console.error("Background work interrupted, retrying"))
+      .finally(() => {
+        task = undefined;
+      });
+  }, 10000);
+  const shutdown = async () => {
+    clearInterval(timer);
+    const stop = setTimeout(() => process.exit(1), 30000);
+    await task;
+    await app.close();
+    clearTimeout(stop);
+  };
+  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, shutdown);
+  const address = await app.listen({
+    port: env.PORT,
+    host: process.env.HOST || "127.0.0.1",
+  });
+  console.log("Relay Desk listening at", address);
+}
+main().catch((error) => {
+  console.error(
+    "Startup failed",
+    error instanceof z.ZodError
+      ? error.issues.map((i) => i.path)
+      : error.code || error.message,
+  );
+  process.exit(1);
+});

@@ -1,3 +1,4 @@
+import { policyRoutes } from "./policy.js";
 import { relationRoutes } from "./relations.js";
 import { queueRoutes } from "./queues.js";
 import Fastify from "fastify";
@@ -54,6 +55,7 @@ export async function buildApp(
   authRoutes(app, db);
   queueRoutes(app, db);
   relationRoutes(app, db);
+  policyRoutes(app, db);
   ticketRoutes(app, db);
   settingsRoutes(app, db);
   assetRoutes(app, db);

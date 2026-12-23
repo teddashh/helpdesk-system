@@ -1,3 +1,4 @@
+import { escalate } from "./policy.js";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import files from "@fastify/static";
@@ -49,6 +50,7 @@ async function main() {
       if (result && result !== changed) refresh();
       changed = result;
       await dispatch(db);
+      if ((await escalate(db)).processed) refresh();
     })()
       .catch(() => console.error("Background work interrupted, retrying"))
       .finally(() => {

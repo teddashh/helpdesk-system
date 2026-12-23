@@ -1,3 +1,4 @@
+import { triageRoutes } from "./triage.js";
 import { z } from "zod";
 import type { Pool } from "pg";
 import type { FastifyInstance } from "fastify";
@@ -28,6 +29,7 @@ const fields =
 const joins =
   " from tickets t join users r on r.id=t.requester_id left join users a on a.id=t.assignee_id left join assets s on s.id=t.asset_id ";
 export function queueRoutes(app: FastifyInstance, db: Pool) {
+  triageRoutes(app, db);
   app.get("/api/tickets/page", async (req) => {
     const f = query.parse(req.query);
     const staff = req.user.role !== "requester";

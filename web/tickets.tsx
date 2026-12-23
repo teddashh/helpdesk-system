@@ -1,3 +1,4 @@
+import { Context, Stream } from "./triage.js";
 import { Macros } from "./policy.js";
 import { Presence, Relations, useTab } from "./workspace.js";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -736,7 +737,7 @@ function Composer({ id }: { id: number }) {
     </section>
   );
 }
-function TicketDetail({ id }: { id: number }) {
+function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
   const { value: row, notice } = useData<Conversation>("tickets/" + id);
   const [editing, edit] = useState<Ticket | null>(null);
   const staff = useStaff();
@@ -764,7 +765,10 @@ function TicketDetail({ id }: { id: number }) {
   return (
     <>
       {notice}
-      <Heading back="tickets" title={"#" + row.id + " " + row.subject}>
+      <Heading
+        back={inbox ? "inbox" : "tickets"}
+        title={"#" + row.id + " " + row.subject}
+      >
         <Badge value={row.status} />
       </Heading>
       <div className="split conversation">
@@ -885,6 +889,7 @@ function TicketDetail({ id }: { id: number }) {
               </>
             )}
           </dl>
+          {staff && <Context id={id} />}
           {staff && !row.merged_into && <Macros row={row} />}
           {!staff && !row.merged_into && (
             <div className="pad">
@@ -932,4 +937,26 @@ export function Tickets({
     );
   if (id) return <TicketDetail id={Number(id)} />;
   return <TicketList params={params} />;
+}
+
+export function InboxView({ id }: { id?: string }) {
+  return (
+    <Stream id={id}>
+      {id ? (
+        <TicketDetail key={id} id={Number(id)} inbox />
+      ) : (
+        <>
+          <Heading title={t("Inbox", "收件匣")}>
+            <NewTicket />
+          </Heading>
+          <div className="panel pad">
+            {t(
+              "Open a conversation or select tickets to assign and prioritize.",
+              "選擇一張工單查看對話，或勾選多張工單批次指派與調整優先度。",
+            )}
+          </div>
+        </>
+      )}
+    </Stream>
+  );
 }

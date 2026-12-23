@@ -11,6 +11,7 @@ function save(tabs: Tab[]) {
   window.dispatchEvent(new Event("desk-tabs"));
 }
 export function TicketTabs({ active }: { active?: string }) {
+  const base = location.hash.startsWith("#inbox") ? "inbox" : "tickets";
   const [tabs, set] = useState(readTabs);
   useEffect(() => {
     const update = () => set(readTabs());
@@ -20,7 +21,7 @@ export function TicketTabs({ active }: { active?: string }) {
   if (!tabs.length) return null;
   return (
     <div className="case-tabs" aria-label={t("Open work", "工作分頁")}>
-      <a href="#tickets">
+      <a href={"#" + base}>
         <Layers />
         {t("Queue", "佇列")}
       </a>
@@ -29,7 +30,7 @@ export function TicketTabs({ active }: { active?: string }) {
           key={tab.id}
           className={active === String(tab.id) ? "current" : ""}
         >
-          <a href={"#tickets/" + tab.id} title={tab.subject}>
+          <a href={"#" + base + "/" + tab.id} title={tab.subject}>
             #{tab.id} {tab.subject}
           </a>
           <button
@@ -40,8 +41,8 @@ export function TicketTabs({ active }: { active?: string }) {
               save(kept);
               if (active === String(tab.id))
                 location.hash = kept.length
-                  ? "tickets/" + kept.at(-1)!.id
-                  : "tickets";
+                  ? base + "/" + kept.at(-1)!.id
+                  : base;
             }}
           >
             <X />

@@ -944,3 +944,83 @@ dialog::backdrop,
 .case-tabs svg {
   width: 16px;
 }
+.triage-grid {
+  display: grid;
+  grid-template-columns: minmax(244px, 26%) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.triage {
+  position: sticky;
+  top: calc(var(--top) + 12px);
+  max-height: calc(100vh - var(--top) - 24px);
+  overflow: auto;
+}
+.triage .pad {
+  padding: 12px;
+  gap: 8px;
+}
+.triage .search {
+  width: 100%;
+  min-width: 0;
+}
+.triage-item {
+  border-block-start: 1px solid var(--border);
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.triage-item a {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  display: grid;
+  gap: 4px;
+}
+.triage-item .bar {
+  gap: 4px;
+}
+.triage-item.selected {
+  background: var(--blue);
+  box-shadow: inset 3px 0 var(--action);
+}
+.triage-item:hover {
+  background: var(--faint);
+}
+.triage-grid .conversation {
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 28%);
+  gap: 12px;
+}
+.triage-grid .conversation aside {
+  min-width: 0;
+}
+.triage-grid .conversation .bar {
+  flex-wrap: wrap;
+}
+.triage-grid .conversation dl {
+  padding: 12px;
+}
+.triage-grid .heading h1 {
+  font-size: var(--section);
+}
+@media (max-width: 1220px) {
+  .triage-grid .conversation {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 960px) {
+  .triage-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .triage-grid.reading .triage {
+    display: none;
+  }
+  .triage {
+    position: static;
+    max-height: none;
+  }
+  .triage-grid .conversation aside {
+    grid-row: auto;
+  }
+}

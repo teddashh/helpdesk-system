@@ -14,6 +14,7 @@ import {
   Headphones,
   Keyboard,
   LayoutDashboard,
+  Inbox,
   LogOut,
   Menu,
   Monitor,
@@ -38,7 +39,7 @@ import {
   t,
   text,
 } from "./ui.js";
-import { Dashboard, Tickets } from "./tickets.js";
+import { Dashboard, Tickets, InboxView } from "./tickets.js";
 import { Inventory } from "./inventory.js";
 import { Account, Administration, Articles, People } from "./settings.js";
 import "./style.css";
@@ -192,6 +193,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   }, [user, logout]);
   const entries = [
     ["dashboard", LayoutDashboard, t("Dashboard", "儀表板"), true],
+    ["inbox", Inbox, t("Inbox", "收件匣"), staff],
     ["portal", PanelsTopLeft, t("Service portal", "服務入口"), true],
     [
       "tickets",
@@ -214,7 +216,9 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   ] as const;
   const valid = !id || id === "new" || /^\d+$/.test(id);
   const content =
-    section === "portal" ? (
+    section === "inbox" && staff && (!id || /^\d+$/.test(id)) ? (
+      <InboxView id={id} />
+    ) : section === "portal" ? (
       <Portal />
     ) : section === "tickets" && valid ? (
       <Tickets params={params} id={id} />
@@ -318,8 +322,10 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
         </Form>
       </nav>
       <main>
-        <TicketTabs active={section === "tickets" ? id : undefined} />
-        <div className="stack" key={hash}>
+        <TicketTabs
+          active={section === "tickets" || section === "inbox" ? id : undefined}
+        />
+        <div className="stack" key={section === "inbox" ? section : hash}>
           {content}
         </div>
       </main>

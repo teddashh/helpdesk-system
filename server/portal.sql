@@ -90,3 +90,11 @@ CREATE INDEX IF NOT EXISTS assistant_context ON assistant_turns(user_id,thread,i
 CREATE INDEX IF NOT EXISTS assistant_expiry ON assistant_turns(created_at);
 CREATE INDEX IF NOT EXISTS article_search ON articles USING gin
 (to_tsvector('simple',title||' '||category||' '||body)) WHERE stage='published' and not internal;
+
+CREATE TABLE IF NOT EXISTS teams_inbox (
+ event text PRIMARY KEY, tenant text NOT NULL, bot text NOT NULL, actor int REFERENCES users NOT NULL,
+ service text NOT NULL, conversation text NOT NULL, activity text NOT NULL,
+ response text, attempts int NOT NULL DEFAULT 0, retry_at timestamptz NOT NULL DEFAULT now(),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS teams_due ON teams_inbox(retry_at) WHERE response IS NOT NULL;

@@ -66,60 +66,61 @@ async function queue(
     );
 }
 export async function openTicket(db: Pool, actor: number, input: unknown) {
+  return transaction(db, (tx) => createTicket(tx, actor, input));
+}
+export async function createTicket(
+  tx: PoolClient,
+  actor: number,
+  input: unknown,
+) {
   const data = ticket.extend({ file: message.shape.file }).parse(input);
-  return transaction(db, async (tx) => {
-    const {
-      rows: [user],
-    } = await tx.query<User>(
-      "select id,role from users where id=$1 and active",
-      [actor],
-    );
-    if (!user) fail(403, "Inactive account");
-    if (user.role === "requester") {
-      if (
-        (data.requester_id && data.requester_id !== actor) ||
-        data.assignee_id
-      )
-        fail(403, "Cannot assign another user");
-      if (
-        data.asset_id &&
-        !(
-          await tx.query(
-            "select id from assets where id=$1 and (assigned_to=$2 or exists(select 1 from allocations where asset_id=$1 and user_id=$2))",
-            [data.asset_id, actor],
-          )
-        ).rowCount
-      )
-        fail(403, "Select one of your assigned assets");
-    }
-    await checkStaff(tx, data.assignee_id);
-    const {
-      rows: [saved],
-    } = await tx.query<{ id: number }>(
-      `insert into tickets(requester_id,subject,body,category,priority,asset_id,assignee_id,due_at)
+  const {
+    rows: [user],
+  } = await tx.query<User>("select id,role from users where id=$1 and active", [
+    actor,
+  ]);
+  if (!user) fail(403, "Inactive account");
+  if (user.role === "requester") {
+    if ((data.requester_id && data.requester_id !== actor) || data.assignee_id)
+      fail(403, "Cannot assign another user");
+    if (
+      data.asset_id &&
+      !(
+        await tx.query(
+          "select id from assets where id=$1 and (assigned_to=$2 or exists(select 1 from allocations where asset_id=$1 and user_id=$2))",
+          [data.asset_id, actor],
+        )
+      ).rowCount
+    )
+      fail(403, "Select one of your assigned assets");
+  }
+  await checkStaff(tx, data.assignee_id);
+  const {
+    rows: [saved],
+  } = await tx.query<{ id: number }>(
+    `insert into tickets(requester_id,subject,body,category,priority,asset_id,assignee_id,due_at)
  select $1,$2,$3,$4,$5,$6,$7,now()+hours*interval '1 hour' from sla where priority=$5 returning id`,
-      [
-        data.requester_id ?? actor,
-        data.subject,
-        data.body,
-        data.category,
-        data.priority,
-        data.asset_id,
-        data.assignee_id,
-      ],
+    [
+      data.requester_id ?? actor,
+      data.subject,
+      data.body,
+      data.category,
+      data.priority,
+      data.asset_id,
+      data.assignee_id,
+    ],
+  );
+  if (data.file) {
+    const bytes = Buffer.from(data.file.base64, "base64");
+    if (bytes.length > 5242880) fail(413, "File exceeds 5 MiB");
+    await tx.query(
+      "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,'',false,$3,$4)",
+      [saved.id, actor, data.file.name, bytes],
     );
-    if (data.file) {
-      const bytes = Buffer.from(data.file.base64, "base64");
-      if (bytes.length > 5242880) fail(413, "File exceeds 5 MiB");
-      await tx.query(
-        "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,'',false,$3,$4)",
-        [saved.id, actor, data.file.name, bytes],
-      );
-    }
-    await audit(tx, "ticket", saved.id, actor, "Created");
-    await queue(tx, saved.id, actor, "New ticket");
-    return saved.id;
-  });
+  }
+  await audit(tx, "ticket", saved.id, actor, "Created");
+  await queue(tx, saved.id, actor, "New ticket");
+  return saved.id;
 }
 export function ticketRoutes(app: FastifyInstance, db: Pool) {
   app.get(
@@ -218,54 +219,16 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
       fail(400, "Send a public reply with a current version");
     if (!file && !body) fail(400, "Enter a reply or attach a file");
     if (internal && scope) fail(403, "Staff only");
-    const bytes = file && Buffer.from(file.base64, "base64");
-    if (bytes && bytes.length > 5242880) fail(413, "File exceeds 5 MiB");
-    return transaction(db, async (tx) => {
-      if (target) {
-        const r = await tx.query(
-          "select version from tickets where id=$1 for update",
-          [tid],
-        );
-        if (r.rows[0]?.version !== version)
-          fail(409, "Ticket changed. Review the conversation.");
-      }
-      const row = await tx.query(
-        `update tickets set updated_at=now(),
- version=version+case when $4::text is not null or not $3 and status in ('Closed','Resolved') then 1 else 0 end,
- status=case when $4 is not null then $4 when not $3 and status in ('Closed','Resolved') then 'Open' else status end,
- resolved_at=case when $4 in ('Resolved','Closed') then coalesce(resolved_at,now()) when $3 then resolved_at end
- where id=$1 and merged_into is null and ($2::int is null or requester_id=$2)`,
-        [tid, scope, internal, target],
-      );
-      if (!row.rowCount) {
-        if (
-          (
-            await tx.query(
-              "select 1 from tickets where id=$1 and merged_into is not null and ($2::int is null or requester_id=$2)",
-              [tid, scope],
-            )
-          ).rowCount
-        )
-          fail(409, "Use the merged ticket");
-        fail(404, "Ticket not found");
-      }
-      const saved = await tx.query(
-        "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,$3,$4,$5,$6) returning id",
-        [tid, req.user.id, body, internal, file?.name, bytes],
-      );
-      if (target)
-        await audit(
-          tx,
-          "ticket",
-          tid,
-          req.user.id,
-          "Replied and updated status",
-          { status: target },
-        );
-      if (!internal)
-        await queue(tx, tid, req.user.id, "New reply", saved.rows[0].id);
-      return saved.rows[0];
-    });
+
+    return transaction(db, (tx) =>
+      appendReply(tx, tid, req.user.id, scope, {
+        body,
+        internal,
+        file,
+        status: target,
+        version,
+      }),
+    );
   });
   app.get("/api/files/:id", async (req, reply) => {
     const row = (
@@ -284,4 +247,53 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
       .type("application/octet-stream")
       .send(row.attachment);
   });
+}
+
+export async function appendReply(
+  tx: PoolClient,
+  tid: number,
+  actor: number,
+  scope: number | null,
+  { body, internal, file, status: target, version }: z.infer<typeof message>,
+) {
+  const bytes = file && Buffer.from(file.base64, "base64");
+  if (bytes && bytes.length > 5242880) fail(413, "File exceeds 5 MiB");
+  if (target) {
+    const r = await tx.query(
+      "select version from tickets where id=$1 for update",
+      [tid],
+    );
+    if (r.rows[0]?.version !== version)
+      fail(409, "Ticket changed. Review the conversation.");
+  }
+  const row = await tx.query(
+    `update tickets set updated_at=now(),
+ version=version+case when $4::text is not null or not $3 and status in ('Closed','Resolved') then 1 else 0 end,
+ status=case when $4 is not null then $4 when not $3 and status in ('Closed','Resolved') then 'Open' else status end,
+ resolved_at=case when $4 in ('Resolved','Closed') then coalesce(resolved_at,now()) when $3 then resolved_at end
+ where id=$1 and merged_into is null and ($2::int is null or requester_id=$2)`,
+    [tid, scope, internal, target],
+  );
+  if (!row.rowCount) {
+    if (
+      (
+        await tx.query(
+          "select 1 from tickets where id=$1 and merged_into is not null and ($2::int is null or requester_id=$2)",
+          [tid, scope],
+        )
+      ).rowCount
+    )
+      fail(409, "Use the merged ticket");
+    fail(404, "Ticket not found");
+  }
+  const saved = await tx.query(
+    "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,$3,$4,$5,$6) returning id",
+    [tid, actor, body, internal, file?.name, bytes],
+  );
+  if (target)
+    await audit(tx, "ticket", tid, actor, "Replied and updated status", {
+      status: target,
+    });
+  if (!internal) await queue(tx, tid, actor, "New reply", saved.rows[0].id);
+  return saved.rows[0];
 }

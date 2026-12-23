@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { admin } from "./auth.js";
 import { fail } from "./db.js";
@@ -51,7 +51,7 @@ function provider() {
   };
 }
 export async function answer(
-  db: Pool,
+  db: Pool | PoolClient,
   actor: number,
   thread: string,
   question: string,

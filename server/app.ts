@@ -1,3 +1,4 @@
+import { teamsRoutes, teamsConfig } from "./teams.js";
 import { assistantRoutes } from "./assistant.js";
 import { workRoutes } from "./work.js";
 import { entraConfig, entraRoutes } from "./entra.js";
@@ -21,6 +22,7 @@ export async function buildApp(
   db: Pool,
   first: { email: string; password: string },
   entra = entraConfig(),
+  teams = teamsConfig(),
 ) {
   const app = Fastify({
     trustProxy:
@@ -66,6 +68,7 @@ export async function buildApp(
   entraRoutes(app, db, entra);
   workRoutes(app, db);
   assistantRoutes(app, db);
+  if (teams) teamsRoutes(app, db, teams);
   mailRoutes(app, db);
   controlRoutes(app, db);
   queueRoutes(app, db);

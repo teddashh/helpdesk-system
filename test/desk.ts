@@ -7,6 +7,7 @@ import { buildApp } from "../server/app.js";
 export async function desk(
   t: TestContext,
   entra?: Parameters<typeof buildApp>[2],
+  teams?: Parameters<typeof buildApp>[3],
 ) {
   const url = process.env.TEST_DATABASE_URL;
   assert(url && new URL(url).pathname.endsWith("_test"));
@@ -17,7 +18,7 @@ export async function desk(
   });
   await db.query("create schema " + schema);
   const login = { email: "desk@example.test", password: crypto.randomUUID() };
-  const app = await buildApp(db, login, entra);
+  const app = await buildApp(db, login, entra, teams);
   if (entra && process.env.ENTRA_BROWSER === "1")
     await app.register(files, {
       root: resolve("dist/web"),

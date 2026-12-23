@@ -69,7 +69,10 @@ async function main() {
     port: env.PORT,
     host: process.env.HOST || "127.0.0.1",
   });
-  console.log("Relay Desk listening at", address);
+  console.log(
+    (process.env.HELPDESK_NAME || "Relay Desk") + " listening at",
+    address,
+  );
 }
 main().catch((error) => {
   console.error(

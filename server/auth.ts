@@ -92,10 +92,23 @@ export async function bootstrap(
       );
   });
 }
+export async function issueSession(
+  tx: PoolClient | Pool,
+  id: number,
+  verifiedPassword?: string,
+) {
+  const sid = randomBytes(32).toString("hex");
+  const result = await tx.query(
+    "insert into sessions(token,user_id,expires) select $1,id,now()+interval '12 hours' from users where id=$2 and password is not distinct from $3 and active",
+    [digest(sid), id, verifiedPassword],
+  );
+  if (!result.rowCount) fail(401, "Please sign in again");
+  return sid;
+}
 async function lockAdmin(tx: PoolClient, req: FastifyRequest) {
   await tx.query("select pg_advisory_xact_lock(739401)");
   const actor = await tx.query(
-    "select 1 from users u join sessions s on s.user_id=u.id where u.id=$1 and u.active and u.role='admin' and u.password is not null and s.token=$2 and s.expires>now() for update of u",
+    "select 1 from users u join sessions s on s.user_id=u.id where u.id=$1 and u.active and u.role='admin' and (u.password is not null or exists(select 1 from directory_links d where d.user_id=u.id and d.sso)) and s.token=$2 and s.expires>now() for update of u",
     [req.user.id, digest(req.cookies.sid!)],
   );
   if (!actor.rowCount) fail(403, "Administrator access revoked");
@@ -123,7 +136,7 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
     } = await db.query<User>(
       "select " +
         fields +
-        " from users join sessions on users.id=user_id where active and expires>now() and token=$1",
+        ",exists(select from directory_links where user_id=users.id and sso) as sso from users join sessions on users.id=user_id where active and expires>now() and token=$1",
       [digest(req.cookies.sid || "")],
     );
     if (!user) fail(401, "Sign in required");
@@ -147,12 +160,7 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
       );
       if (!(await valid(data.password, record?.password)))
         fail(401, "Invalid credentials");
-      const sid = randomBytes(32).toString("hex");
-      const result = await db.query(
-        "insert into sessions(token,user_id,expires) select $1,id,now()+interval '12 hours' from users where id=$2 and password=$3 and active",
-        [digest(sid), record.id, record.password],
-      );
-      if (!result.rowCount) fail(401, "Please sign in again");
+      const sid = await issueSession(db, record.id, record.password!);
       reply.setCookie("sid", sid, {
         path: "/",
         httpOnly: true,
@@ -226,8 +234,13 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
   });
   app.get("/api/users", async (req) => {
     staff(req);
-    return (await db.query("select " + fields + " from users order by name"))
-      .rows;
+    return (
+      await db.query(
+        "select " +
+          fields +
+          ",exists(select from directory_links where user_id=users.id and sso) as sso from users order by name",
+      )
+    ).rows;
   });
   app.post("/api/users", async (req) => {
     admin(req);
@@ -258,6 +271,16 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
       fail(409, "Cannot remove your own admin access");
     return transaction(db, async (tx) => {
       await lockAdmin(tx, req);
+      if (
+        data.password &&
+        (
+          await tx.query(
+            "select 1 from directory_links where user_id=$1 and sso",
+            [id],
+          )
+        ).rowCount
+      )
+        fail(409, "Microsoft manages this password");
       const row = (
         await tx.query(
           "update users set name=coalesce($1,name),role=coalesce($2,role),active=coalesce($3,active),password=coalesce($4,password),version=version+1 where id=$5 and version=$6 returning " +
@@ -273,6 +296,14 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
         )
       ).rows[0];
       if (!row) fail(409, "Account changed. Reopen before editing.");
+      if (
+        !(
+          await tx.query(
+            "select 1 from users where role='admin' and active and password is not null limit 1",
+          )
+        ).rowCount
+      )
+        fail(409, "Keep an active local administrator");
       await tx.query("delete from sessions where user_id=$1", [id]);
       await audit(tx, "user", id, req.user.id, "Updated", {
         fields: Object.keys(data),

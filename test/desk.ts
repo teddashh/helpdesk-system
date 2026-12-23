@@ -2,7 +2,10 @@ import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { Pool } from "pg";
 import { buildApp } from "../server/app.js";
-export async function desk(t: TestContext) {
+export async function desk(
+  t: TestContext,
+  entra?: Parameters<typeof buildApp>[2],
+) {
   const url = process.env.TEST_DATABASE_URL;
   assert(url && new URL(url).pathname.endsWith("_test"));
   const schema = "desk_" + crypto.randomUUID().replaceAll("-", "");
@@ -12,7 +15,7 @@ export async function desk(t: TestContext) {
   });
   await db.query("create schema " + schema);
   const login = { email: "desk@example.test", password: crypto.randomUUID() };
-  const app = await buildApp(db, login);
+  const app = await buildApp(db, login, entra);
   t.after(async () => {
     await db.query("drop schema " + schema + " cascade");
     await app.close();

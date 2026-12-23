@@ -1,3 +1,4 @@
+import { entraConfig, entraRoutes } from "./entra.js";
 import { mailRoutes } from "./inbound.js";
 import { controlRoutes } from "./controls.js";
 import { policyRoutes } from "./policy.js";
@@ -17,6 +18,7 @@ import { assetRoutes } from "./assets.js";
 export async function buildApp(
   db: Pool,
   first: { email: string; password: string },
+  entra = entraConfig(),
 ) {
   const app = Fastify({
     trustProxy:
@@ -55,6 +57,7 @@ export async function buildApp(
     },
   );
   authRoutes(app, db);
+  entraRoutes(app, db, entra);
   mailRoutes(app, db);
   controlRoutes(app, db);
   queueRoutes(app, db);

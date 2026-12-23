@@ -56,3 +56,15 @@ CREATE TABLE IF NOT EXISTS integration_controls(name text PRIMARY KEY,paused boo
 CREATE TABLE IF NOT EXISTS integration_runs(id serial PRIMARY KEY,name text NOT NULL,mode text NOT NULL,state text NOT NULL,summary jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS mail_ids(message_id text PRIMARY KEY,ticket_id int NOT NULL REFERENCES tickets,sender int REFERENCES users);
 ALTER TABLE mail_queue ADD COLUMN IF NOT EXISTS delivery_id uuid DEFAULT gen_random_uuid();
+
+-- Directory synchronization may link an existing account without granting login.
+CREATE TABLE IF NOT EXISTS directory_links (
+ tenant text NOT NULL,external_id text NOT NULL,user_id int NOT NULL UNIQUE REFERENCES users,
+ managed boolean NOT NULL, PRIMARY KEY(tenant,external_id)
+);
+ALTER TABLE directory_links ADD COLUMN IF NOT EXISTS sso boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS entra_flows (
+ state_hash text PRIMARY KEY,browser_hash text NOT NULL,nonce text NOT NULL,verifier text NOT NULL,
+ expires timestamptz NOT NULL DEFAULT now()+interval '10 minutes'
+);
+CREATE INDEX IF NOT EXISTS entra_expiry ON entra_flows(expires);

@@ -1167,3 +1167,89 @@ fieldset.case-new {
     width: 4ch;
   }
 }
+:is(.stock-tabs, .portal-tabs, .stock-totals, .section-links) {
+  display: flex;
+  gap: 4px 16px;
+  align-items: stretch;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+:is(.stock-tabs, .portal-tabs, .stock-totals, .section-links) > :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 4px;
+  color: var(--muted);
+  background: transparent;
+  font-weight: 400;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+:is(.stock-tabs, .portal-tabs, .stock-totals, .section-links)
+  > :is([aria-current="page"], button[aria-pressed="true"]) {
+  font-weight: 600;
+  color: var(--ink);
+  border-color: var(--action);
+  background: transparent;
+}
+:is(.stock-tabs, .portal-tabs, .stock-totals, .section-links)
+  > :is(button, a):hover {
+  color: var(--action);
+  text-decoration: none;
+  background: var(--faint);
+}
+.service-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 2fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+}
+.service-row + .service-row {
+  border-top: 1px solid var(--row-rule);
+}
+.service-row h2 {
+  font-size: var(--body);
+}
+.service-row p {
+  color: var(--muted);
+  white-space: pre-line;
+}
+.service-row > .bar {
+  padding: 0;
+  border: 0;
+}
+.service-row > .row svg {
+  color: var(--action);
+}
+@media (max-width: 900px) {
+  :is(.stock-tabs, .portal-tabs, .stock-totals, .section-links) {
+    gap: 0 8px;
+  }
+  :is(.stock-tabs, .portal-tabs, .stock-totals, .section-links)
+    > :is(button, a) {
+    min-height: 44px;
+  }
+  .service-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+@media (max-width: 680px) {
+  :is(.stock-tabs, .portal-tabs, .stock-totals, .section-links) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    gap: 0 4px;
+  }
+  :is(.stock-tabs, .portal-tabs, .stock-totals, .section-links)
+    > :is(button, a) {
+    font-size: var(--small);
+    padding-inline: 0;
+  }
+  .desk-header:has(.home-tabs) .brand img {
+    width: 94px;
+  }
+}

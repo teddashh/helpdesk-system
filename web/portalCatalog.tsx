@@ -243,9 +243,9 @@ export function Catalog({ manage }: { manage: boolean }) {
               )}
         </Empty>
       ) : (
-        <div className="portal-grid pad">
+        <div className="service-list">
           {services?.map((s) => (
-            <article className="portal-card" key={s.id}>
+            <article className="service-row" key={s.id}>
               <div className="row">
                 <FileText />
                 <h2>{s.name}</h2>

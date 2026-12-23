@@ -101,6 +101,12 @@ try {
       await button("Create asset").click();
       await page.waitForURL(/#assets\/\d+$/);
       await button("Seats").click();
+      await page.waitForURL(/tab=seats/);
+      await page.reload();
+      await page
+        .locator('.stock-tabs button[aria-pressed="true"]')
+        .filter({ hasText: "Seats" })
+        .waitFor();
       await button("Check out").first().click();
       await input("user_id").selectOption({ index: 1 });
       await confirm("Check out");
@@ -126,6 +132,19 @@ try {
       await button("Lifecycle").click();
       await page.locator("dd").getByText("4.50", { exact: true }).waitFor();
       await navigate("assets");
+      await page
+        .locator(".stock-totals button")
+        .filter({ hasText: "License" })
+        .click();
+      await page.waitForURL(/kind=License/);
+      await page
+        .locator('nav a[href="#assets?kind=License"][aria-current=page]')
+        .waitFor({ state: "attached" });
+      await page
+        .locator(".stock-totals button")
+        .filter({ hasText: "All types" })
+        .click();
+      await page.waitForURL(/#assets$/);
       const tag = "DESIGN-" + width;
       await page.getByRole("checkbox", { name: tag, exact: true }).check();
       await button("Bulk actions (1)").click();

@@ -3,7 +3,7 @@ import { Directory } from "./portalDirectory.js";
 import { Equipment, Requests, Receipts } from "./portalEquipment.js";
 import { Catalog } from "./portalCatalog.js";
 import { useState, useContext } from "react";
-import { ShieldCheck, BookOpen, Ticket, Monitor } from "lucide-react";
+import { ShieldCheck, Ticket } from "lucide-react";
 import {
   api,
   Form,
@@ -154,20 +154,7 @@ export function Portal() {
           ) : tab === "receipts" ? (
             <Receipts />
           ) : (
-            <>
-              <div className="portal-actions">
-                <a className="button" href="#tickets">
-                  <Ticket /> {t("Track tickets", "追蹤工單")}
-                </a>
-                <a className="button" href="#assets">
-                  <Monitor /> {t("Equipment", "設備")}
-                </a>
-                <a className="button" href="#articles">
-                  <BookOpen /> {t("Knowledge base", "知識庫")}
-                </a>
-              </div>
-              <Catalog manage={value.catalog} />
-            </>
+            <Catalog manage={value.catalog} />
           )}
         </>
       )}

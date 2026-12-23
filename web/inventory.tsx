@@ -614,14 +614,18 @@ function AssetList({ params }: { params: URLSearchParams }) {
     );
     return {
       q: previous.get("q") ?? "",
-      kind: previous.get("kind") ?? "",
+      kind: params.get("kind") ?? "",
       service: previous.get("service") ?? "",
       status: previous.get("status") ?? "",
       sort: previous.get("sort") ?? "updated_at",
       asc: previous.get("asc") ?? "0",
       page: previous.get("page") ?? "1",
       size: previous.get("size") ?? "25",
-      hidden: previous.get("hidden") ?? "category,quantity,next_audit",
+      hidden:
+        previous.get("hidden") ??
+        (params.get("kind") === "License"
+          ? "kind,serial,location,next_audit,model,assigned_name"
+          : "category,quantity,next_audit"),
     };
   });
   const { hidden: hideList, ...filters } = prefs;
@@ -629,6 +633,14 @@ function AssetList({ params }: { params: URLSearchParams }) {
   const asc = prefs.asc === "1",
     size = Number(prefs.size),
     page = Number(prefs.page);
+  const license = type === "License";
+  function selectKind(k: string) {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    if (k) next.set("kind", k);
+    else next.delete("kind");
+    location.hash = "assets" + (next.size ? "?" + next : "");
+  }
   const [searchTerm, setQuery] = useState(query);
   const [action, setAction] = useState<Action | null>(null);
   const [batch, setBatch] = useState<Asset[] | null>(null);
@@ -662,7 +674,13 @@ function AssetList({ params }: { params: URLSearchParams }) {
   return (
     <>
       <Heading
-        title={staff ? t("Assets", "資產管理") : t("My assets", "我的資產")}
+        title={
+          staff
+            ? license
+              ? t("Licenses", "軟體授權")
+              : t("Assets", "資產管理")
+            : t("My assets", "我的資產")
+        }
       >
         {staff && (
           <div className="row">
@@ -674,7 +692,9 @@ function AssetList({ params }: { params: URLSearchParams }) {
             </a>
             <a href={"#assets/new?kind=" + type} className="button primary">
               <Plus />
-              {t("New asset", "新增資產")}
+              {license
+                ? t("New license", "新增授權")
+                : t("New asset", "新增資產")}
             </a>
           </div>
         )}
@@ -686,7 +706,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
             <button
               key={k}
               aria-pressed={k === type}
-              onClick={() => update({ kind: k })}
+              onClick={() => selectKind(k)}
             >
               <span>{k ? label(k) : t("All types", "所有類型")}</span>
               <strong>
@@ -714,7 +734,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
             <option value="">{t("All statuses", "所有狀態")}</option>
             <Options values={assetStatuses} />
           </select>
-          {staff && (
+          {staff && !license && (
             <select
               aria-label={t("Lifecycle and Intune", "生命週期與 Intune")}
               value={prefs.service}
@@ -898,9 +918,17 @@ function AssetList({ params }: { params: URLSearchParams }) {
                           </td>
                         )}
                         {visible.map((k) => (
-                          <td key={k} data-heading={columns[k]}>
+                          <td key={k} data-heading={columns[k]} data-field={k}>
                             {k === "tag" || k === "name" ? (
-                              <a href={"#assets/" + asset.id}>{asset[k]}</a>
+                              <a
+                                href={
+                                  "#assets/" +
+                                  asset.id +
+                                  (params.size ? "?" + params : "")
+                                }
+                              >
+                                {asset[k]}
+                              </a>
                             ) : k === "status" ? (
                               <>
                                 <Badge value={asset[k]} />
@@ -967,7 +995,11 @@ function AssetList({ params }: { params: URLSearchParams }) {
                                 asset.kind !== "Consumable" && (
                                   <a
                                     className="button"
-                                    href={"#assets/" + asset.id}
+                                    href={
+                                      "#assets/" +
+                                      asset.id +
+                                      (params.size ? "?" + params : "")
+                                    }
                                   >
                                     {checkIn}
                                   </a>
@@ -1137,12 +1169,18 @@ function LicenseSeats({
   );
 }
 
-function Detail({ id }: { id: number }) {
+function Detail({ id, params }: { id: number; params: URLSearchParams }) {
   const { value: asset, notice } = useData<RecordDetail>("assets/" + id);
   const staff = useStaff();
   const [editing, edit] = useState<RecordDetail | null>(null);
   const [action, setAction] = useState<Action | null>(null);
-  const [tab, selectTab] = useState("overview");
+  const list = new URLSearchParams(params);
+  list.delete("tab");
+  const selectTab = (key: string) => {
+    const next = new URLSearchParams(list);
+    if (key !== "overview") next.set("tab", key);
+    location.hash = "assets/" + id + (next.size ? "?" + next : "");
+  };
   const groups = [
     ["overview", t("Overview", "總覽")],
     ...(asset?.kind === "License" ? [["seats", t("Seats", "授權席位")]] : []),
@@ -1153,10 +1191,23 @@ function Detail({ id }: { id: number }) {
     ["activity", t("Activity", "活動")],
   ];
   if (!asset) return notice;
+  const tab = staff
+    ? (groups.find(([k]) => k === params.get("tab"))?.[0] ?? "overview")
+    : "overview";
   return (
     <>
       {notice}
-      <Heading back="assets" title={asset.tag + " · " + asset.name}>
+      <Heading
+        back={
+          "assets" +
+          (list.size
+            ? "?" + list
+            : asset.kind === "License"
+              ? "?kind=License"
+              : "")
+        }
+        title={asset.tag + " · " + asset.name}
+      >
         <NewTicket asset={id} />
       </Heading>
       {staff && (
@@ -1449,7 +1500,7 @@ export function Inventory({
         </section>
       </>
     );
-  if (id) return <Detail id={Number(id)} />;
+  if (id) return <Detail id={Number(id)} params={params} />;
   if (staff && params.get("view") === "reports") return <StockReport />;
   if (staff && params.get("view") === "catalog")
     return (

@@ -252,7 +252,6 @@ main.desk-main {
 }
 .commands,
 .criteria,
-.sheet-page,
 .chosen {
   display: flex;
   align-items: center;
@@ -268,7 +267,6 @@ main.desk-main {
 .commands a.button,
 .team-choice,
 .commands select,
-.sheet-page button,
 .chosen button {
   display: inline-flex;
   align-items: center;
@@ -289,8 +287,7 @@ main.desk-main {
   font-weight: 600;
   padding-inline: 15px;
 }
-.commands svg,
-.sheet-page svg {
+.commands svg {
   width: 17px;
   height: 17px;
   color: var(--action);
@@ -300,7 +297,6 @@ main.desk-main {
   color: inherit;
 }
 .commands :is(button, a.button):hover:not(:disabled),
-.sheet-page button:enabled:hover,
 .chosen button:hover {
   background: var(--nav);
   color: var(--ink);
@@ -324,8 +320,7 @@ main.desk-main {
 .commands .filter-toggle {
   margin-left: auto;
 }
-.criteria > *,
-.sheet-page select {
+.criteria > * {
   width: auto;
   max-width: 100%;
 }
@@ -468,15 +463,6 @@ main.desk-main {
 .no-records {
   padding: 32px 0;
   color: var(--muted);
-}
-.sheet-page {
-  justify-content: flex-end;
-  font-size: var(--small);
-  color: var(--muted);
-}
-.sheet-page select {
-  min-height: 28px;
-  padding: 3px;
 }
 @media (max-width: 1280px) {
   .home-tabs {
@@ -629,9 +615,7 @@ main.desk-main {
     white-space: normal;
   }
   .commands {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: thin;
+    flex-wrap: wrap;
   }
   .commands > * {
     flex: none;
@@ -655,8 +639,7 @@ main.desk-main {
     display: block;
   }
   .sheet-scroll thead {
-    display: flex;
-    overflow: auto;
+    display: none;
   }
   .sheet-scroll tr {
     display: flex;
@@ -1004,5 +987,183 @@ fieldset.case-new {
 @media (max-width: 430px) {
   .desk-header:has(.home-tabs) .brand img + span {
     display: none;
+  }
+}
+.short-command,
+.compact-sort {
+  display: none;
+}
+.pagination,
+.pagination label,
+.page-index,
+.page-links {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.pagination {
+  padding: 8px 12px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: var(--small);
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.pagination.multipage {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+.pagination label {
+  font-weight: 400;
+}
+.pagination span[role="status"] {
+  margin-right: auto;
+}
+.pagination select,
+.page-jump input {
+  min-height: 32px;
+  width: auto;
+  padding: 4px;
+}
+.page-jump input {
+  width: 5ch;
+  box-sizing: content-box;
+  text-align: center;
+  padding-block: 0;
+  appearance: textfield;
+}
+.page-jump input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.pagination button {
+  background: none;
+  min-width: 32px;
+  padding: 4px;
+  min-height: 32px;
+  border: 0;
+  font-weight: 400;
+}
+.pagination button[aria-current] {
+  background: var(--active);
+  color: var(--action);
+  font-weight: 650;
+}
+.pagination button:enabled:hover {
+  background: var(--nav);
+}
+.pagination.compact {
+  position: static;
+  justify-content: center;
+  padding: 4px;
+}
+.page-links {
+  gap: 8px;
+}
+.page-index {
+  gap: 2px;
+}
+.page-jump {
+  white-space: nowrap;
+}
+:where(section, .panel):has(> .pagination) {
+  scroll-margin-top: var(--top);
+}
+@media (max-width: 960px) {
+  .pagination .page-index {
+    display: none;
+  }
+  .pagination button,
+  .pagination select,
+  .pagination input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .pagination button {
+    min-width: 44px;
+  }
+  .pagination {
+    gap: 4px;
+    padding: 4px 8px;
+  }
+  .commands button,
+  .commands a.button,
+  .commands select,
+  .team-choice,
+  .chosen button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 680px) {
+  .commands {
+    padding-right: 4px;
+    justify-content: space-between;
+  }
+  .commands button,
+  .commands a.button,
+  .commands :is(a.button, button).primary {
+    padding: 4px 7px;
+    gap: 4px;
+  }
+  .full-command {
+    display: none;
+  }
+  .short-command {
+    display: inline;
+  }
+  .compact-sort {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    justify-content: flex-end;
+    padding-inline: 6px;
+  }
+  .compact-sort label {
+    min-height: 44px;
+    font-weight: 400;
+    padding-left: 4px;
+    margin-right: auto;
+    font-size: var(--small);
+  }
+  .compact-sort select {
+    border: 0;
+    font-size: var(--body);
+    min-height: 44px;
+    max-width: 42%;
+  }
+  .compact-sort button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .pagination.multipage .page-links {
+    margin: auto;
+  }
+  .pagination.multipage > label {
+    font-size: 0;
+  }
+  .pagination.multipage select {
+    font-size: var(--body);
+    padding-inline: 1px;
+    border: 0;
+  }
+  .pagination.multipage .page-jump {
+    font-size: 0;
+    gap: 0;
+  }
+  .pagination.multipage .page-jump input {
+    width: 3ch;
+  }
+  .page-links {
+    gap: 2px;
+  }
+  .pagination.multipage.compact .page-jump {
+    font-size: var(--small);
+    gap: 6px;
+  }
+  .pagination.multipage.compact .page-jump input {
+    width: 4ch;
   }
 }

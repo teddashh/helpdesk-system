@@ -54,6 +54,11 @@ try {
       schema +
       ".articles(title,body) values ('Display connection','Check cable and power.')",
   );
+  await db.query(
+    "insert into " +
+      schema +
+      ".tickets(subject,requester_id,assignee_id) select 'Queue item '||i,1,1 from generate_series(1,56)i",
+  );
   for (const width of [1440, 768, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     page.setDefaultTimeout(30000);
@@ -83,6 +88,24 @@ try {
           .map((s) => s.split(" (")[0]),
         ["My tickets", "My overdue", "Group tickets", "Unassigned", "Unread"],
       );
+      const pages = page.getByRole("group", { name: "Pagination" });
+      await pages.getByLabel("Go to page").fill("3");
+      await pages.getByLabel("Go to page").press("Enter");
+      await page
+        .locator("tbody")
+        .getByText("Queue item 1", { exact: true })
+        .waitFor();
+      await pages.getByLabel("Previous page").click();
+      await page
+        .locator("tbody")
+        .getByText("Queue item 25", { exact: true })
+        .waitFor();
+      await pages.getByLabel("Rows per page").selectOption("50");
+      await page
+        .locator("tbody")
+        .getByText("Queue item 56", { exact: true })
+        .waitFor();
+      assert.equal(await pages.getByLabel("Go to page").inputValue(), "1");
       const rail = page.locator("nav.desk-rail");
       assert.equal(
         await page.locator("nav details").count(),

@@ -1,3 +1,4 @@
+import { Pagination } from "./ui.js";
 import { Person } from "./person.js";
 import {
   AssetValue,
@@ -989,44 +990,13 @@ function AssetList({ params }: { params: URLSearchParams }) {
                 </table>
               </div>
             )}
-            <div className="bar pager">
-              <span>
-                {slice.length ? (page - 1) * size + 1 : 0}–
-                {slice.length ? (page - 1) * size + slice.length : 0} / {total}
-              </span>
-              <div className="row">
-                <select
-                  aria-label={t("Rows per page", "每頁筆數")}
-                  value={size}
-                  onChange={(e) => update({ size: e.target.value })}
-                >
-                  {[25, 50, 100].map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-                <button
-                  disabled={page <= 1}
-                  onClick={() =>
-                    update({
-                      page: String(
-                        Math.max(
-                          1,
-                          Math.min(page - 1, Math.ceil(total / size)),
-                        ),
-                      ),
-                    })
-                  }
-                >
-                  {t("Previous", "上一頁")}
-                </button>
-                <button
-                  disabled={page * size >= total}
-                  onClick={() => update({ page: String(page + 1) })}
-                >
-                  {t("Next", "下一頁")}
-                </button>
-              </div>
-            </div>
+            <Pagination
+              total={total}
+              page={page}
+              size={size}
+              go={(n) => update({ page: String(n) })}
+              resize={(n) => update({ size: String(n) })}
+            />
           </>
         )}
       </section>
@@ -1161,18 +1131,7 @@ function LicenseSeats({
         </table>
       </div>
       {asset.quantity > 25 && (
-        <div className="bar pager">
-          <button disabled={page === 1} onClick={() => jump(page - 1)}>
-            {t("Previous", "上一頁")}
-          </button>
-          {page} / {Math.ceil(asset.quantity / 25)}
-          <button
-            disabled={page * 25 >= asset.quantity}
-            onClick={() => jump(page + 1)}
-          >
-            {t("Next", "下一頁")}
-          </button>
-        </div>
+        <Pagination total={asset.quantity} page={page} size={25} go={jump} />
       )}
     </section>
   );

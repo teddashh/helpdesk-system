@@ -1,3 +1,4 @@
+import { Pagination } from "./ui.js";
 import { createContext, useContext, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -15,8 +16,6 @@ import {
   UserCheck,
   Users,
   X,
-  ChevronLeft,
-  ChevronRight,
   Search,
 } from "lucide-react";
 import { type Ticket, priorities, statuses } from "./models.js";
@@ -144,17 +143,33 @@ export function ListView({ params }: { params: URLSearchParams }) {
   const rows = value?.items ?? [],
     total = value?.total ?? 0,
     limit = Number(size),
-    index = Number(page),
-    pages = Math.max(Math.ceil(total / limit), 1);
+    index = Number(page);
   const allMine =
     selected.length > 0 && selected.every((r) => r.assignee_id === user.id);
   const locked = busy || !!draft;
   useEffect(() => {
-    if (value && index > pages) {
-      go(String(pages));
+    if (
+      value &&
+      selected.some(
+        (v) =>
+          !value.items.some(
+            (row) =>
+              row.id === v.id &&
+              row.version === v.version &&
+              row.activity === v.activity,
+          ),
+      )
+    ) {
       select([]);
+      if (!busy)
+        say(
+          t(
+            "The list changed. Select the tickets again.",
+            "清單已更新，請重新選取工單。",
+          ),
+        );
     }
-  }, [value, index, pages, go]);
+  }, [value, selected, busy]);
   const reset = (n = 1) => {
     go(String(n));
     select([]);
@@ -246,6 +261,11 @@ export function ListView({ params }: { params: URLSearchParams }) {
       />
     </label>
   );
+  const ordered = (key: string) => {
+    setAsc(sort === key && asc === "1" ? "0" : "1");
+    order(key);
+    reset();
+  };
   const menu = (
     <div className="commands">
       {draft ? (
@@ -267,18 +287,32 @@ export function ListView({ params }: { params: URLSearchParams }) {
         </>
       ) : (
         <>
-          <a className="button primary" href="#tickets/new">
-            <Plus />
-            {t("New", "新增")}
-          </a>
-          <button onClick={() => edit([])} disabled={!rows.length || busy}>
-            <Grid2X2 />
-            {t("Edit in grid view", "在格線中編輯")}
-          </button>
-          <button disabled={!selected.length || busy} onClick={share}>
-            <Share2 />
-            {t("Share", "共用")}
-          </button>
+          {!selected.length && (
+            <>
+              {" "}
+              <a className="button primary" href="#tickets/new">
+                <Plus />
+                {t("New", "新增")}
+              </a>
+              <button
+                aria-label={t("Edit in grid view", "在格線中編輯")}
+                onClick={() => edit([])}
+                disabled={!rows.length || busy}
+              >
+                <Grid2X2 />
+                <span className="full-command">
+                  {t("Edit in grid view", "在格線中編輯")}
+                </span>
+                <span className="short-command">{t("Grid", "格線")}</span>
+              </button>
+            </>
+          )}{" "}
+          {!!selected.length && (
+            <button disabled={busy} onClick={share}>
+              <Share2 />
+              {t("Share", "共用")}
+            </button>
+          )}
           <button
             disabled={!rows.length || busy}
             onClick={() => download(selected.length ? selected : rows)}
@@ -291,38 +325,46 @@ export function ListView({ params }: { params: URLSearchParams }) {
             <Download />
             {t("Export", "匯出")}
           </button>
-          <button disabled={!selected.length || busy} onClick={() => assign()}>
-            <UserCheck />
-            {t("Assign to me", "指派給我")}
-          </button>
-          {!!work?.groups.length && (
-            <label className="team-choice">
-              <Users />
-              <select
-                disabled={!selected.length || busy}
-                aria-label={t("Assign to group", "指派給群組")}
-                value=""
-                onChange={(e) => {
-                  if (e.target.value) void assign(Number(e.target.value));
-                }}
-              >
-                <option value="">{t("Group", "群組")}</option>
-                {work.groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {!!selected.length && (
+            <>
+              <button disabled={busy} onClick={() => assign()}>
+                <UserCheck />
+                {t("Assign to me", "指派給我")}
+              </button>
+              {!!work?.groups.length && (
+                <label className="team-choice">
+                  <Users />
+                  <select
+                    disabled={!selected.length || busy}
+                    aria-label={t("Assign to group", "指派給群組")}
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) void assign(Number(e.target.value));
+                    }}
+                  >
+                    <option value="">{t("Group", "群組")}</option>
+                    {work.groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {allMine && (
+                <>
+                  <button disabled={busy} onClick={() => mark(true)}>
+                    <MailOpen />
+                    {t("Mark as Read", "標記為已讀")}
+                  </button>
+                  <button disabled={busy} onClick={() => mark(false)}>
+                    <Mail />
+                    {t("Mark as Unread", "標記為未讀")}
+                  </button>
+                </>
+              )}
+            </>
           )}
-          <button disabled={!allMine || busy} onClick={() => mark(true)}>
-            <MailOpen />
-            {t("Mark as Read", "標記為已讀")}
-          </button>
-          <button disabled={!allMine || busy} onClick={() => mark(false)}>
-            <Mail />
-            {t("Mark as Unread", "標記為未讀")}
-          </button>
           <button
             className="filter-toggle"
             aria-expanded={panel}
@@ -414,6 +456,40 @@ export function ListView({ params }: { params: URLSearchParams }) {
           )}
         </div>
       )}
+      <div className="compact-sort">
+        <label className="row">
+          <input
+            type="checkbox"
+            disabled={locked || !rows.length}
+            checked={!!rows.length && selected.length === rows.length}
+            onChange={(e) => select(e.target.checked ? rows : [])}
+          />
+          {t("Select page", "選取本頁")}
+        </label>
+        <select
+          value={sort}
+          disabled={locked}
+          aria-label={t("Sort by", "排序欄位")}
+          onChange={(e) => ordered(e.target.value)}
+        >
+          <option value="updated">{t("Last updated", "最近更新")}</option>
+          {headings.map(([k, title]) => (
+            <option key={k} value={k}>
+              {title}
+            </option>
+          ))}
+        </select>
+        <button
+          className="bare"
+          disabled={locked}
+          aria-label={
+            asc === "1" ? t("Ascending", "升冪") : t("Descending", "降冪")
+          }
+          onClick={() => ordered(sort)}
+        >
+          {asc === "1" ? <ArrowUp /> : <ArrowDown />}
+        </button>
+      </div>
       <div className="sheet-scroll">
         <table aria-label={t("Tickets", "工單")}>
           <thead>
@@ -423,7 +499,10 @@ export function ListView({ params }: { params: URLSearchParams }) {
                   type="checkbox"
                   disabled={locked || !rows.length}
                   aria-label={t("Select page", "選取本頁")}
-                  checked={!!rows.length && selected.length === rows.length}
+                  checked={
+                    !!rows.length &&
+                    rows.every((r) => selected.some((item) => item.id === r.id))
+                  }
                   onChange={(e) => select(e.target.checked ? rows : [])}
                 />
               </th>
@@ -438,14 +517,7 @@ export function ListView({ params }: { params: URLSearchParams }) {
                         : "descending"
                   }
                 >
-                  <button
-                    disabled={locked}
-                    onClick={() => {
-                      setAsc(sort === key && asc === "1" ? "0" : "1");
-                      order(key);
-                      reset();
-                    }}
-                  >
+                  <button disabled={locked} onClick={() => ordered(key)}>
                     {title}
                     {key === sort ? (
                       asc === "1" ? (
@@ -577,36 +649,15 @@ export function ListView({ params }: { params: URLSearchParams }) {
           )}
         </p>
       )}
-      {total > 0 && (
-        <div className="sheet-page">
-          <span>
-            {(index - 1) * limit + 1}–{Math.min(total, index * limit)} / {total}
-          </span>
-          <select
-            aria-label={t("Rows per page", "每頁筆數")}
-            value={size}
-            onChange={(e) => change(resize)(e.target.value)}
-            disabled={locked}
-          >
-            <option>25</option>
-            <option>50</option>
-            <option>100</option>
-          </select>
-          <button
-            disabled={locked || index === 1}
-            aria-label={t("Previous", "上一頁")}
-            onClick={() => reset(index - 1)}
-          >
-            <ChevronLeft />
-          </button>
-          <button
-            disabled={locked || index === pages}
-            aria-label={t("Next", "下一頁")}
-            onClick={() => reset(index + 1)}
-          >
-            <ChevronRight />
-          </button>
-        </div>
+      {value && (
+        <Pagination
+          page={index}
+          size={limit}
+          total={total}
+          disabled={locked}
+          go={reset}
+          resize={(n) => change(resize)(String(n))}
+        />
       )}
     </section>
   );

@@ -312,6 +312,159 @@ export function SearchBox({
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
 }
+export function Pagination({
+  page,
+  size,
+  total,
+  go,
+  resize,
+  disabled = false,
+  compact = false,
+}: {
+  page: number;
+  size: number;
+  total: number;
+  go: (page: number) => void;
+  resize?: (size: number) => void;
+  disabled?: boolean;
+  compact?: boolean;
+}) {
+  const count = Math.max(1, Math.ceil(total / size));
+  const target = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!disabled && page > count) go(count);
+  }, [count, page, disabled, go]);
+  if (!total) return null;
+  const move = (n: number) => {
+    if (disabled || n < 1 || n > count || page === n) return;
+    const list = target.current?.parentElement;
+    go(n);
+    if (list && list.getBoundingClientRect().top < 0)
+      list.scrollIntoView({ block: "start" });
+  };
+  const first = Math.max(1, Math.min(page - 2, count - 4));
+  const numbers = Array.from(
+    { length: Math.min(5, count) },
+    (_, i) => first + i,
+  );
+  return (
+    <div
+      ref={target}
+      className={
+        "pagination" +
+        (compact ? " compact" : "") +
+        (count > 1 ? " multipage" : "")
+      }
+      role="group"
+      aria-label={t("Pagination", "分頁")}
+    >
+      {!compact && (
+        <span role="status">
+          {(page - 1) * size + 1}–{Math.min(page * size, total)} / {total}
+        </span>
+      )}
+      {resize && total > 25 && (
+        <label>
+          {t("Rows", "每頁")}
+          <select
+            aria-label={t("Rows per page", "每頁筆數")}
+            value={size}
+            disabled={disabled}
+            onChange={(e) => resize(Number(e.target.value))}
+          >
+            {[25, 50, 100].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {count > 1 && (
+        <div className="page-links">
+          <button
+            type="button"
+            disabled={disabled || page <= 1}
+            onClick={() => move(page - 1)}
+            aria-label={t("Previous page", "上一頁")}
+          >
+            <ChevronLeft />
+          </button>
+          {!compact && (
+            <div className="page-index">
+              {first > 1 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => move(1)}
+                  >
+                    1
+                  </button>
+                  {first > 2 && <span>…</span>}
+                </>
+              )}
+              {numbers.map((n) => (
+                <button
+                  type="button"
+                  key={n}
+                  disabled={disabled}
+                  onClick={() => move(n)}
+                  aria-current={n === page ? "page" : undefined}
+                >
+                  {n}
+                </button>
+              ))}
+              {first + 4 < count && (
+                <>
+                  {first + 5 < count && <span>…</span>}
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => move(count)}
+                  >
+                    {count}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          <label className="page-jump">
+            {t("Page", "頁碼")}
+            <input
+              key={page}
+              type="number"
+              min={1}
+              max={count}
+              disabled={disabled}
+              aria-label={t("Go to page", "跳至頁碼")}
+              defaultValue={page}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (e.currentTarget.reportValidity())
+                    move(e.currentTarget.valueAsNumber);
+                }
+                if (e.key === "Escape") e.currentTarget.value = String(page);
+              }}
+              onBlur={(e) => {
+                e.currentTarget.value = String(page);
+              }}
+              required
+            />{" "}
+            / {count}
+          </label>
+          <button
+            type="button"
+            disabled={disabled || page >= count}
+            onClick={() => move(page + 1)}
+            aria-label={t("Next page", "下一頁")}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 export function Pager<T>({
   items,
   render,
@@ -331,39 +484,16 @@ export function Pager<T>({
   return (
     <>
       {render(items.slice(start, start + size))}
-      <div className="bar pager">
-        <span>
-          {start + 1}–{Math.min(start + size, items.length)} / {items.length}
-        </span>
-        <div className="row">
-          <select
-            value={size}
-            aria-label={t("Rows per page", "每頁筆數")}
-            onChange={(e) => {
-              setSize(Number(e.target.value));
-              setPage(0);
-            }}
-          >
-            {[25, 50, 100].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-          <button
-            disabled={!current}
-            aria-label={t("Previous page", "上一頁")}
-            onClick={() => setPage(current - 1)}
-          >
-            <ChevronLeft />
-          </button>
-          <button
-            disabled={current === last}
-            aria-label={t("Next page", "下一頁")}
-            onClick={() => setPage(current + 1)}
-          >
-            <ChevronRight />
-          </button>
-        </div>
-      </div>
+      <Pagination
+        total={items.length}
+        page={current + 1}
+        size={size}
+        go={(n) => setPage(n - 1)}
+        resize={(n) => {
+          setPage(0);
+          setSize(n);
+        }}
+      />
     </>
   );
 }

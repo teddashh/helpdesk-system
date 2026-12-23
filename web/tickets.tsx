@@ -1,3 +1,4 @@
+import { Pagination } from "./ui.js";
 import { CaseTools, Properties, Category } from "./case.js";
 import { ListView, Work, ticketState } from "./list.js";
 import { Assistant } from "./assistant.js";
@@ -361,35 +362,13 @@ function TicketList({ params }: { params: URLSearchParams }) {
           (total ? (
             <>
               <TicketTable rows={value.items} />
-              <div className="bar pager">
-                <span>
-                  {(page - 1) * Number(size) + 1}–
-                  {Math.min(page * Number(size), total)} / {total}
-                </span>
-                <div className="row">
-                  <select
-                    aria-label={t("Rows per page", "每頁筆數")}
-                    value={size}
-                    onChange={(e) => reset(setSize)(e.target.value)}
-                  >
-                    <option>25</option>
-                    <option>50</option>
-                    <option>100</option>
-                  </select>
-                  <button
-                    disabled={page === 1}
-                    onClick={() => go(String(page - 1))}
-                  >
-                    {t("Previous", "上一頁")}
-                  </button>
-                  <button
-                    disabled={page >= last}
-                    onClick={() => go(String(page + 1))}
-                  >
-                    {t("Next", "下一頁")}
-                  </button>
-                </div>
-              </div>
+              <Pagination
+                total={total}
+                page={page}
+                size={Number(size)}
+                go={(n) => go(String(n))}
+                resize={(n) => reset(setSize)(String(n))}
+              />
             </>
           ) : (
             <Empty>{t("No tickets match.", "沒有符合條件的工單。")}</Empty>

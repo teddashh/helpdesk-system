@@ -1,5 +1,6 @@
+import { Pagination } from "./ui.js";
 import { useContext, useState, type ReactNode } from "react";
-import { ListChecks, ChevronLeft, ChevronRight } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { priorities, type Ticket } from "./models.js";
 import {
   api,
@@ -185,29 +186,18 @@ export function Stream({ id, children }: { id?: string; children: ReactNode }) {
         {value && !value.items.length && (
           <Empty>{t("No tickets match", "沒有符合的工單")}</Empty>
         )}
-        <div className="bar pad">
-          <button
-            disabled={page === 1}
-            aria-label={t("Previous", "上一頁")}
-            onClick={() => {
+        {value && (
+          <Pagination
+            compact
+            size={20}
+            total={value.total}
+            page={page}
+            go={(n) => {
               select([]);
-              go(String(page - 1));
+              go(String(n));
             }}
-          >
-            <ChevronLeft />
-          </button>
-          {page}
-          <button
-            disabled={!value || page * 20 >= value.total}
-            aria-label={t("Next", "下一頁")}
-            onClick={() => {
-              select([]);
-              go(String(page + 1));
-            }}
-          >
-            <ChevronRight />
-          </button>
-        </div>
+          />
+        )}
       </section>
       <div className="stack">{children}</div>
     </div>

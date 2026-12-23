@@ -1,3 +1,4 @@
+import { Controls } from "./controls.js";
 import { useContext, useState } from "react";
 import { LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
 import {
@@ -598,6 +599,7 @@ export function Administration() {
           </section>
         </div>
       )}
+      <Controls />
     </>
   );
 }

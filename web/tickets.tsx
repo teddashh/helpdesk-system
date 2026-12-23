@@ -809,8 +809,8 @@ function TicketDetail({ id }: { id: number }) {
               <strong>{row.origin.source}</strong>
               <span>
                 {t(
-                  "Replies and files stay in Relay Desk. Open the original ticket for earlier conversations.",
-                  "回覆與附件只儲存在 Relay Desk。原有對話請至原系統查看。",
+                  "Delivery depends on connector settings. Internal notes stay here. Check the original ticket for delivery.",
+                  "公開回覆同步依連接設定而定，內部備註僅保留於此。請到原工單核對投遞結果。",
                 )}
               </span>
               {row.origin.url?.startsWith("https://") && (

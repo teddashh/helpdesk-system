@@ -34,19 +34,109 @@ const email = t("Email", "電子郵件");
 const name = t("Name", "姓名");
 const password = t("Password", "密碼");
 
+const stages = {
+  draft: t("Draft", "草稿"),
+  published: t("Published", "已發布"),
+  archived: t("Archived", "已封存"),
+};
+type Knowledge = Article & {
+  stage: keyof typeof stages;
+  category: string;
+  version: number;
+  updated_at: string | null;
+  votes: number;
+  positive: number;
+  helpful: boolean | null;
+};
+type Revision = Pick<
+  Knowledge,
+  | "title"
+  | "body"
+  | "stage"
+  | "internal"
+  | "version"
+  | "category"
+  | "created_at"
+> & { author: string | null };
+const restore = t("Restore as draft", "還原為草稿");
+const history = t("Revisions", "版本紀錄");
+function Versions({
+  article,
+  close,
+  load,
+}: {
+  article: Knowledge;
+  close: () => void;
+  load: (version: Knowledge) => void;
+}) {
+  const { value, notice } = useData<Revision[]>(
+    "articles/" + article.id + "/revisions",
+  );
+  return (
+    <Dialog title={history + " · " + article.title} close={close}>
+      {notice}
+      {value?.map((row) => (
+        <details
+          key={row.version}
+          className="entry"
+          open={row.version === article.version}
+        >
+          <summary>
+            v{row.version} · {row.title} · {stages[row.stage]}
+          </summary>
+          <small>
+            {row.author} · {date(row.created_at)} · {row.category}
+          </small>
+          <p className="prose">{row.body}</p>
+          {row.version < article.version && (
+            <button
+              onClick={() =>
+                load({
+                  ...article,
+                  ...row,
+                  version: article.version,
+                  stage: "draft",
+                })
+              }
+            >
+              {restore}
+            </button>
+          )}
+        </details>
+      ))}
+    </Dialog>
+  );
+}
 export function Articles() {
   const staff = useStaff();
   const { value: access } = useData<{ knowledge: boolean }>("portal/access");
   const editable = staff && access?.knowledge;
-  const { value, notice } = useData<Article[]>("articles");
+  const { value, notice } = useData<Knowledge[]>(
+    editable ? "articles?manage=1" : "articles",
+  );
   const [query, search] = useState("");
-  const [editing, open] = useState<Article | "new" | null>(null);
-  const [deleting, discard] = useState<Article | null>(null);
-  const records = value?.filter((row) =>
-    [row.title, row.body].join(" ").toLowerCase().includes(query.toLowerCase()),
+  const [category, filter] = useState("");
+  const [stage, select] = useState("");
+  const [versions, inspect] = useState<Knowledge | null>(null);
+  const [editing, open] = useState<Knowledge | "new" | null>(null);
+  const [deleting, discard] = useState<Knowledge | null>(null);
+  const categories = Array.from(new Set(value?.map((r) => r.category)));
+  const records = value?.filter(
+    (row) =>
+      (!category || row.category === category) &&
+      (!stage || row.stage === stage) &&
+      [row.title, row.body, row.category]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase()),
   );
   const current = editing === "new" ? null : editing;
   const create = t("New article", "新增文章");
+  const stageOptions = Object.entries(stages).map(([k, v]) => (
+    <option value={k} key={k}>
+      {v}
+    </option>
+  ));
   return (
     <>
       <Heading title={t("Knowledge base", "知識庫")}>
@@ -64,28 +154,54 @@ export function Articles() {
             value={query}
             change={search}
           />
+          <select
+            aria-label={t("Category", "分類")}
+            value={category}
+            onChange={(e) => filter(e.target.value)}
+          >
+            <option value="">{t("All categories", "所有分類")}</option>
+            {categories.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+          {editable && (
+            <select
+              aria-label={t("Publication", "發布狀態")}
+              value={stage}
+              onChange={(e) => select(e.target.value)}
+            >
+              <option value="">{t("All stages", "所有狀態")}</option>
+              {stageOptions}
+            </select>
+          )}
         </div>
         {notice}
         {records && (
           <Pager
-            key={query}
+            key={JSON.stringify([query, category, stage])}
             items={records}
             render={(rows) =>
               rows.map((row) => (
                 <details className="entry" key={row.id}>
                   <summary>
                     {row.title}{" "}
-                    {row.internal && (
-                      <small>
-                        <LockKeyhole /> {t("Staff only", "僅限客服人員")}
-                      </small>
-                    )}
+                    <small>
+                      {row.category} · {editable && stages[row.stage]}{" "}
+                      {row.internal && (
+                        <>
+                          <LockKeyhole /> {t("Staff only", "僅限客服人員")}
+                        </>
+                      )}
+                    </small>
                   </summary>
                   <p className="prose">{row.body}</p>
                   <div className="bar">
-                    <small>{date(row.created_at)}</small>
+                    <small>
+                      {date(row.updated_at ?? row.created_at)} · v{row.version}
+                    </small>
                     {editable && (
                       <div className="row">
+                        <button onClick={() => inspect(row)}>{history}</button>
                         <button onClick={() => open(row)}>
                           <Pencil />
                           {edit}
@@ -97,25 +213,63 @@ export function Articles() {
                       </div>
                     )}
                   </div>
+                  {row.stage === "published" && (
+                    <div className="row">
+                      <small>
+                        {t("Helpful?", "對您有幫助嗎？")} ({row.positive}/
+                        {row.votes})
+                      </small>
+                      {[true, false].map((helpful) => (
+                        <Form
+                          className="row"
+                          key={String(helpful)}
+                          onSave={async () => {
+                            await api("articles/" + row.id + "/vote", "PUT", {
+                              helpful,
+                            });
+                          }}
+                        >
+                          <button aria-pressed={row.helpful === helpful}>
+                            {helpful ? t("Yes", "有") : t("No", "沒有")}
+                          </button>
+                        </Form>
+                      ))}
+                    </div>
+                  )}
                 </details>
               ))
             }
           />
         )}
       </section>
-      {editing && (
+      {versions && editable && (
+        <Versions
+          article={versions}
+          close={() => inspect(null)}
+          load={(item) => {
+            inspect(null);
+            open(item);
+          }}
+        />
+      )}
+      {editing && editable && (
         <Dialog title={current ? edit : create} close={() => open(null)}>
           <Form
-            onSave={async (data) => {
+            onSave={async (d) => {
               await api(
                 current ? "articles/" + current.id : "articles",
                 current ? "PUT" : "POST",
                 {
-                  title: text(data, "title"),
-                  body: text(data, "body"),
-                  internal: data.has("internal"),
+                  title: text(d, "title"),
+                  body: text(d, "body"),
+                  internal: d.has("internal"),
+                  version: current?.version,
+                  category: text(d, "category"),
+                  stage: text(d, "stage"),
                 },
               );
+              select("");
+              filter("");
               open(null);
             }}
           >
@@ -128,6 +282,29 @@ export function Articles() {
                 defaultValue={current?.title}
               />
             </label>
+            <div className="fields">
+              <label>
+                {t("Category", "分類")}
+                <input
+                  name="category"
+                  list="articleCategories"
+                  required
+                  maxLength={100}
+                  defaultValue={current?.category ?? t("General", "一般")}
+                />
+                <datalist id="articleCategories">
+                  {categories.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </datalist>
+              </label>
+              <label>
+                {t("Publication stage", "發布狀態")}
+                <select name="stage" defaultValue={current?.stage ?? "draft"}>
+                  {stageOptions}
+                </select>
+              </label>
+            </div>
             <label>
               {t("Article", "文章")}
               <textarea
@@ -152,14 +329,17 @@ export function Articles() {
           </Form>
         </Dialog>
       )}
-      {deleting && (
+      {deleting && editable && (
         <Dialog
-          title={t("Delete article?", "刪除文章？")}
+          title={t("Delete all article versions?", "刪除文章所有版本？")}
           close={() => discard(null)}
         >
           <Form
             onSave={async () => {
-              await api("articles/" + deleting.id, "DELETE");
+              await api(
+                "articles/" + deleting.id + "?version=" + deleting.version,
+                "DELETE",
+              );
               discard(null);
             }}
           >

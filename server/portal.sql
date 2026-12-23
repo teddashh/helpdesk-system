@@ -52,3 +52,20 @@ CREATE TABLE IF NOT EXISTS ticket_ratings (
  comment text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS rating_date ON ticket_ratings(created_at DESC);
+
+ALTER TABLE articles
+ ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'General',
+ ADD COLUMN IF NOT EXISTS stage text NOT NULL DEFAULT 'published' CHECK(stage IN ('draft','published','archived')),
+ ADD COLUMN IF NOT EXISTS version int NOT NULL DEFAULT 1,
+ ADD COLUMN IF NOT EXISTS editor int REFERENCES users,
+ ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+CREATE TABLE IF NOT EXISTS article_revisions (
+ article_id int REFERENCES articles ON DELETE CASCADE, version int NOT NULL,
+ title text NOT NULL, body text NOT NULL, internal boolean NOT NULL, category text NOT NULL,
+ stage text NOT NULL, editor int REFERENCES users, created_at timestamptz NOT NULL,
+ PRIMARY KEY (article_id,version)
+);
+CREATE TABLE IF NOT EXISTS article_votes (
+ article_id int REFERENCES articles ON DELETE CASCADE, user_id int REFERENCES users,
+ helpful boolean NOT NULL, PRIMARY KEY (article_id,user_id)
+);

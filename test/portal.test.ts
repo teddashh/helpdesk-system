@@ -280,3 +280,39 @@ test("only the requester can score closed tickets and supervisors see aggregated
   assert.equal((await call(4, "GET", path)).total, 0);
   assert.equal((await call(2, "GET", path)).items[0].score, 4);
 });
+
+test("knowledge lifecycle separates drafts, publication, history and private feedback", async (t) => {
+  const { call } = await fixture(t);
+  const input = {
+    title: "Travel",
+    body: "Request access",
+    internal: false,
+    category: "Access",
+    stage: "draft",
+  };
+  const { id } = await call(3, "POST", "articles", input);
+  const path = "articles/" + id;
+  assert.equal((await call(2, "GET", "articles")).length, 0);
+  assert.equal((await call(3, "GET", "articles")).length, 0);
+  assert.equal((await call(3, "GET", "articles?manage=1")).length, 1);
+  await call(2, "GET", "articles?manage=1", undefined, 403);
+  await call(2, "GET", path + "/revisions", undefined, 403);
+  await call(3, "PUT", path, {
+    ...input,
+    body: "Request access online",
+    stage: "published",
+    version: 1,
+  });
+  await call(3, "PUT", path, { ...input, version: 1 }, 409);
+  assert.equal((await call(2, "GET", "articles"))[0].version, 2);
+  await call(2, "PUT", path + "/vote", { helpful: true });
+  await call(2, "PUT", path + "/vote", { helpful: false });
+  assert.equal((await call(3, "GET", "articles?manage=1"))[0].votes, 1);
+  assert.equal((await call(3, "GET", "articles?manage=1"))[0].positive, 0);
+  await call(3, "PUT", path, { ...input, stage: "archived", version: 2 });
+  await call(2, "PUT", path + "/vote", { helpful: true }, 404);
+  assert.equal((await call(2, "GET", "articles")).length, 0);
+  const rev = await call(3, "GET", path + "/revisions");
+  assert.equal(rev.length, 3);
+  assert.equal(rev[1].body, "Request access online");
+});

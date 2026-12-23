@@ -1,23 +1,230 @@
-import type { Pool } from "pg";
-import { transaction } from "./db.js";
+import type { Pool, PoolClient } from "pg";
+import type { FastifyInstance } from "fastify";
+import { transaction, fail } from "./db.js";
+import { audit, idParam, type User } from "./auth.js";
 import { z } from "zod";
+const id = z.number().int().positive().max(2147483647);
+const priority = z.enum(["Low", "Normal", "High", "Urgent"]);
+const status = z.enum(["Open", "Pending", "Resolved", "Closed"]);
 const ticket = z.strictObject({
   subject: z.string().trim().min(1).max(240),
   body: z.string().trim().min(1).max(40000),
+  requester_id: id.optional(),
+  assignee_id: id.nullish(),
+  asset_id: id.nullish(),
+  priority: priority.default("Normal"),
+  category: z.string().trim().min(1).max(120).default("General"),
 });
+const patch = ticket
+  .omit({ body: true, requester_id: true })
+  .extend({ status, priority, category: ticket.shape.category.removeDefault() })
+  .partial()
+  .extend({ version: id });
+const message = z.strictObject({
+  body: z.string().trim().max(40000),
+  internal: z.boolean().default(false),
+  file: z
+    .strictObject({
+      name: z
+        .string()
+        .min(1)
+        .max(240)
+        .refine((s) => !/[\r\n/\\]/.test(s)),
+      base64: z.base64().min(1).max(6990508),
+    })
+    .optional(),
+});
+const select = `select t.*,r.name requester,a.name assignee,s.tag asset_tag from tickets t join users r on r.id=t.requester_id
+ left join users a on t.assignee_id=a.id left join assets s on t.asset_id=s.id where ($1::int is null or t.requester_id=$1)`;
+const scoped = (user: User) => (user.role === "requester" ? user.id : null);
+async function checkStaff(tx: PoolClient, assignee?: number | null) {
+  if (
+    assignee &&
+    !(
+      await tx.query(
+        "select 1 from users where id=$1 and role<>'requester' and active",
+        [assignee],
+      )
+    ).rowCount
+  )
+    fail(400, "Select an active staff member");
+}
+async function queue(
+  tx: PoolClient,
+  ticketId: number,
+  actor: number,
+  reason: string,
+) {
+  if (process.env.SMTP_HOST)
+    await tx.query(
+      `insert into mail_queue(recipient,ticket_id,reason)
+ select id,$1,$3 from users where id<>$2 and active and id in (select unnest(array[requester_id,assignee_id]) from tickets where id=$1)`,
+      [ticketId, actor, reason],
+    );
+}
 export async function openTicket(db: Pool, actor: number, input: unknown) {
   const data = ticket.parse(input);
   return transaction(db, async (tx) => {
     const {
+      rows: [user],
+    } = await tx.query<User>(
+      "select id,role from users where id=$1 and active",
+      [actor],
+    );
+    if (!user) fail(403, "Inactive account");
+    if (user.role === "requester") {
+      if (
+        (data.requester_id && data.requester_id !== actor) ||
+        data.assignee_id
+      )
+        fail(403, "Cannot assign another user");
+      if (
+        data.asset_id &&
+        !(
+          await tx.query(
+            "select id from assets where id=$1 and (assigned_to=$2 or exists(select 1 from allocations where asset_id=$1 and user_id=$2))",
+            [data.asset_id, actor],
+          )
+        ).rowCount
+      )
+        fail(403, "Select one of your assigned assets");
+    }
+    await checkStaff(tx, data.assignee_id);
+    const {
       rows: [saved],
     } = await tx.query<{ id: number }>(
-      "insert into tickets(requester_id,subject,body) values ($1,$2,$3) returning id",
-      [actor, data.subject, data.body],
+      `insert into tickets(requester_id,subject,body,category,priority,asset_id,assignee_id,due_at)
+ select $1,$2,$3,$4,$5,$6,$7,now()+hours*interval '1 hour' from sla where priority=$5 returning id`,
+      [
+        data.requester_id ?? actor,
+        data.subject,
+        data.body,
+        data.category,
+        data.priority,
+        data.asset_id,
+        data.assignee_id,
+      ],
     );
-    await tx.query(
-      "insert into history(entity,entity_id,actor,action) values ('ticket',$1,$2,'Created')",
-      [saved.id, actor],
-    );
+    await audit(tx, "ticket", saved.id, actor, "Created");
+    await queue(tx, saved.id, actor, "New ticket");
     return saved.id;
+  });
+}
+export function ticketRoutes(app: FastifyInstance, db: Pool) {
+  app.get(
+    "/api/tickets",
+    async (req) =>
+      (
+        await db.query(select + " order by t.updated_at desc,t.id desc", [
+          scoped(req.user),
+        ])
+      ).rows,
+  );
+  app.post("/api/tickets", async (req) => ({
+    id: await openTicket(db, req.user.id, req.body),
+  }));
+  app.get("/api/tickets/:id", async (req) => {
+    const scope = scoped(req.user),
+      tid = idParam(req);
+    const item = (await db.query(select + " and t.id=$2", [scope, tid]))
+      .rows[0];
+    if (!item) fail(404, "Ticket not found");
+    const messages = await db.query(
+      `select m.id,u.name author,m.body,m.internal,m.created_at,m.filename from messages m join users u on u.id=m.author_id where m.ticket_id=$1 and ($2::boolean or not internal) order by m.id`,
+      [tid, !scope],
+    );
+    const history = scope
+      ? []
+      : (
+          await db.query(
+            `select action,h.created_at,u.name author,data from history h left join users u on u.id=h.actor where entity='ticket' and entity_id=$1 order by h.id`,
+            [tid],
+          )
+        ).rows;
+    return { ...item, messages: messages.rows, history };
+  });
+  app.patch("/api/tickets/:id", async (req) => {
+    const tid = idParam(req),
+      scope = scoped(req.user);
+    const input = patch.parse(req.body);
+    if (
+      scope &&
+      (Object.keys(input).some((k) => !["version", "status"].includes(k)) ||
+        !["Closed", "Open"].includes(input.status || ""))
+    )
+      fail(403, "Only reopen or close your own tickets");
+    return transaction(db, async (tx) => {
+      const old = (
+        await tx.query(
+          "select * from tickets where id=$1 and ($2::int is null or requester_id=$2) for update",
+          [tid, scope],
+        )
+      ).rows[0];
+      if (!old) fail(404, "Ticket not found");
+      if (old.version !== input.version)
+        fail(409, "Ticket changed. Reload before editing.");
+      await checkStaff(tx, input.assignee_id);
+      const next = { ...old, ...input };
+      await tx.query(
+        `update tickets set subject=$2,category=$3,priority=$4,status=$5,assignee_id=$6,asset_id=$7,updated_at=now(),version=version+1,
+ due_at=case when priority<>$4 then created_at+(select hours from sla where priority=$4)*interval '1 hour' else due_at end,
+ resolved_at=case when $5 in ('Resolved','Closed') then coalesce(resolved_at,now()) end where id=$1`,
+        [
+          tid,
+          next.subject,
+          next.category,
+          next.priority,
+          next.status,
+          next.assignee_id,
+          next.asset_id,
+        ],
+      );
+      await audit(tx, "ticket", tid, req.user.id, "Updated", input);
+      await queue(tx, tid, req.user.id, "Ticket updated");
+      return { id: tid, version: next.version + 1 };
+    });
+  });
+  app.post("/api/tickets/:id/messages", async (req) => {
+    const tid = idParam(req),
+      scope = scoped(req.user),
+      { body, internal, file } = message.parse(req.body);
+    if (!file && !body) fail(400, "Enter a reply or attach a file");
+    if (internal && scope) fail(403, "Staff only");
+    const bytes = file && Buffer.from(file.base64, "base64");
+    if (bytes && bytes.length > 5242880) fail(413, "File exceeds 5 MiB");
+    return transaction(db, async (tx) => {
+      const row = await tx.query(
+        `update tickets set updated_at=now(),
+ version=version+case when not $3 and status in ('Closed','Resolved') then 1 else 0 end,
+ status=case when not $3 and status in ('Closed','Resolved') then 'Open' else status end,
+ resolved_at=case when $3 then resolved_at end
+ where id=$1 and ($2::int is null or requester_id=$2)`,
+        [tid, scope, internal],
+      );
+      if (!row.rowCount) fail(404, "Ticket not found");
+      const saved = await tx.query(
+        "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,$3,$4,$5,$6) returning id",
+        [tid, req.user.id, body, internal, file?.name, bytes],
+      );
+      if (!internal) await queue(tx, tid, req.user.id, "New reply");
+      return saved.rows[0];
+    });
+  });
+  app.get("/api/files/:id", async (req, reply) => {
+    const row = (
+      await db.query(
+        `select filename,attachment from messages m join tickets t on t.id=m.ticket_id where m.id=$1 and filename is not null and ($2::int is null or (not internal and t.requester_id=$2))`,
+        [idParam(req), scoped(req.user)],
+      )
+    ).rows[0];
+    if (!row) fail(404, "File not found");
+    return reply
+      .header(
+        "Content-Disposition",
+        "attachment; filename*=UTF-8''" +
+          encodeURIComponent(row.filename).replaceAll("'", "%27"),
+      )
+      .type("application/octet-stream")
+      .send(row.attachment);
   });
 }

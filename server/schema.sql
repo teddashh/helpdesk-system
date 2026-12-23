@@ -21,3 +21,23 @@ CREATE TABLE IF NOT EXISTS history (
 CREATE TABLE IF NOT EXISTS integrations (
  name text PRIMARY KEY, state text NOT NULL, message text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS ticket_owner ON tickets(requester_id,updated_at DESC);
+CREATE INDEX IF NOT EXISTS ticket_assets ON tickets(asset_id);
+CREATE INDEX IF NOT EXISTS history_entity ON history(entity,entity_id,id);
+CREATE TABLE IF NOT EXISTS sessions(token text PRIMARY KEY,user_id int REFERENCES users NOT NULL,expires timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
+CREATE TABLE IF NOT EXISTS sla(priority text PRIMARY KEY,hours int NOT NULL CHECK(hours BETWEEN 1 AND 8760));
+INSERT INTO sla VALUES ('Low',72),('Normal',24),('High',8),('Urgent',2) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS messages(
+ id serial PRIMARY KEY,ticket_id int REFERENCES tickets NOT NULL,author_id int REFERENCES users NOT NULL,
+ body text NOT NULL,internal boolean NOT NULL,filename text,attachment bytea,created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS message_ticket ON messages(ticket_id,id);
+CREATE TABLE IF NOT EXISTS articles(
+ id serial PRIMARY KEY,title text NOT NULL,body text NOT NULL,internal boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS mail_queue(
+ id serial PRIMARY KEY,recipient int REFERENCES users NOT NULL,ticket_id int REFERENCES tickets NOT NULL,reason text NOT NULL,
+ attempts int NOT NULL DEFAULT 0,next_try timestamptz NOT NULL DEFAULT now(),sent_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS mail_pending ON mail_queue(next_try) WHERE sent_at IS NULL;

@@ -1,0 +1,56 @@
+import Fastify from "fastify";
+import cookie from "@fastify/cookie";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import type { Pool } from "pg";
+import { ZodError } from "zod";
+import { migrate } from "./db.js";
+import { bootstrap, authRoutes } from "./auth.js";
+import { ticketRoutes } from "./tickets.js";
+import { settingsRoutes } from "./settings.js";
+import { assetRoutes } from "./assets.js";
+export async function buildApp(
+  db: Pool,
+  first: { email: string; password: string },
+) {
+  const app = Fastify({
+    bodyLimit: 7400000,
+    requestTimeout: 30000,
+    connectionTimeout: 60000,
+  });
+  await migrate(db);
+  await bootstrap(db, first);
+  await app.register(cookie);
+  await app.register(helmet);
+  await app.register(rateLimit, { global: false });
+  app.setErrorHandler(
+    (err: Error & { statusCode?: number; code?: string }, req, reply) => {
+      if (err instanceof ZodError) {
+        const issue = err.issues[0];
+        return reply
+          .code(400)
+          .send({
+            message: [issue.path.join("."), issue.message]
+              .filter(Boolean)
+              .join(": "),
+          });
+      }
+      if (err.code === "23505")
+        return reply.code(409).send({ message: "That record already exists" });
+      if (err.code === "23503")
+        return reply.code(400).send({ message: "Unknown linked record" });
+      if (err.statusCode && err.statusCode >= 400 && err.statusCode < 500)
+        return reply.code(err.statusCode).send({ message: err.message });
+      console.error(req.id, req.routeOptions.url, err.code || err.name);
+      return reply
+        .code(500)
+        .send({ message: "Request failed. Reference " + req.id });
+    },
+  );
+  authRoutes(app, db);
+  ticketRoutes(app, db);
+  settingsRoutes(app, db);
+  assetRoutes(app, db);
+  app.addHook("onClose", () => db.end());
+  return app;
+}

@@ -1,0 +1,246 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
+import type { Pool, PoolClient } from "pg";
+import { z } from "zod";
+import { fail, transaction } from "./db.js";
+const role = z.enum(["admin", "agent", "requester"]);
+export type User = {
+  id: number;
+  name: string;
+  email: string;
+  role: z.infer<typeof role>;
+  active: boolean;
+};
+declare module "fastify" {
+  interface FastifyRequest {
+    user: User;
+  }
+}
+const email = z.string().email().max(254).toLowerCase();
+const password = z.string().min(12).max(256);
+const name = z.string().trim().min(1).max(150);
+const account = z.strictObject({ email, name, password, role });
+const edit = account
+  .omit({ email: true })
+  .extend({ active: z.boolean() })
+  .partial();
+const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+function derive(value: string, salt = randomBytes(16).toString("hex")) {
+  return new Promise<string>((resolve, reject) =>
+    scrypt(
+      value,
+      salt,
+      64,
+      { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
+      (err, key) =>
+        err ? reject(err) : resolve(salt + "." + key.toString("hex")),
+    ),
+  );
+}
+async function valid(value: string, stored: string | null) {
+  const actual = await derive(value, stored?.split(".")[0]);
+  return (
+    !!stored &&
+    stored.length === actual.length &&
+    timingSafeEqual(Buffer.from(stored), Buffer.from(actual))
+  );
+}
+export const idParam = (req: FastifyRequest) =>
+  z
+    .object({ id: z.coerce.number().int().positive().max(2147483647) })
+    .parse(req.params).id;
+export function staff(req: FastifyRequest) {
+  if (req.user.role === "requester") fail(403, "Staff access required");
+}
+export function admin(req: FastifyRequest) {
+  if (req.user.role !== "admin") fail(403, "Administrator access required");
+}
+export async function audit(
+  tx: PoolClient,
+  entity: string,
+  id: number,
+  actor: number,
+  action: string,
+  data: unknown = {},
+) {
+  await tx.query(
+    "insert into history(entity,entity_id,actor,action,data) values ($1,$2,$3,$4,$5)",
+    [entity, id, actor, action, data],
+  );
+}
+export async function bootstrap(
+  db: Pool,
+  first: { email: string; password: string },
+) {
+  await transaction(db, async (tx) => {
+    await tx.query("select pg_advisory_xact_lock(739401)");
+    if (
+      !(
+        await tx.query(
+          "select 1 from users where role='admin' and active and password is not null",
+        )
+      ).rowCount
+    )
+      await tx.query(
+        "insert into users(name,email,role,password) values ('Administrator',$1,'admin',$2)",
+        [
+          email.parse(first.email),
+          await derive(password.parse(first.password)),
+        ],
+      );
+  });
+}
+export function authRoutes(app: FastifyInstance, db: Pool) {
+  const fields = "id,name,email,role,active";
+  app.decorateRequest("user");
+  app.addHook("onRequest", async (req, reply) => {
+    const path = req.routeOptions.url;
+    if (!path?.startsWith("/api/")) return;
+    reply.header("Cache-Control", "no-store");
+    if (!["GET", "HEAD"].includes(req.method)) {
+      const origin = req.headers.origin;
+      if (
+        req.headers["sec-fetch-site"] === "cross-site" ||
+        (origin &&
+          origin !==
+            (process.env.PUBLIC_URL || req.protocol + "://" + req.host))
+      )
+        fail(403, "Unexpected origin");
+    }
+    if (path === "/api/login") return;
+    const {
+      rows: [user],
+    } = await db.query<User>(
+      "select " +
+        fields +
+        " from users join sessions on users.id=user_id where active and expires>now() and token=$1",
+      [digest(req.cookies.sid || "")],
+    );
+    if (!user) fail(401, "Sign in required");
+    req.user = user;
+  });
+  app.post(
+    "/api/login",
+    { config: { rateLimit: { max: 15, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      const data = z
+        .strictObject({ email, password: z.string().max(256) })
+        .parse(req.body);
+      const {
+        rows: [record],
+      } = await db.query<User & { password: string | null }>(
+        "select " + fields + ",password from users where email=$1 and active",
+        [data.email],
+      );
+      if (!(await valid(data.password, record?.password)))
+        fail(401, "Invalid credentials");
+      const sid = randomBytes(32).toString("hex");
+      const result = await db.query(
+        "insert into sessions(token,user_id,expires) select $1,id,now()+interval '12 hours' from users where id=$2 and password=$3 and active",
+        [digest(sid), record.id, record.password],
+      );
+      if (!result.rowCount) fail(401, "Please sign in again");
+      reply.setCookie("sid", sid, {
+        path: "/",
+        httpOnly: true,
+        secure:
+          process.env.PUBLIC_URL?.startsWith("https:") ||
+          req.protocol === "https",
+        sameSite: "lax",
+        maxAge: 43200,
+      });
+      return {
+        id: record.id,
+        name: record.name,
+        email: record.email,
+        role: record.role,
+        active: record.active,
+      };
+    },
+  );
+  app.get("/api/me", async (req) => req.user);
+  app.post("/api/logout", async (req, reply) => {
+    await db.query("delete from sessions where token=$1", [
+      digest(req.cookies.sid!),
+    ]);
+    reply.clearCookie("sid", { path: "/" });
+    return { ok: true };
+  });
+  app.post("/api/password", async (req) => {
+    const body = z
+      .strictObject({ current: z.string().max(256), password })
+      .parse(req.body);
+    await transaction(db, async (tx) => {
+      const row = (
+        await tx.query("select password from users where id=$1 for update", [
+          req.user.id,
+        ])
+      ).rows[0];
+      if (!(await valid(body.current, row.password)))
+        fail(400, "Current password is incorrect");
+      await tx.query("update users set password=$1 where id=$2", [
+        await derive(body.password),
+        req.user.id,
+      ]);
+      await tx.query("delete from sessions where user_id=$1 and token<>$2", [
+        req.user.id,
+        digest(req.cookies.sid!),
+      ]);
+      await audit(tx, "user", req.user.id, req.user.id, "Password changed");
+    });
+    return { ok: true };
+  });
+  app.get("/api/users", async (req) => {
+    staff(req);
+    return (await db.query("select " + fields + " from users order by name"))
+      .rows;
+  });
+  app.post("/api/users", async (req) => {
+    admin(req);
+    const input = account.parse(req.body);
+    return transaction(db, async (tx) => {
+      const row = (
+        await tx.query(
+          "insert into users(name,email,password,role) values ($1,$2,$3,$4) returning " +
+            fields,
+          [input.name, input.email, await derive(input.password), input.role],
+        )
+      ).rows[0];
+      await audit(tx, "user", row.id, req.user.id, "Created", {
+        role: input.role,
+      });
+      return row;
+    });
+  });
+  app.patch("/api/users/:id", async (req) => {
+    admin(req);
+    const data = edit.parse(req.body),
+      id = idParam(req);
+    if (
+      id === req.user.id &&
+      (data.active === false || (data.role && data.role !== "admin"))
+    )
+      fail(409, "Cannot remove your own admin access");
+    return transaction(db, async (tx) => {
+      const row = (
+        await tx.query(
+          "update users set name=coalesce($1,name),role=coalesce($2,role),active=coalesce($3,active),password=coalesce($4,password) where id=$5 returning " +
+            fields,
+          [
+            data.name,
+            data.role,
+            data.active,
+            data.password ? await derive(data.password) : null,
+            id,
+          ],
+        )
+      ).rows[0];
+      if (!row) fail(404, "User not found");
+      await tx.query("delete from sessions where user_id=$1", [id]);
+      await audit(tx, "user", id, req.user.id, "Updated", {
+        fields: Object.keys(data),
+      });
+      return row;
+    });
+  });
+}

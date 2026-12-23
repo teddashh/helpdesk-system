@@ -165,6 +165,8 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     applied: options.apply,
     users: 0,
     catalog: 0,
+    nodes: 0,
+    unmatchedNodes: 0,
     unmatchedCatalog: 0,
     assets: 0,
     allocations: 0,
@@ -199,6 +201,7 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
   const descriptions = new Map<string, Row>();
   for (const table of [
     "locations",
+    "departments",
     "models",
     "status_labels",
     "categories",
@@ -213,6 +216,8 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
         "name",
         "email",
         "deleted_at",
+        "parent_id",
+        "company_id",
         "category_id",
         "manufacturer_id",
         "model_number",
@@ -271,6 +276,77 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
       if (created.rowCount) report.catalog++;
     }
   }
+  await tx.query("select pg_advisory_xact_lock(739411)");
+  const nodeTypes = new Map([
+    ["companies", "Company"],
+    ["departments", "Department"],
+    ["locations", "Location"],
+  ]);
+  const attempted = new Set<string>();
+  async function directoryNode(
+    table: string,
+    id: unknown,
+    path: string[] = [],
+  ): Promise<number | undefined> {
+    const key = table + ":" + id;
+    if (path.includes(key))
+      throw new ImportError("Organization cycle at " + key);
+    if (path.length >= 12)
+      throw new ImportError("Too many organization levels at " + key);
+    const previous = lookup(table, id);
+    if (previous || attempted.has(key)) return previous;
+    attempted.add(key);
+    const row = get(table, id);
+    const fallback = table === "companies" && id === 0;
+    const title = fallback ? "Snipe-IT" : text(row?.name);
+    if (!title || title.length > 100 || title.includes("/") || row?.deleted_at)
+      return;
+    const kind = nodeTypes.get(table);
+    let parent: number | undefined;
+    if (table !== "companies") {
+      parent = row?.parent_id
+        ? await directoryNode(table, row.parent_id, [...path, key])
+        : await directoryNode("companies", row?.company_id ?? 0, [
+            ...path,
+            key,
+          ]);
+      if (!parent) return;
+    }
+    const inserted = await tx.query(
+      "insert into organization_nodes(kind,name,parent_id) values($1,$2,$3) on conflict do nothing returning id",
+      [kind, title, parent],
+    );
+    const target =
+      inserted.rows[0] ??
+      (
+        await tx.query(
+          "select id from organization_nodes where kind=$1 and lower(name)=lower($2) and parent_id is not distinct from $3",
+          [kind, title, parent],
+        )
+      ).rows[0];
+    if (!target) return;
+    await remember(table, id, target.id);
+    if (inserted.rowCount) report.nodes++;
+    return target.id;
+  }
+  for (const [key, row] of descriptions) {
+    const table = key.split(":")[0];
+    if (
+      nodeTypes.has(table) &&
+      !row.deleted_at &&
+      !(await directoryNode(table, row.id))
+    )
+      report.unmatchedNodes++;
+  }
+  if (
+    report.nodes &&
+    (
+      await tx.query(
+        "select 1 from organization_tree where cardinality(ancestry)>12 or length(path)>256 limit 1",
+      )
+    ).rowCount
+  )
+    throw new ImportError("Imported organization path too long");
   for await (const f of rows("custom_fields", [
     "db_column",
     "field_encrypted",

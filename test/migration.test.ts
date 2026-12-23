@@ -58,7 +58,13 @@ test(
       "(9,'Tower',24,7)",
     );
     await table("categories", "name text", "(24,'Computers')");
-    await table("locations", "name text", "(49,'Studio')");
+    await table("companies", "name text", "(3,'North')");
+    await table("departments", "name text,company_id int", "(8,'Design',3)");
+    await table(
+      "locations",
+      "name text,company_id int,parent_id int",
+      "(49,'Studio',NULL,51),(51,'Main',3,NULL)",
+    );
     await table(
       "status_labels",
       "name text,deployable int",
@@ -121,6 +127,7 @@ test(
     const dry = await migrateSnipe(db, options);
     assert.equal(dry.assets, 7);
     assert.equal(dry.catalog, 3);
+    assert.equal(dry.nodes, 4);
     assert.equal((await db.query("select * from stock_catalog")).rowCount, 0);
     assert.equal(dry.events, 2);
     assert.equal(dry.allocations, 7);
@@ -187,6 +194,23 @@ test(
     const again = await migrateSnipe(db, commit);
     assert.equal(again.assets, 0);
     assert.equal(again.catalog, 0);
+    assert.equal(again.nodes, 0);
+    assert.equal(
+      (await db.query("select path from organization_tree where name='Studio'"))
+        .rows[0].path,
+      "North / Main / Studio",
+    );
+    await source.query(
+      "update " + prefix + "locations set parent_id=49 where id=51",
+    );
+    await source.query(
+      "insert into " + prefix + "locations values (52,'Self',3,52)",
+    );
+    await assert.rejects(migrateSnipe(db, commit), /cycle/);
+    await source.query("delete from " + prefix + "locations where id=52");
+    await source.query(
+      "update " + prefix + "locations set parent_id=NULL where id=51",
+    );
     assert.equal(again.allocations, 0);
     assert.equal(
       (await db.query("select * from assets where name='Local name'")).rowCount,

@@ -83,8 +83,33 @@ try {
           .map((s) => s.split(" (")[0]),
         ["My tickets", "My overdue", "Group tickets", "Unassigned", "Unread"],
       );
-      await navigate("dashboard");
+      const rail = page.locator("nav.desk-rail");
+      assert.equal(
+        await page.locator("nav details").count(),
+        0,
+        "Every workspace must be reachable without expanding a folder",
+      );
+      if (width < 960)
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+      for (const path of [
+        "inbox",
+        "portal",
+        "articles",
+        "assets",
+        "assets?kind=License",
+        "people",
+        "dashboard",
+        "policy",
+        "settings",
+      ]) {
+        const item = rail.locator('a[href="#' + path + '"]');
+        assert.equal(await item.count(), 1);
+        assert.ok(await item.isVisible());
+      }
+      await rail.locator('a[href="#dashboard"]').click();
+      await page.waitForURL(/#dashboard$/);
       await page.locator(".stats").waitFor();
+      assert.equal(await page.locator(".home-tabs").count(), 0);
       await shot(page, "dashboard-" + width);
       await navigate("assets/new");
       await input("tag").fill("IT-" + width);
@@ -124,9 +149,15 @@ try {
         .getByRole("button", { name: "Internal note", exact: true })
         .click();
       await input("body").fill("Staff only");
-      await navigate("assets/" + assetId);
+      await page.keyboard.press("Control+k");
+      const quick = page.getByRole("dialog", { name: "Quick search" });
+      await quick.getByRole("searchbox").fill("IT-" + width);
+      await quick.locator('a[href="#assets/' + assetId + '"]').click();
       await page.locator("h1").waitFor();
-      await page.goto(link);
+      await page
+        .locator('.case-tabs a[href="#tickets/' + link.split("/").at(-1) + '"]')
+        .click();
+      await page.waitForURL(link);
       assert.equal(await input("body").inputValue(), "Keep my draft");
       await page
         .getByRole("button", { name: "Internal note", exact: true })

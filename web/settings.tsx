@@ -359,7 +359,7 @@ export function Articles({ id }: { id?: string }) {
   );
 }
 
-export function People() {
+export function People({ person }: { person?: string }) {
   const user = useContext(Session);
   const admin = user?.role === "admin";
   const { value, notice } = useData<User[]>("users");
@@ -367,16 +367,18 @@ export function People() {
   const [editing, open] = useState<User | "new" | null>(null);
   const [linking, link] = useState<User>();
   const linkTitle = t("Link Microsoft SSO", "綁定 Microsoft SSO");
-  const records = value?.filter((row) =>
-    [
-      row.name,
-      row.email,
-      label(row.role),
-      ...Object.values(row.inventory_profile ?? {}),
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(query.toLowerCase()),
+  const records = value?.filter(
+    (row) =>
+      (!person || String(row.id) === person) &&
+      [
+        row.name,
+        row.email,
+        label(row.role),
+        ...Object.values(row.inventory_profile ?? {}),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase()),
   );
   const current = editing === "new" ? null : editing;
   const create = t("New user", "新增使用者");
@@ -392,6 +394,7 @@ export function People() {
       </Heading>
       <section className="panel">
         <div className="toolbar">
+          {person && <a href="#people">{t("All people", "所有人員")} ×</a>}
           <SearchBox
             value={query}
             change={search}

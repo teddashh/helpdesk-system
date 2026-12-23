@@ -1,10 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { X, Layers, Users } from "lucide-react";
 import type { Conversation } from "./models.js";
 import { api, date, Form, label, t, text, useData } from "./ui.js";
 type Tab = { id: number; subject: string };
 function readTabs() {
-  return JSON.parse(sessionStorage.getItem("desk.tabs") || "[]") as Tab[];
+  try {
+    const data: unknown = JSON.parse(
+      sessionStorage.getItem("desk.tabs") || "[]",
+    );
+    if (Array.isArray(data))
+      return data
+        .filter(
+          (v) =>
+            v && Number.isSafeInteger(v.id) && typeof v.subject === "string",
+        )
+        .slice(-12);
+  } catch {
+    sessionStorage.removeItem("desk.tabs");
+  }
+  return [];
 }
 function save(tabs: Tab[]) {
   sessionStorage.setItem("desk.tabs", JSON.stringify(tabs));
@@ -18,19 +32,44 @@ export function TicketTabs({ active }: { active?: string }) {
     window.addEventListener("desk-tabs", update);
     return () => window.removeEventListener("desk-tabs", update);
   }, []);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const host = strip.current,
+      tab = host?.querySelector<HTMLElement>(".current");
+    if (host && tab) {
+      const offset =
+        tab.getBoundingClientRect().left - host.getBoundingClientRect().left;
+      if (offset < 0 || offset + tab.offsetWidth > host.clientWidth)
+        host.scrollLeft += offset;
+    }
+  }, [active, tabs]);
+  const queue =
+    base === "inbox"
+      ? base
+      : base + (sessionStorage.getItem("desk.queue") || "");
   if (!tabs.length) return null;
   return (
-    <div className="case-tabs" aria-label={t("Open work", "工作分頁")}>
-      <a href={"#" + base}>
-        <Layers />
-        {t("Queue", "佇列")}
-      </a>
+    <div
+      ref={strip}
+      className="case-tabs"
+      aria-label={t("Open work", "工作分頁")}
+    >
+      {active && (
+        <a href={"#" + queue}>
+          <Layers />
+          {t("Queue", "佇列")}
+        </a>
+      )}
       {tabs.map((tab) => (
         <div
           key={tab.id}
           className={active === String(tab.id) ? "current" : ""}
         >
-          <a href={"#" + base + "/" + tab.id} title={tab.subject}>
+          <a
+            aria-current={active === String(tab.id) ? "page" : undefined}
+            href={"#" + base + "/" + tab.id}
+            title={tab.subject}
+          >
             #{tab.id} {tab.subject}
           </a>
           <button
@@ -42,7 +81,7 @@ export function TicketTabs({ active }: { active?: string }) {
               if (active === String(tab.id))
                 location.hash = kept.length
                   ? base + "/" + kept.at(-1)!.id
-                  : base;
+                  : queue;
             }}
           >
             <X />

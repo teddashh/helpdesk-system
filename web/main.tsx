@@ -1,26 +1,19 @@
 import { Reports } from "./reports.js";
 import { Portal } from "./portal.js";
-import { PanelsTopLeft } from "lucide-react";
+import { Finder, RailLinks, findLabel } from "./navigation.js";
 import { Policy } from "./policy.js";
-import { Workflow } from "lucide-react";
+
 import { TicketTabs } from "./workspace.js";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  BookOpen,
-  ChartColumn,
   Globe,
   Headphones,
   Keyboard,
-  LayoutDashboard,
-  Inbox,
   LogOut,
   Menu,
-  Monitor,
   RefreshCw,
-  Settings,
-  Ticket,
-  Users,
+  Command,
   X,
 } from "lucide-react";
 import type { User } from "./models.js";
@@ -174,6 +167,7 @@ function SignIn({ login }: { login: (u: User) => void }) {
 function Workspace({ user, logout }: { user: User; logout: () => void }) {
   const [hash, navigate] = useState(location.hash);
   const [drawer, menu] = useState(false);
+  const [finder, find] = useState(false);
   const [help, showHelp] = useState(false);
   const [online, connect] = useState(false);
   const staff = user.role !== "requester",
@@ -190,10 +184,20 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
       navigate(location.hash);
       menu(false);
       showHelp(false);
+      find(false);
       window.scrollTo(0, 0);
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") menu(false);
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "k" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        e.preventDefault();
+        find(true);
+        return;
+      }
       if (
         e.ctrlKey ||
         e.metaKey ||
@@ -262,7 +266,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     ) : section === "articles" ? (
       <Articles key={id} id={id} />
     ) : section === "people" && staff ? (
-      <People />
+      <People person={id} />
     ) : section === "reports" && staff ? (
       <Reports />
     ) : section === "policy" && admin ? (
@@ -282,7 +286,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   return (
     <Session.Provider value={user}>
       <Work.Provider value={work}>
-        <header className={staff ? "desk-header" : undefined}>
+        <header className="desk-header">
           <button
             className="bare hamburger"
             aria-label={t("Menu", "選單")}
@@ -292,7 +296,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
             {drawer ? <X /> : <Menu />}
           </button>
           <Brand />
-          {staff ? (
+          {home ? (
             <>
               <div className="home-tabs">
                 {homeViews.map(([key, title]) => (
@@ -301,26 +305,61 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
                     aria-current={current === key ? "page" : undefined}
                     href={"#tickets?filter=" + key}
                   >
-                    {title} ({work?.counts[key] ?? "–"})
+                    {title} <span>({work?.counts[key] ?? "–"})</span>
                   </a>
                 ))}
                 <a
                   href="#tickets"
-                  title={t("All tickets", "所有工單")}
-                  aria-label={t("All tickets", "所有工單")}
+                  aria-current={
+                    !current || current === "all" ? "page" : undefined
+                  }
                 >
-                  •••
+                  {t("All tickets", "所有工單")}
                 </a>
               </div>
-              {home ? (
-                <div id="ticket-search" />
-              ) : (
-                <a className="back-search" href="#tickets">
-                  {t("Search tickets", "搜尋工單")}
-                </a>
-              )}
+              <div id="ticket-search" />
             </>
           ) : (
+            <TicketTabs
+              active={
+                section === "tickets" || section === "inbox" ? id : undefined
+              }
+            />
+          )}
+          <button
+            className="bare open-finder"
+            onClick={() => find(true)}
+            aria-label={findLabel}
+            title={findLabel + " (Ctrl + K)"}
+          >
+            <Command />
+            {!home && (
+              <>
+                <span>{findLabel}</span>
+                <kbd>Ctrl K</kbd>
+              </>
+            )}
+          </button>
+        </header>
+        {drawer && (
+          <button
+            className="scrim"
+            aria-label={t("Close menu", "關閉選單")}
+            onClick={() => menu(false)}
+          />
+        )}
+        <nav
+          className={(drawer ? "shown " : "") + "desk-rail"}
+          aria-label={t("Workspace", "工作區")}
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("a")) menu(false);
+          }}
+        >
+          <RailLinks
+            section={section}
+            license={params.get("kind") === "License"}
+          />
+          <div className="rail-account">
             <div className="row tools">
               <span
                 className="connection"
@@ -345,195 +384,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
               </button>
               <Language />
             </div>
-          )}
-        </header>
-
-        {drawer && (
-          <button
-            className="scrim"
-            aria-label={t("Close menu", "關閉選單")}
-            onClick={() => menu(false)}
-          />
-        )}
-        <nav className={(drawer ? "shown " : "") + (staff ? "desk-rail" : "")}>
-          {staff ? (
-            <>
-              <a
-                href="#tickets?filter=mine"
-                aria-current={
-                  current && homeViews.some((v) => v[0] === current)
-                    ? "page"
-                    : undefined
-                }
-                onClick={() => menu(false)}
-              >
-                {t("Home", "首頁")}
-              </a>
-              <a
-                href="#articles"
-                aria-current={section === "articles" ? "page" : undefined}
-              >
-                {t("Knowledge base", "知識庫")}
-              </a>
-              <a
-                href="#tickets"
-                aria-current={
-                  section === "tickets" &&
-                  (!home ||
-                    !current ||
-                    !homeViews.some((v) => v[0] === current))
-                    ? "page"
-                    : undefined
-                }
-              >
-                {t("Tickets", "工單")}
-              </a>
-              <a
-                href="#people"
-                aria-current={section === "people" ? "page" : undefined}
-              >
-                {t("Contacts", "聯絡人")}
-              </a>
-              <a
-                href="#reports"
-                aria-current={section === "reports" ? "page" : undefined}
-              >
-                <ChartColumn />
-                {t("Reports", "服務報表")}
-              </a>
-              {admin && (
-                <a
-                  href="#settings"
-                  aria-current={section === "settings" ? "page" : undefined}
-                >
-                  <Settings />
-                  {t("Settings", "設定")}
-                </a>
-              )}
-              <details open={["assets", "people"].includes(section)}>
-                <summary>
-                  <Monitor />
-                  {t("IT inventory", "資產管理")}
-                </summary>
-                <a
-                  href="#assets"
-                  aria-current={
-                    section === "assets" && !params.has("kind")
-                      ? "page"
-                      : undefined
-                  }
-                >
-                  {t("Assets", "資產")}
-                </a>
-                <a
-                  href="#assets?kind=License"
-                  aria-current={
-                    params.get("kind") === "License" ? "page" : undefined
-                  }
-                >
-                  {t("Licenses", "軟體授權")}
-                </a>
-                <a
-                  href="#people"
-                  aria-current={section === "people" ? "page" : undefined}
-                >
-                  <Users />
-                  {t("People", "人員")}
-                </a>
-              </details>
-
-              <details
-                open={["inbox", "policy", "portal", "dashboard"].includes(
-                  section,
-                )}
-              >
-                <summary>{t("More tools", "更多工具")}</summary>
-                <a href="#inbox">
-                  <Inbox />
-                  {t("Conversation view", "對話檢視")}
-                </a>
-                <a href="#portal">
-                  <PanelsTopLeft />
-                  {t("Service portal", "服務入口")}
-                </a>
-                <a href="#dashboard">
-                  <LayoutDashboard />
-                  {t("Dashboard", "儀表板")}
-                </a>
-                {admin && (
-                  <a href="#policy">
-                    <Workflow />
-                    {t("Automation", "自動化")}
-                  </a>
-                )}
-                <TicketTabs
-                  active={
-                    section === "tickets" || section === "inbox"
-                      ? id
-                      : undefined
-                  }
-                />
-                {work?.list && (
-                  <a
-                    className="list-source"
-                    href={work.list}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    SharePoint ↗
-                  </a>
-                )}
-              </details>
-              <div className="rail-account">
-                {" "}
-                <div className="row tools">
-                  <span
-                    className="connection"
-                    title={t("Live updates", "即時更新")}
-                  >
-                    <span className={online ? "live" : ""} />
-                    {online
-                      ? t("Live", "即時")
-                      : t("Reconnecting", "重新連線中")}
-                  </span>
-                  <button
-                    className="bare"
-                    onClick={refresh}
-                    aria-label={t("Refresh", "重新整理")}
-                  >
-                    <RefreshCw />
-                  </button>
-                  <button
-                    className="bare shortcuts"
-                    onClick={() => showHelp(true)}
-                    aria-label={t("Keyboard shortcuts", "鍵盤快速鍵")}
-                  >
-                    <Keyboard />
-                  </button>
-                  <Language />
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <a href="#tickets">
-                <Ticket />
-                {t("My tickets", "我的工單")}
-              </a>
-              <a href="#portal">
-                <PanelsTopLeft />
-                {t("Service portal", "服務入口")}
-              </a>
-              <a href="#articles">
-                <BookOpen />
-                {t("Knowledge base", "知識庫")}
-              </a>
-              <a href="#assets">
-                <Monitor />
-                {t("My assets", "我的資產")}
-              </a>
-            </>
-          )}
+          </div>
           <a href="#account" className="identity" onClick={() => menu(false)}>
             <span className="avatar">
               {user.name.slice(0, 1).toUpperCase()}
@@ -560,23 +411,19 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
         <main
           className={staff && section === "tickets" ? "desk-main" : undefined}
         >
-          {!staff && (
-            <TicketTabs
-              active={
-                section === "tickets" || section === "inbox" ? id : undefined
-              }
-            />
-          )}
+          {home && <TicketTabs />}
           <div className="stack" key={section === "inbox" ? section : hash}>
             {content}
           </div>
         </main>
+        {finder && <Finder close={() => find(false)} />}
         {help && (
           <Dialog
             title={t("Keyboard shortcuts", "鍵盤快速鍵")}
             close={() => showHelp(false)}
           >
             {Object.entries({
+              "Ctrl / ⌘ + K": findLabel,
               "?": t("Show shortcuts", "顯示快速鍵"),
               "/": t("Focus search on list pages", "搜尋清單"),
               N: t("New ticket", "新增工單"),

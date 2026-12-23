@@ -1,3 +1,4 @@
+import { Presence, Relations, useTab } from "./workspace.js";
 import { useContext, useEffect, useRef, useState } from "react";
 import {
   ArrowUpDown,
@@ -628,6 +629,7 @@ function Composer({ id }: { id: number }) {
   };
   return (
     <section className={"panel pad " + (internal ? "note" : "")}>
+      {staff && <Presence id={id} editing={!!draft.trim()} />}
       <Form
         onSave={async (data, form) => {
           const file = await attachment(data.get("file"));
@@ -755,6 +757,7 @@ function TicketDetail({ id }: { id: number }) {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
+  useTab(row);
   if (!row) return notice;
   return (
     <>
@@ -815,13 +818,20 @@ function TicketDetail({ id }: { id: number }) {
               )}
             </div>
           )}
-          <Composer id={row.id} />
+          {row.merged_into ? (
+            <a className="panel pad" href={"#tickets/" + row.merged_into}>
+              {t("Merged into", "合併至")} #{row.merged_into}
+            </a>
+          ) : (
+            <Composer id={row.id} />
+          )}
+          {staff && <Relations row={row} />}
           {staff && <History entries={row.history} />}
         </div>
         <aside className="panel">
           <div className="bar">
             <h2>{t("Ticket details", "工單資訊")}</h2>
-            {staff && (
+            {staff && !row.merged_into && (
               <button onClick={() => edit(row)}>
                 <Pencil />
                 {t("Edit", "編輯")}
@@ -860,7 +870,7 @@ function TicketDetail({ id }: { id: number }) {
               </>
             )}
           </dl>
-          {!staff && (
+          {!staff && !row.merged_into && (
             <div className="pad">
               <Form
                 onSave={async () => {

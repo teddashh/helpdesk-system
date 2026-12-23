@@ -1,3 +1,4 @@
+import { TicketTabs } from "./workspace.js";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -301,7 +302,12 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
           </button>
         </Form>
       </nav>
-      <main key={hash}>{content}</main>
+      <main>
+        <TicketTabs active={section === "tickets" ? id : undefined} />
+        <div className="stack" key={hash}>
+          {content}
+        </div>
+      </main>
       {help && (
         <Dialog
           title={t("Keyboard shortcuts", "鍵盤快速鍵")}

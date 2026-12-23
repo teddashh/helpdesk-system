@@ -106,7 +106,7 @@ export async function api<T = unknown>(
     }
     throw new ApiError(res.status, msg);
   }
-  if (method !== "GET") refresh();
+  if (method !== "GET" && !path.endsWith("/presence")) refresh();
   return JSON.parse(bytes || "null");
 }
 export function refresh() {

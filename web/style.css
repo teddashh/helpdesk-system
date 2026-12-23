@@ -907,3 +907,40 @@ dialog::backdrop,
     break-inside: avoid;
   }
 }
+.case-tabs {
+  display: flex;
+  overflow-x: auto;
+  gap: 4px;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+.case-tabs > * {
+  flex: none;
+  display: flex;
+  align-items: center;
+  background: var(--faint);
+  padding-left: 10px;
+  font-size: var(--small);
+  border-top: 3px solid transparent;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.case-tabs > a {
+  padding: 0 12px;
+  gap: 6px;
+}
+.case-tabs > .current {
+  border-color: var(--action);
+  background: var(--surface);
+}
+.case-tabs div a {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 180px;
+}
+.case-tabs button.bare {
+  padding: 6px;
+}
+.case-tabs svg {
+  width: 16px;
+}

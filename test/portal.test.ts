@@ -204,3 +204,54 @@ test("equipment requests enforce separation, atomic stock and personal signed cu
     "Ruth",
   );
 });
+
+test("organization tree propagates renames, employees and guards against parent loops", async (t) => {
+  const { call } = await fixture(t);
+  const base = "portal/organization";
+  const company = { name: "North", kind: "Company", parent_id: null };
+  await call(2, "GET", base, undefined, 403);
+  await call(3, "POST", base, company, 403);
+  const { id } = await call(1, "POST", base, company);
+  const department = { name: "Field", kind: "Department", parent_id: id };
+  const child = await call(1, "POST", base, department);
+  const office = await call(1, "POST", base, {
+    name: "Harbor",
+    kind: "Location",
+    parent_id: child.id,
+  });
+  await call(
+    1,
+    "PUT",
+    base + "/" + child.id,
+    { ...department, version: 1, parent_id: office.id },
+    409,
+  );
+  await call(1, "PUT", base + "/" + id, {
+    ...company,
+    name: "East",
+    version: 1,
+  });
+  await call(1, "PUT", base + "/member/2", {
+    department_id: child.id,
+    location_id: office.id,
+    version: 0,
+  });
+  await call(
+    1,
+    "PUT",
+    base + "/member/2",
+    { department_id: child.id, location_id: office.id, version: 0 },
+    409,
+  );
+  const data = await call(1, "GET", base);
+  assert.equal(
+    data.nodes.find((r: { id: number }) => r.id === office.id).path,
+    "East / Field / Harbor",
+  );
+  assert.equal(
+    data.members.find((r: { user_id: number }) => r.user_id === 2).location_id,
+    office.id,
+  );
+  await call(1, "DELETE", base + "/" + id, undefined, 409);
+  await call(1, "DELETE", base + "/" + office.id, undefined, 409);
+});

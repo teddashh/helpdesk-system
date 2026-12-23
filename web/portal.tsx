@@ -1,3 +1,4 @@
+import { Directory } from "./portalDirectory.js";
 import { Equipment, Requests, Receipts } from "./portalEquipment.js";
 import { Catalog } from "./portalCatalog.js";
 import { useState, useContext } from "react";
@@ -111,6 +112,7 @@ export function Portal() {
     ["equipment", t("Equipment", "設備申請"), true],
     ["requests", t("Requests", "申請紀錄"), true],
     ["receipts", t("Receipts", "設備簽收"), true],
+    ["organization", t("Organization", "組織"), value?.directory],
     ["permissions", t("Permissions", "權限"), user?.role === "admin"],
   ] as const;
   return (
@@ -139,6 +141,8 @@ export function Portal() {
           </div>
           {tab === "permissions" && user?.role === "admin" ? (
             <Permissions />
+          ) : tab === "organization" && value.directory ? (
+            <Directory />
           ) : tab === "equipment" ? (
             <Equipment manage={value.catalog} />
           ) : tab === "requests" ? (

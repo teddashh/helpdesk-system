@@ -24,3 +24,25 @@ CREATE TABLE IF NOT EXISTS portal_receipts (
  user_id int NOT NULL REFERENCES users, quantity int NOT NULL,
  signature text NOT NULL, signed_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS organization_nodes (
+ id serial PRIMARY KEY, name text NOT NULL,
+ kind text NOT NULL CHECK(kind IN ('Company','Department','Location')),
+ parent_id int REFERENCES organization_nodes,
+ version int NOT NULL DEFAULT 1,
+ CHECK ((kind='Company')=(parent_id IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS organization_sibling ON organization_nodes(coalesce(parent_id,0),lower(name));
+CREATE OR REPLACE VIEW organization_tree AS
+ WITH RECURSIVE tree(id,name,kind,parent_id,version,path,ancestry) AS (
+   SELECT id,name,kind,parent_id,version,name,ARRAY[id] FROM organization_nodes WHERE parent_id IS NULL
+   UNION ALL
+   SELECT c.id,c.name,c.kind,c.parent_id,c.version,p.path || ' / ' || c.name,p.ancestry||c.id
+   FROM organization_nodes c JOIN tree p ON p.id=c.parent_id
+ ) SELECT * FROM tree;
+CREATE TABLE IF NOT EXISTS organization_members (
+ user_id int PRIMARY KEY REFERENCES users,
+ department_id int REFERENCES organization_nodes,
+ location_id int REFERENCES organization_nodes,
+ version int NOT NULL DEFAULT 1
+);

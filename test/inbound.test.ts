@@ -87,3 +87,40 @@ test("a trusted SMTP relay threads replies, validates custody and deduplicates r
     401,
   );
 });
+
+test("a verified HTML-only message becomes a plain text ticket with decoded entities", async (t) => {
+  const key = randomUUID();
+  process.env.INBOUND_TOKEN = key;
+  process.env.INBOUND_ADDRESS = "it@example.test";
+  const { app, call, account } = await desk(t);
+  const sender = await account();
+  const message = [
+    "Message-ID: <report@example.test>",
+    "From: " + sender.email,
+    "To: it@example.test",
+    "Subject: Printer",
+    "MIME-Version: 1.0",
+    "Content-Type: text/html; charset=UTF-8",
+    "",
+    "<html><body><p>Paper &amp; <b>toner</b></p><p>Room 3</p></body></html>",
+  ].join("\r\n");
+  const posted = await app.inject({
+    method: "POST",
+    url: "/hooks/mail",
+    payload: Buffer.from(message),
+    headers: {
+      authorization: "Bearer " + key,
+      "content-type": "message/rfc822",
+      "x-verified-sender": sender.email,
+    },
+  });
+  assert.equal(posted.statusCode, 200);
+  const ticket = await call(
+    "GET",
+    "tickets/" + posted.json().id,
+    undefined,
+    200,
+    sender.sid,
+  );
+  assert.match(ticket.body, /^Paper & toner\s+Room 3$/);
+});

@@ -99,8 +99,8 @@ test(
     );
     await table(
       "maintenances",
-      "item_id int,item_type text,start_date date,cost decimal(10,2),notes text",
-      "(1,70,'Asset','2025-01-17',34.80,'sensitive')",
+      "item_id int,item_type text,start_date date,expected_completion_date date,completed_at datetime,cost decimal(10,2),notes text",
+      "(1,70,'Asset','2025-01-17','2025-02-03','2025-02-04 11:30:00',34.80,'sensitive')",
     );
     const options = {
       sourceUrl,
@@ -126,6 +126,24 @@ test(
     );
     const events = (await db.query("select * from history")).rows;
     assert.equal(events.length, 2);
+    const work = events.find((r) => r.action === "Maintenance").data;
+    assert.equal(work.expected_completion_date, "2025-02-03");
+    assert.equal(work.completed_at, "2025-02-04 11:30:00");
+    await source.query("drop table " + prefix + "maintenances");
+    tables.pop();
+    await table(
+      "asset_maintenances",
+      "asset_id int, completion_date date",
+      "(2,70,'2027-02-01')",
+    );
+    await migrateSnipe(db, commit);
+    const legacy = (
+      await db.query(
+        "select data from history where action='Maintenance' order by id desc limit 1",
+      )
+    ).rows[0].data;
+    assert.equal(legacy.expected_completion_date, "2027-02-01");
+    assert.equal(legacy.completed_at, null);
     assert(!JSON.stringify(events).includes("sensitive"));
     assert.equal(device.category, "Computers");
     assert.equal(device.details["_snipeit_cost_center_1"], "Lab");

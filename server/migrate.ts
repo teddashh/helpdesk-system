@@ -459,6 +459,10 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     "item_type",
     "asset_id",
     "asset_maintenance_type",
+    "expected_completion_date",
+    "name",
+    "title",
+    "supplier_id",
     "maintenance_type_id",
     "cost",
     "start_date",
@@ -483,7 +487,11 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
         {
           snipe_id: row.id,
           cost: row.cost,
-          completed_at: at(row.completed_at) ?? at(row.completion_date),
+          name: text(row.name) ?? text(row.title),
+          supplier: name("suppliers", row.supplier_id),
+          expected_completion_date:
+            at(row.expected_completion_date) ?? at(row.completion_date),
+          completed_at: at(row.completed_at),
           type:
             name("maintenance_types", row.maintenance_type_id) ??
             text(row.asset_maintenance_type),

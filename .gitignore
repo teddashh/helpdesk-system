@@ -1,0 +1,17 @@
+node_modules/
+.env*
+!.env.example
+dist/
+coverage/
+*.log
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.key
+*.pem
+*.dump
+*.sql.gz
+*.csv
+.DS_Store
+.secrets/
+backups/

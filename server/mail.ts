@@ -23,10 +23,10 @@ export async function dispatch(db: Pool) {
         const {
           rows: [job],
         } = await tx.query(
-          `select m.*,u.email,u.active,t.subject,t.requester_id,t.assignee_id,t.merged_into,r.body,r.filename,r.attachment,
+          `select m.*,u.email,u.active,u.role,t.subject,t.requester_id,t.assignee_id,t.merged_into,r.body,r.filename,r.attachment,
  (select message_id from mail_ids where sender=m.recipient and ticket_id=m.ticket_id order by received_at desc limit 1) parent
  from mail_queue m join users u on u.id=m.recipient join tickets t on t.id=m.ticket_id
- left join messages r on r.id=m.reply_id and r.ticket_id=t.id and not r.internal where m.next_try<=now() and m.attempts<8 and m.sent_at is null order by m.next_try limit 1 for update of m skip locked`,
+ left join messages r on r.id=m.reply_id and r.ticket_id=t.id and not r.internal where m.next_try<=now() and m.attempts<8 and m.sent_at is null order by m.next_try limit 1 for update of m skip locked for share of u,t skip locked`,
         );
         if (!job) return true;
         const subject =
@@ -39,7 +39,8 @@ export async function dispatch(db: Pool) {
           job.active &&
           !job.merged_into &&
           (!job.reply_id || job.body != null) &&
-          [job.requester_id, job.assignee_id].includes(job.recipient);
+          (job.recipient === job.requester_id ||
+            (job.recipient === job.assignee_id && job.role !== "requester"));
         const messageId = "<" + job.delivery_id + "@relay.invalid>";
         try {
           if (deliver)

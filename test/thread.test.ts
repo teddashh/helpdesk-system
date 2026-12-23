@@ -70,4 +70,33 @@ test("new mail returns an acknowledgement, reply to the outgoing Message-ID thre
   assert.match(answer.text!, /Check cable/);
   assert.doesNotMatch(answer.text!, /Sensitive/);
   assert.ok(answer.inReplyTo);
+  const agent = await account("agent");
+  const other = await call("POST", "tickets", {
+    subject: "Restricted",
+    body: "Private",
+    requester_id: requester.id,
+    assignee_id: agent.id,
+  });
+  const reply = () =>
+    call(
+      "POST",
+      "tickets/" + other.id + "/messages",
+      {
+        body: "Customer document",
+        file: { name: "confidential.txt", base64: "YQ==" },
+      },
+      200,
+      requester.sid,
+    );
+  await reply();
+  await call("PATCH", "users/" + agent.id, { version: 1, role: "requester" });
+  await reply();
+  await dispatch(db);
+  const recipients = await Promise.all(
+    sent
+      .slice(2)
+      .map(async (bytes) => (await simpleParser(bytes)).headers.get("to")),
+  );
+  assert.doesNotMatch(JSON.stringify(recipients), new RegExp(agent.email));
+  assert.match(JSON.stringify(recipients), new RegExp(requester.email));
 });

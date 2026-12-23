@@ -76,3 +76,12 @@ BEGIN
  RETURN new;
 END $$;
 CREATE OR REPLACE TRIGGER desk_response AFTER INSERT ON messages FOR EACH ROW EXECUTE FUNCTION desk_response();
+
+-- Existing conversations predate response targets. Do not invent historical breaches.
+UPDATE tickets t SET first_reply=(
+ SELECT min(m.created_at) FROM messages m JOIN users u ON u.id=m.author_id
+ WHERE m.ticket_id=t.id AND NOT m.internal AND m.author_id<>t.requester_id AND u.role<>'requester'
+) WHERE t.reply_due IS NULL AND t.first_reply IS NULL
+ AND EXISTS (SELECT 1 FROM messages m JOIN users u ON u.id=m.author_id WHERE m.ticket_id=t.id AND NOT m.internal AND m.author_id<>t.requester_id AND u.role<>'requester');
+UPDATE tickets t SET reply_due=office_due(now(),make_interval(mins=>c.response),c)
+ FROM office_calendar c WHERE t.reply_due IS NULL AND t.first_reply IS NULL AND t.status IN ('Open','Pending');

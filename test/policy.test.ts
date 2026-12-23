@@ -95,3 +95,37 @@ test("routing, macro and overdue escalation run against real tickets with idempo
     409,
   );
 });
+test("upgrading old tickets preserves resolution clocks and reconstructs only actual public replies", async (t) => {
+  const { account, db } = await desk(t);
+  const person = await account();
+  await db.query(
+    "insert into tickets(subject,requester_id) values ('Older', $1),('Waiting',$1),('Finished',$1)",
+    [person.id],
+  );
+  await db.query(
+    "insert into messages(ticket_id,author_id,body,internal,created_at) values (1,1,'private',true,'2026-01-01'),(1,1,'public',false,'2026-01-02'),(2,1,'private',true,'2026-01-01')",
+  );
+  await db.query("update tickets set status='Resolved' where id=3");
+  await db.query(
+    "update tickets set reply_due=null,first_reply=null,due_at='2026-02-01'",
+  );
+  const { migrate } = await import("../server/db.js");
+  await migrate(db);
+  const read = async () =>
+    (
+      await db.query(
+        "select reply_due,first_reply,due_at from tickets order by id",
+      )
+    ).rows;
+  const rows = await read();
+  assert.equal(rows[0].first_reply?.toISOString(), "2026-01-02T00:00:00.000Z");
+  assert.equal(rows[0].reply_due, null);
+  assert.ok(rows[1].reply_due);
+  assert.equal(rows[1].first_reply, null);
+  assert.equal(rows[2].reply_due, null);
+  assert.ok(
+    rows.every((x) => x.due_at.toISOString() === "2026-02-01T00:00:00.000Z"),
+  );
+  await migrate(db);
+  assert.deepEqual(await read(), rows);
+});

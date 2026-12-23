@@ -40,3 +40,23 @@ test("triage applies once to every selected revision or rolls back the batch", a
   assert.equal(ctx.recent[0].id, b.id);
   await call("GET", "tickets/" + a.id + "/context", undefined, 403, u.sid);
 });
+test("people lookup bounds results and preserves the selected agent across searches", async (t) => {
+  const { call, account, db } = await desk(t);
+  const user = await account();
+  await db.query(
+    "insert into users(name,email,role) select 'Person '||n,n||'@test.invalid','requester' from generate_series(1,10000)n",
+  );
+  await call("GET", "users/options", undefined, 403, user.sid);
+  const first = await call("GET", "users/options");
+  assert.equal(first.length, 50);
+  const last = await call("GET", "users/options?q=9999%40&pin=1");
+  assert.deepEqual(
+    last.map((x: { id: number }) => x.id),
+    [1, 10001],
+  );
+  assert.equal(
+    (await call("GET", "users/options?staff=true&pin=" + user.id)).length,
+    1,
+  );
+  await call("GET", "users/options?staff=oops", undefined, 400);
+});

@@ -1,3 +1,4 @@
+import { Person } from "./person.js";
 import {
   AssetValue,
   FinanceFields,
@@ -26,7 +27,6 @@ import {
   kinds,
   type Asset,
   type RecordDetail,
-  type User,
 } from "./models.js";
 import {
   api,
@@ -363,9 +363,6 @@ type Action = { seat?: number } & (
 function Operation({ action, close }: { action: Action; close: () => void }) {
   const { mode, asset } = action;
   const [assign, setAssign] = useState("user");
-  const people = useData<User[]>(
-    mode === "checkout" && assign === "user" ? "users" : "",
-  );
   const [find, search] = useState("");
   const assets = useData<AssetPage>(
     mode === "checkout" && assign === "asset"
@@ -424,23 +421,9 @@ function Operation({ action, close }: { action: Action; close: () => void }) {
                 <option value="location">{fields.location}</option>
               </select>
             </label>
-            {people.notice}
+
             {assets.notice}
-            {assign === "user" && (
-              <label>
-                {t("Person", "人員")}
-                <select required name="user_id" defaultValue="">
-                  <option value="">{t("Select a person", "請選擇人員")}</option>
-                  {people.value
-                    ?.filter((p) => p.active)
-                    .map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} · {u.email}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            )}
+            {assign === "user" && <Person name="user_id" />}
             {assign === "asset" && (
               <SearchBox
                 value={find}

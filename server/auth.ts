@@ -201,6 +201,26 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
     });
     return { ok: true };
   });
+  app.get("/api/users/options", async (req) => {
+    staff(req);
+    const {
+      pin,
+      q,
+      staff: agents,
+    } = z
+      .strictObject({
+        pin: z.coerce.number().int().positive().max(2147483647).optional(),
+        q: z.string().trim().max(254).default(""),
+        staff: z.enum(["true", "false"]).default("false"),
+      })
+      .parse(req.query);
+    return (
+      await db.query(
+        "select id,name,email from users where active and (not $1 or role<>'requester') and (id=$2 or $3='' or strpos(lower(name||' '||email),lower($3))>0) order by (id=$2) desc,name,id limit 50",
+        [agents === "true", pin, q],
+      )
+    ).rows;
+  });
   app.get("/api/users", async (req) => {
     staff(req);
     return (await db.query("select " + fields + " from users order by name"))

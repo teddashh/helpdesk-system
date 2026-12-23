@@ -1,3 +1,4 @@
+import { Person } from "./person.js";
 import { Context, Stream } from "./triage.js";
 import { Macros } from "./policy.js";
 import { Presence, Relations, useTab } from "./workspace.js";
@@ -20,7 +21,6 @@ import {
   type Asset,
   type Conversation,
   type Ticket,
-  type User,
 } from "./models.js";
 import {
   api,
@@ -397,7 +397,6 @@ function TicketForm({
 }) {
   const staff = useStaff();
   const user = useContext(Session);
-  const people = useData<User[]>(staff ? "users" : "");
   const [assetQuery, find] = useState("");
   const [selected, pick] = useState(String(record?.asset_id ?? asset ?? ""));
   const assets = useData<{ items: Asset[]; total: number }>(
@@ -412,7 +411,6 @@ function TicketForm({
   const [requester, setRequester] = useState(record?.requester_id ?? user?.id);
   return (
     <>
-      {people.notice}
       {assets.notice}
       {pinned.notice}
       <Form
@@ -444,23 +442,11 @@ function TicketForm({
         }}
       >
         {staff && !record && (
-          <label>
-            {t("Requester", "申請人")}
-            <select
-              name="requester_id"
-              required
-              value={requester}
-              onChange={(e) => setRequester(Number(e.target.value))}
-            >
-              {people.value
-                ?.filter((u) => u.active)
-                .map((u) => (
-                  <option value={u.id} key={u.id}>
-                    {u.name} · {u.email}
-                  </option>
-                ))}
-            </select>
-          </label>
+          <Person
+            name="requester_id"
+            initial={requester}
+            onSelect={setRequester}
+          />
         )}
         <label>
           {t("Subject", "主旨")}
@@ -501,28 +487,7 @@ function TicketForm({
               </select>
             </label>
           )}
-          {staff && people.value && (
-            <label>
-              {t("Assigned to", "負責人")}
-              <select
-                name="assignee_id"
-                defaultValue={record?.assignee_id ?? ""}
-              >
-                <option value="">{t("Unassigned", "尚未指派")}</option>
-                {people.value
-                  .filter(
-                    (u) =>
-                      u.role !== "requester" &&
-                      (u.active || u.id === record?.assignee_id),
-                  )
-                  .map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
+          {staff && <Person name="assignee_id" initial={record?.assignee_id} />}
           <div className="stack">
             <label>
               {t("Find an asset", "尋找資產")}
@@ -578,8 +543,7 @@ function TicketForm({
               !assets.value ||
               (Boolean(selected) &&
                 !assets.value.items.some((x) => String(x.id) === selected) &&
-                !pinned.value) ||
-              (staff && !people.value)
+                !pinned.value)
             }
             className="primary"
           >

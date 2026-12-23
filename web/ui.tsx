@@ -77,7 +77,14 @@ export async function api<T = unknown>(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
+  const workspace = sessionStorage.getItem("desk.actor");
   const res = await fetch("/api/" + path, {
+    headers: {
+      ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
+      ...(workspace && path !== "login" && path !== "me"
+        ? { "X-Workspace-User": workspace }
+        : {}),
+    },
     method,
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
@@ -85,7 +92,6 @@ export async function api<T = unknown>(
     ...(method === "GET"
       ? {}
       : {
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body ?? {}),
         }),
   });
@@ -387,7 +393,8 @@ export function History({ entries }: { entries: Conversation["history"] }) {
 
 export function clearWorkspace() {
   for (const key of Object.keys(sessionStorage))
-    if (key.startsWith("desk.")) sessionStorage.removeItem(key);
+    if (key.startsWith("desk.") || key.startsWith("relay.inventory."))
+      sessionStorage.removeItem(key);
 }
 export function useSessionValue(key: string, initial = "") {
   const full = "desk." + key;

@@ -60,3 +60,16 @@ test("people lookup bounds results and preserves the selected agent across searc
   );
   await call("GET", "users/options?staff=oops", undefined, 400);
 });
+test("a stale workspace cannot mutate another signed-in user's tickets", async (t) => {
+  const { account, db, app } = await desk(t);
+  const user = await account();
+  const result = await app.inject({
+    url: "/api/tickets",
+    method: "POST",
+    headers: { "x-workspace-user": "1:admin" },
+    cookies: { sid: user.sid },
+    payload: { subject: "old tab", body: "should not be saved" },
+  });
+  assert.equal(result.statusCode, 401);
+  assert.equal((await db.query("select 1 from tickets")).rowCount, 0);
+});

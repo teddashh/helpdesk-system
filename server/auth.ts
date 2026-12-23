@@ -127,6 +127,9 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
       [digest(req.cookies.sid || "")],
     );
     if (!user) fail(401, "Sign in required");
+    const workspace = req.headers["x-workspace-user"];
+    if (workspace !== undefined && workspace !== user.id + ":" + user.role)
+      fail(401, "Account changed. Reload this workspace.");
     req.user = user;
   });
   app.post(

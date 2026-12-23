@@ -351,6 +351,12 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     </Session.Provider>
   );
 }
+function activate(user: User) {
+  const actor = user.id + ":" + user.role;
+  if (sessionStorage.getItem("desk.actor") !== actor) clearWorkspace();
+  sessionStorage.setItem("desk.actor", actor);
+  return user;
+}
 function App() {
   const [user, setUser] = useState<User | null>();
   const [error, setError] = useState("");
@@ -360,6 +366,7 @@ function App() {
       setUser(null);
     };
     api<User>("me")
+      .then(activate)
       .then(setUser)
       .catch((e) =>
         e instanceof ApiError && e.status === 401
@@ -391,7 +398,7 @@ function App() {
       }}
     />
   ) : (
-    <SignIn login={setUser} />
+    <SignIn login={(u) => setUser(activate(u))} />
   );
 }
 

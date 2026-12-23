@@ -191,6 +191,24 @@ try {
   await snapshot(admin, "portal-reports");
   await admin.setViewportSize({ width: 390, height: 844 });
   await snapshot(admin, "portal-reports-mobile");
+  await admin.evaluate(() => {
+    sessionStorage.setItem(
+      "desk.tabs",
+      JSON.stringify([{ id: 9, subject: "confidential case" }]),
+    );
+    sessionStorage.setItem("desk.reply.1.9", "confidential draft");
+  });
+  await admin.context().addCookies(await member.context().cookies());
+  await admin.goto(host + "/?switch#portal");
+  await admin.locator(".portal-tabs").waitFor();
+  assert.equal(
+    await admin.evaluate(() => sessionStorage.getItem("desk.tabs")),
+    null,
+  );
+  assert.equal(
+    await admin.evaluate(() => sessionStorage.getItem("desk.reply.1.9")),
+    null,
+  );
   assert.deepEqual(errors, []);
   console.log(
     "PASS employee portal, catalog, ticket, rating, equipment approval, receipt, organization, knowledge vote, reporting and CSV",

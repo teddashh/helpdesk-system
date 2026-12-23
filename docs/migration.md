@@ -48,6 +48,12 @@ For a local Node installation, build first and supply `DATABASE_URL` plus the so
 
 The importer skips soft-deleted inventory, passwords, license keys, file attachments, free-form notes, role grants, custom field validation rules and application settings. The target has its own IDs and permissions. Preserve your original backup for records outside this mapping.
 
+## Check custody before cutover
+
+Import preserves username, employee number, job title, start date and workplace in a staff-only profile. A non-deleted custodian may receive equipment without having login access. Review assigned users separately from active accounts. A license keeps its registered name, email, expiry and available seats. To open the original hardware or license record from its detail view, pass the trusted legacy base URL as `INVENTORY_ORIGIN` to the app. Keep license keys in the source system.
+
+On first import, Legal Hold locks the hardware after existing allocations have been reconstructed. In Use maps to In service. Spare and Ready to Deploy map to Spare. Retired records become Archived. Repair maps to Out of service. Review Unclassified records individually. The original label stays in the detail fields. A repeat import does not reset an administrator's hold decision.
+
 ## Verify and recover
 
 Use this query on the target to compare stock by kind. Inspect a user checkout, device checkout, location checkout, license, component and audit timeline in the application. Run preview again against the same snapshot. New records should be zero.

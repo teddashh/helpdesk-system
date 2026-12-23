@@ -37,6 +37,20 @@ Check readiness with `curl -fsS http://127.0.0.1:3410/healthz`. To stop while ke
 
 Staff can see organization-wide records. Internal notes and their files are restricted to staff. A public reply can reopen a case. Deadlines default to continuous time until you set a calendar. When upgrading, unresolved cases without an earlier public staff response receive a first-response window starting at upgrade. Existing resolution deadlines are preserved.
 
+## From a question to a resolution
+
+Employees start at **My tickets → New ticket**. Enter the problem, check **Ask knowledge base**, attach a file and select an assigned device. Use **Service portal** for a form or equipment request. Agents start in the ticket queue. Choose a requester to narrow the device list, switch to **Conversation view**, assign the case and send a reply with a status change. **IT inventory** contains Assets, Licenses and People. Reports, automation and settings are under **More tools**.
+
+**Email** uses the relay below. With SMTP configured, new inbound tickets receive an acknowledgement. Reply to that email to keep the same ticket. Matching uses Message-ID, In-Reply-To and References. Staff-only notes never enter the notification queue. An authorized public reply can include an attachment. Failed outbound deliveries can be retried from Settings.
+
+**Knowledge base** searches up to three published, non-internal articles. An employee can ask follow-up questions. **Suggest reply** uses the subject, description and latest public message from the requester. Review the article versions and insert the result into a draft. Sending is a separate action. A new installation has no articles. Publish reviewed procedures in **Knowledge base → New article** before relying on suggestions.
+
+The default answer is a local article excerpt. For generation, configure an approved OpenAI-compatible HTTPS base in `AI_BASE_URL` (for example `https://model.example.org/v1`), `AI_MODEL` and `AI_KEY`. The server posts to `/chat/completions`. This sends the question, relevant ticket text, follow-up context and article excerpts to that provider. Never enter secrets. Each user has `AI_DAILY_LIMIT` requests per UTC day (default 40). Settings shows consumption. A timeout, outage or exhausted allowance falls back to the excerpt. Follow-ups can use two previous questions over 15 minutes. Retrieval prunes stored questions older than 24 hours.
+
+**Teams** requires a separate single-tenant bot. Set `TEAMS_TENANT_ID`, `TEAMS_BOT_ID` and `TEAMS_BOT_SECRET`. Register the HTTPS endpoint `/hooks/teams` with the [Bot Connector](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication?view=azure-bot-service-4.0), enable Teams personal scope and link the employee through Microsoft sign-in. Only personal conversations from the configured tenant are accepted. Ask a question, send `ticket Dock display blinks`, `my tickets` or `reply #123 I tried another cable`. Repeated activities reuse the same ticket. Failed responses retry up to eight attempts. Administrators can retry exhausted deliveries from Settings.
+
+**Inventory** keeps organizational profiles and equipment custody separate from sign-in rights. Open **People** to search by employee number or department and follow the assigned asset and seat counts. Filter equipment by service state or Legal Hold. In a device overview, administrators can set or release a hold with a reason. Release it before changing the device or any allocation involving it. A hold restricts application edits and transfers. It does not implement an immutable evidence archive. See the [source field map](docs/migration.md).
+
 ## Microsoft Entra sign-in
 
 1. Register a single-tenant **Web** application with the exact redirect URI `https://desk.example.org/auth/entra/callback`, replacing the origin with your own. Add the [optional ID token claim](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference) `acct`. Leave implicit flows off. The app requests `openid profile email`.
@@ -64,6 +78,8 @@ flowchart LR
   Entra[Microsoft Entra] <-->|Optional OIDC| API
   API <-->|Tickets, accounts, stock, attachments| DB[(PostgreSQL)]
   Relay[Verified MIME relay] --> API
+  Teams -->|Bot Connector| API
+  API --> KB[Published articles] --> Model[Optional model]
   API <--> Redis
   API -->|Server-sent events| UI
   DB --> Outbox[Mail worker]
@@ -119,14 +135,14 @@ npm run test:site
 npm run benchmark
 ```
 
-The core suite passed 38 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
+The core suite passed 44 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
 
 | Endpoint | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 13.86 ms | 17.55 ms |
-| GET /api/assets | 9.98 ms | 13.71 ms |
-| POST /api/tickets | 4.39 ms | 7.11 ms |
-| GET /api/tickets/page?size=25 | 4.93 ms | 7.64 ms |
-| GET /api/assets/page?size=25 | 6.31 ms | 9.32 ms |
+| GET /api/tickets | 12.72 ms | 18.74 ms |
+| GET /api/assets | 11.79 ms | 14.61 ms |
+| POST /api/tickets | 5.05 ms | 7.10 ms |
+| GET /api/tickets/page?size=25 | 4.54 ms | 6.59 ms |
+| GET /api/assets/page?size=25 | 6.75 ms | 7.53 ms |
 
 [MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Relay Desk has its own schema and does not run Snipe-IT plugins.

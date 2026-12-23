@@ -2,6 +2,18 @@ const find = (selector) => document.querySelector(selector);
 let zh = false;
 const steps = document.querySelectorAll("[data-key]");
 const captions = {
+  assistant: [
+    "Check the article and version before adding a suggestion to the draft.",
+    "核對文章及版本，再將建議插入草稿。",
+  ],
+  licenses: [
+    "Review remaining seats, capacity and expiration dates.",
+    "核對剩餘席位、總數與到期日。",
+  ],
+  people: [
+    "Open a custodian’s assigned hardware or license seats.",
+    "從保管人查看名下設備與授權席位。",
+  ],
   inbox: [
     "Read the thread and check the requester’s other equipment without leaving the queue.",
     "在收件匣同時查看對話、申請人歷史與配發設備。",

@@ -37,6 +37,20 @@ Relay Desk 讓同一個組織的員工與 IT 人員共用工單和設備履歷�
 
 按 **?** 查看快捷鍵。客服與管理員可查看全組織工單及內部備註。預設全天計時。升級時會保留原結案期限，尚無客服公開回覆的未結工單會從升級時開始計算首回期限。
 
+## 從提問到結案
+
+員工在「我的工單 → 新增工單」填寫問題，先查知識庫，再附上檔案並選擇名下設備。服務表單與設備申請在「服務入口」。客服可選申請人篩選設備、從對話檢視接單、回覆並同步更改狀態。「資產管理」收納資產、軟體授權與人員，報表、自動化及設定在「更多工具」。
+
+啟用郵件轉送及 SMTP 後，新信開單會寄出確認信。直接回信時以 Message-ID、In-Reply-To 和 References 找到原工單。公開回覆可附檔，內部備註不會寄出。管理員可從設定頁重試寄送。
+
+初裝知識庫是空的。先發布審核過的操作文件。助理最多引用三篇已發布的公開文章，預設顯示本地摘錄。客服按「建議回覆」會帶入標題、問題說明和申請人最新公開留言，核對來源版本後按「插入草稿」，由客服決定是否送出。
+
+如需生成回答，在 `.env` 填入經核准的 OpenAI 相容 HTTPS 服務 `AI_BASE_URL`（例如 `https://model.example.org/v1`）、`AI_MODEL` 及 `AI_KEY`。問題、相關工單文字、追問上下文和文章摘錄會送往該服務。請勿提供密碼。每人每日 UTC 預設 40 次，可用 `AI_DAILY_LIMIT` 設定。逾時、斷線或達上限時改用文章摘錄。系統可參考同一人同一對話 15 分鐘內最近兩次提問，檢索時清除超過 24 小時的提問記錄。
+
+Teams 需另外設定單租戶 Bot，填入 `TEAMS_TENANT_ID`、`TEAMS_BOT_ID`、`TEAMS_BOT_SECRET`，將 HTTPS 的 `/hooks/teams` 設為訊息端點。使用者先綁定 Microsoft 帳號，在個人聊天中詢問知識庫、輸入「開單 螢幕閃爍」、「我的工單」或「回覆 #123 已換線」。重送同一活動不會重複開單。回覆傳遞失敗累計八次後，可從設定頁重試。
+
+在「人員」搜尋員工編號或部門，按數字檢視名下設備與席位。保管資格與登入權限分開管理。硬體總覽可由管理員填理由設定或解除 Legal Hold。解除後才能修改或移轉設備及關聯配發。這項保護涵蓋應用程式的操作，證據封存仍需獨立管理。
+
 ## Microsoft Entra 單一登入
 
 1. 註冊單租戶 Web 應用程式，回呼網址使用實際 HTTPS 網址加上 `/auth/entra/callback`。在 ID 權杖加入 [`acct` 選用宣告](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)。維持隱含流程關閉。登入會請求 `openid profile email`。
@@ -53,6 +67,8 @@ flowchart LR
   Entra[Microsoft Entra] <-->|選用 OIDC| API
   API <--> DB[(PostgreSQL 工單與資產)]
   Relay[已驗證寄件者的郵件轉送器] --> API
+  Teams -->|Bot Connector| API
+  API --> KB[Published articles] --> Model[Optional model]
   API <--> Redis
   API -->|即時通知| UI
   DB --> Mail[郵件佇列] --> SMTP
@@ -81,14 +97,14 @@ console.log(response.status, await response.json())
 
 [開發與備份指令](README.md#verification)使用獨立測試資料庫。備份檔應存放於版本庫外的加密儲存空間，並在獨立資料庫試還原。
 
-Linux、Node.js 24 和 PostgreSQL 17 的本機測試使用已登入的 HTTP 工作階段，初始各有 500 筆工單及資產。分頁測試各有一萬筆，每頁取 25 筆。公開版通過 38 項自動化測試及瀏覽器流程。每項預熱 10 次後依序測量 100 次，包含 JSON 解析及建立工單時的交易和稽核紀錄，不含外部郵件和廣域網路延遲。
+Linux、Node.js 24 和 PostgreSQL 17 的本機測試使用已登入的 HTTP 工作階段，初始各有 500 筆工單及資產。分頁測試各有一萬筆，每頁取 25 筆。公開版通過 44 項自動化測試及瀏覽器流程。每項預熱 10 次後依序測量 100 次，包含 JSON 解析及建立工單時的交易和稽核紀錄，不含外部郵件和廣域網路延遲。
 
 | 操作 | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 13.86 ms | 17.55 ms |
-| GET /api/assets | 9.98 ms | 13.71 ms |
-| POST /api/tickets | 4.39 ms | 7.11 ms |
-| GET /api/tickets/page?size=25 | 4.93 ms | 7.64 ms |
-| GET /api/assets/page?size=25 | 6.31 ms | 9.32 ms |
+| GET /api/tickets | 12.72 ms | 18.74 ms |
+| GET /api/assets | 11.79 ms | 14.61 ms |
+| POST /api/tickets | 5.05 ms | 7.10 ms |
+| GET /api/tickets/page?size=25 | 4.54 ms | 6.59 ms |
+| GET /api/assets/page?size=25 | 6.75 ms | 7.53 ms |
 
 [MIT 授權](LICENSE)

@@ -27,6 +27,9 @@ try {
       for (const key of [
         "queue",
         "conversation",
+        "assistant",
+        "people",
+        "licenses",
         "device",
         "inventory",
         "inbox",
@@ -69,7 +72,7 @@ try {
     console.log(
       "PASS",
       width,
-      "both languages, sixteen screenshots, install actions",
+      "both languages, 22 screenshots, install actions",
     );
   }
   assert.deepEqual(errors, []);

@@ -45,7 +45,14 @@ function scope(req: FastifyRequest, sql: string) {
   const dir = asc === "1" ? "asc" : "desc";
   return {
     base: sql + clause,
-    order: ' ORDER BY "' + sort + '" ' + dir + " NULLS LAST,a.id " + dir,
+    order:
+      ' ORDER BY "' +
+      sort +
+      '" ' +
+      dir +
+      (sort === "updated_at" ? "" : " NULLS LAST") +
+      ",a.id " +
+      dir,
     values: [who, null, kind || null, status || null, owner || null, q],
     page,
     size,

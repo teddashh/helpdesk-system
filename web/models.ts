@@ -49,6 +49,7 @@ interface HistoryEntry {
   created_at: string;
 }
 export interface Conversation extends Ticket {
+  origin: { source: string; url: string | null } | null;
   messages: {
     id: number;
     author: string;

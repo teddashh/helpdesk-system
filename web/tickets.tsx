@@ -724,6 +724,22 @@ function TicketDetail({ id }: { id: number }) {
               </article>
             ))}
           </section>
+          {row.origin && (
+            <div className="panel pad stack">
+              <strong>{row.origin.source}</strong>
+              <span>
+                {t(
+                  "Replies and files stay in Relay Desk. Open the original ticket for earlier conversations.",
+                  "回覆與附件只儲存在 Relay Desk。原有對話請至原系統查看。",
+                )}
+              </span>
+              {row.origin.url?.startsWith("https://") && (
+                <a href={row.origin.url} target="_blank" rel="noreferrer">
+                  {t("Open original ticket", "開啟原始工單")} ↗
+                </a>
+              )}
+            </div>
+          )}
           <Composer id={row.id} />
           {staff && <History entries={row.history} />}
         </div>

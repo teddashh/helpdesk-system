@@ -41,3 +41,6 @@ CREATE TABLE IF NOT EXISTS mail_queue(
  attempts int NOT NULL DEFAULT 0,next_try timestamptz NOT NULL DEFAULT now(),sent_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS mail_pending ON mail_queue(next_try) WHERE sent_at IS NULL;
+CREATE TABLE IF NOT EXISTS ticket_origins (
+ ticket_id int PRIMARY KEY REFERENCES tickets, source text NOT NULL, url text
+);

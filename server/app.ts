@@ -14,6 +14,10 @@ export async function buildApp(
   first: { email: string; password: string },
 ) {
   const app = Fastify({
+    trustProxy:
+      process.env.TRUST_GATEWAY === "true"
+        ? (_address: string, hop: number) => hop === 0
+        : false,
     bodyLimit: 7400000,
     requestTimeout: 30000,
     connectionTimeout: 60000,
@@ -27,13 +31,11 @@ export async function buildApp(
     (err: Error & { statusCode?: number; code?: string }, req, reply) => {
       if (err instanceof ZodError) {
         const issue = err.issues[0];
-        return reply
-          .code(400)
-          .send({
-            message: [issue.path.join("."), issue.message]
-              .filter(Boolean)
-              .join(": "),
-          });
+        return reply.code(400).send({
+          message: [issue.path.join("."), issue.message]
+            .filter(Boolean)
+            .join(": "),
+        });
       }
       if (err.code === "23505")
         return reply.code(409).send({ message: "That record already exists" });

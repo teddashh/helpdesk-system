@@ -89,6 +89,15 @@ test("roles, ownership, stale edits, notes, attachments, SLA and session revocat
     file: { name: "log.txt", base64: "dGVzdA==" },
   });
   assert.equal((await send("GET", path, agent.sid)).json().priority, "Urgent");
+  await db.query(
+    "insert into ticket_origins(ticket_id,source,url) values($1,'External',$2)",
+    [id, "https://example.org/case/1"],
+  );
+  assert.equal(
+    (await send("GET", path, agent.sid)).json().origin.url,
+    "https://example.org/case/1",
+  );
+  assert.equal((await send("GET", path, a.sid)).json().origin.url, null);
   const note = (await send("GET", path, agent.sid)).json().messages[0];
   assert.equal((await send("GET", "files/" + note.id, agent.sid)).body, "test");
   await send("GET", "files/" + note.id, a.sid, undefined, 404);

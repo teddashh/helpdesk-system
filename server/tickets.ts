@@ -141,7 +141,14 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
             [tid],
           )
         ).rows;
-    return { ...item, messages: messages.rows, history };
+    const origin =
+      (
+        await db.query(
+          "select source,case when $2 then url end as url from ticket_origins where ticket_id=$1",
+          [tid, !scope],
+        )
+      ).rows[0] ?? null;
+    return { ...item, messages: messages.rows, history, origin };
   });
   app.patch("/api/tickets/:id", async (req) => {
     const tid = idParam(req),

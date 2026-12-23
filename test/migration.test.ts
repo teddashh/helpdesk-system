@@ -43,8 +43,8 @@ test(
     }
     await table(
       "users",
-      "first_name text,email text,password text",
-      "(6,'Pat','pat@example.org','sensitive')",
+      "first_name text,email text,password text,department_id int,location_id int,company_id int",
+      "(6,'Pat','pat@example.org','sensitive',8,49,3)",
     );
     await table("manufacturers", "name text", "(7,'Workbench')");
     await table(
@@ -128,6 +128,7 @@ test(
     assert.equal(dry.assets, 7);
     assert.equal(dry.catalog, 3);
     assert.equal(dry.nodes, 4);
+    assert.equal(dry.memberships, 1);
     assert.equal((await db.query("select * from stock_catalog")).rowCount, 0);
     assert.equal(dry.events, 2);
     assert.equal(dry.allocations, 7);
@@ -190,11 +191,28 @@ test(
         .rowCount,
       1,
     );
+    assert.deepEqual(
+      (
+        await db.query(
+          "select d.name department,l.name office from organization_members m join organization_nodes d on m.department_id=d.id join organization_nodes l on m.location_id=l.id",
+        )
+      ).rows,
+      [{ department: "Design", office: "Studio" }],
+    );
+    await db.query(
+      "update organization_members set location_id=null,version=2",
+    );
     await db.query("update assets set name='Local name' where tag='HW-7'");
     const again = await migrateSnipe(db, commit);
     assert.equal(again.assets, 0);
     assert.equal(again.catalog, 0);
     assert.equal(again.nodes, 0);
+    assert.equal(again.memberships, 0);
+    assert.equal(
+      (await db.query("select location_id from organization_members")).rows[0]
+        .location_id,
+      null,
+    );
     assert.equal(
       (await db.query("select path from organization_tree where name='Studio'"))
         .rows[0].path,

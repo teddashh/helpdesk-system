@@ -166,6 +166,8 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     users: 0,
     catalog: 0,
     nodes: 0,
+    memberships: 0,
+    unmatchedMemberships: 0,
     unmatchedNodes: 0,
     unmatchedCatalog: 0,
     assets: 0,
@@ -361,12 +363,60 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     )
       report.customFields.push(field);
   }
+  const roots = new Map<number, number>(
+    (
+      await tx.query("select id,ancestry[1] root from organization_tree")
+    ).rows.map((r) => [r.id, r.root]),
+  );
+  async function assignMembership(row: Row, user: number) {
+    if (
+      row.deleted_at ||
+      (!row.department_id && !row.location_id) ||
+      lookup("membership", row.id)
+    )
+      return;
+    const dept = lookup("departments", row.department_id),
+      office = lookup("locations", row.location_id);
+    const company = lookup("companies", row.company_id);
+    const root = company ?? roots.get(dept ?? office ?? 0);
+    if (
+      !root ||
+      (row.company_id && !company) ||
+      (row.department_id && (!dept || roots.get(dept) !== root)) ||
+      (row.location_id && (!office || roots.get(office) !== root))
+    ) {
+      report.unmatchedMemberships++;
+      return;
+    }
+    const result = await tx.query(
+      "insert into organization_members(user_id,department_id,location_id) values($1,$2,$3) on conflict(user_id) do nothing",
+      [user, dept, office],
+    );
+    if (result.rowCount) report.memberships++;
+    else report.unmatchedMemberships++;
+    await remember("membership", row.id, user);
+  }
   for await (const row of rows(
     "users",
-    ["first_name", "last_name", "username", "email", "activated", "deleted_at"],
+    [
+      "first_name",
+      "last_name",
+      "username",
+      "email",
+      "activated",
+      "deleted_at",
+      "company_id",
+      "location_id",
+      "department_id",
+    ],
     true,
   )) {
-    if (done("users", row.id)) continue;
+    const existing = lookup("users", row.id);
+    if (existing) {
+      report.skipped++;
+      await assignMembership(row, existing);
+      continue;
+    }
     const valid = z.email().safeParse(text(row.email)?.toLowerCase());
     const email = valid.success
       ? valid.data
@@ -395,6 +445,7 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
       throw new ImportError("Duplicate source email at users id " + row.id);
     await remember("users", row.id, target);
     if (inserted.rowCount) report.users++;
+    await assignMembership(row, target);
   }
   for (const [table, kind] of Object.entries(kinds)) {
     const fields = [

@@ -56,12 +56,13 @@ async function queue(
   ticketId: number,
   actor: number,
   reason: string,
+  replyId?: number,
 ) {
   if (process.env.SMTP_HOST)
     await tx.query(
-      `insert into mail_queue(recipient,ticket_id,reason)
- select id,$1,$3 from users where id<>$2 and active and id in (select unnest(array[requester_id,assignee_id]) from tickets where id=$1)`,
-      [ticketId, actor, reason],
+      `insert into mail_queue(recipient,ticket_id,reason,reply_id)
+ select id,$1,$3,$4 from users where id<>$2 and active and id in (select unnest(array[requester_id,assignee_id]) from tickets where id=$1)`,
+      [ticketId, actor, reason, replyId],
     );
 }
 export async function openTicket(db: Pool, actor: number, input: unknown) {
@@ -261,7 +262,8 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
           "Replied and updated status",
           { status: target },
         );
-      if (!internal) await queue(tx, tid, req.user.id, "New reply");
+      if (!internal)
+        await queue(tx, tid, req.user.id, "New reply", saved.rows[0].id);
       return saved.rows[0];
     });
   });

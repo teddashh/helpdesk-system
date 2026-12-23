@@ -23,21 +23,44 @@ export async function dispatch(db: Pool) {
         const {
           rows: [job],
         } = await tx.query(
-          `select m.*,u.email,u.active from mail_queue m join users u on u.id=m.recipient where m.next_try<=now() and m.attempts<8 and m.sent_at is null order by m.next_try limit 1 for update of m skip locked`,
+          `select m.*,u.email,u.active,t.subject,t.requester_id,t.assignee_id,t.merged_into,r.body,r.filename,r.attachment,
+ (select message_id from mail_ids where sender=m.recipient and ticket_id=m.ticket_id order by received_at desc limit 1) parent
+ from mail_queue m join users u on u.id=m.recipient join tickets t on t.id=m.ticket_id
+ left join messages r on r.id=m.reply_id and r.ticket_id=t.id and not r.internal where m.next_try<=now() and m.attempts<8 and m.sent_at is null order by m.next_try limit 1 for update of m skip locked`,
         );
         if (!job) return true;
-        const subject = job.reason + " #" + job.ticket_id;
+        const subject =
+          job.reason +
+          " #" +
+          job.ticket_id +
+          " · " +
+          job.subject.replace(/[\r\n]/g, " ");
+        const deliver =
+          job.active &&
+          !job.merged_into &&
+          (!job.reply_id || job.body != null) &&
+          [job.requester_id, job.assignee_id].includes(job.recipient);
         const messageId = "<" + job.delivery_id + "@relay.invalid>";
         try {
-          if (job.active)
+          if (deliver)
             await transport.sendMail({
               from: env.SMTP_FROM,
               messageId,
+              inReplyTo: job.parent || undefined,
+              references: job.parent || undefined,
+              headers: {
+                "Auto-Submitted": "auto-generated",
+                "X-Auto-Response-Suppress": "All",
+              },
+              attachments: job.filename
+                ? [{ filename: job.filename, content: job.attachment }]
+                : [],
               replyTo: env.INBOUND_ADDRESS || undefined,
               to: job.email,
               subject,
               text:
                 subject +
+                (job.body ? "\n\n" + job.body : "") +
                 (env.PUBLIC_URL
                   ? "\n" + env.PUBLIC_URL + "/#tickets/" + job.ticket_id
                   : ""),
@@ -49,7 +72,7 @@ export async function dispatch(db: Pool) {
           );
           return false;
         }
-        if (job.active)
+        if (deliver)
           await tx.query(
             "insert into mail_ids(message_id,ticket_id) values ($1,$2) on conflict do nothing",
             [messageId, job.ticket_id],

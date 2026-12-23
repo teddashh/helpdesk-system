@@ -68,3 +68,9 @@ CREATE TABLE IF NOT EXISTS entra_flows (
  expires timestamptz NOT NULL DEFAULT now()+interval '10 minutes'
 );
 CREATE INDEX IF NOT EXISTS entra_expiry ON entra_flows(expires);
+CREATE TABLE IF NOT EXISTS mailbox_state(scope text PRIMARY KEY,cursor text NOT NULL);
+CREATE TABLE IF NOT EXISTS mailbox_jobs(id serial PRIMARY KEY,scope text NOT NULL,remote_id text NOT NULL,sender text,received_at timestamptz NOT NULL,state text NOT NULL,reason text,ticket_id int REFERENCES tickets,attempts int DEFAULT 0 NOT NULL,next_try timestamptz DEFAULT now() NOT NULL,UNIQUE(scope,remote_id));
+CREATE INDEX IF NOT EXISTS mailbox_due ON mailbox_jobs(scope,next_try) WHERE state='waiting';
+ALTER TABLE mail_queue ADD COLUMN IF NOT EXISTS reply_id integer REFERENCES messages ON DELETE SET NULL;
+ALTER TABLE mail_ids ADD COLUMN IF NOT EXISTS received_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS mail_threads ON mail_ids(ticket_id,sender,received_at DESC);

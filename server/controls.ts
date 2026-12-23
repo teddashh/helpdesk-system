@@ -4,7 +4,7 @@ import type { Pool } from "pg";
 import { transaction, fail } from "./db.js";
 import { admin, audit } from "./auth.js";
 const action = z.strictObject({
-  name: z.enum(["SharePoint", "Intune", "Directory"]),
+  name: z.enum(["SharePoint", "Intune", "Directory", "Mailbox"]),
   action: z.enum(["run", "pause", "resume"]),
 });
 export function controlRoutes(app: FastifyInstance, db: Pool) {
@@ -12,9 +12,15 @@ export function controlRoutes(app: FastifyInstance, db: Pool) {
     admin(req);
     return {
       inbound: !!process.env.INBOUND_TOKEN,
+      smtp: !!process.env.SMTP_HOST,
+      mailIssues: (
+        await db.query(
+          "select id,received_at,sender,state,reason,attempts from mailbox_jobs where state in ('failed','rejected') or (state='waiting' and attempts>0) order by received_at desc limit 50",
+        )
+      ).rows,
       controls: (
         await db.query(`select i.name,i.state,i.updated_at,coalesce(c.paused,false) paused,coalesce(c.requested_at>c.processed_at,c.requested_at is not null) pending
- from integrations i left join integration_controls c using(name) where i.name in ('Directory','SharePoint','Intune') order by i.name`)
+ from integrations i left join integration_controls c using(name) where i.name in ('Directory','SharePoint','Intune','Mailbox') order by i.name`)
       ).rows,
       runs: (
         await db.query(
@@ -49,6 +55,21 @@ export function controlRoutes(app: FastifyInstance, db: Pool) {
       if (!result.rowCount) fail(409, "Resume before requesting a run");
       await audit(tx, "sync", 0, req.user.id, c.action, c);
       return c;
+    });
+  });
+  app.post("/api/admin/mailbox/retry", async (req) => {
+    admin(req);
+    const { id } = z
+      .strictObject({ id: z.number().int().positive() })
+      .parse(req.body);
+    return transaction(db, async (tx) => {
+      const r = await tx.query(
+        "update mailbox_jobs set attempts=0,next_try=now(),state='waiting' where id=$1 and state in ('failed','waiting') and attempts>0",
+        [id],
+      );
+      if (!r.rowCount) fail(409, "Mail cannot be retried");
+      await audit(tx, "mail", id, req.user.id, "Retry inbound message");
+      return { id };
     });
   });
   app.post("/api/admin/retry", async (req) => {

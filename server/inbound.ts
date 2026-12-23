@@ -152,6 +152,11 @@ where id=$1 and merged_into is null and (requester_id=$2 or ($3::boolean and ass
           user.id,
           reply ? "Email reply" : "Email intake",
         );
+        if (!reply && process.env.SMTP_HOST)
+          await tx.query(
+            "insert into mail_queue(recipient,ticket_id,reason) values ($1,$2,'Request received')",
+            [user.id, id],
+          );
         if (process.env.SMTP_HOST)
           await tx.query(
             "insert into mail_queue(recipient,ticket_id,reason) select id,$1,$2 from users where id<>$3 and active and id in(select unnest(array[requester_id,assignee_id]) from tickets where id=$1)",

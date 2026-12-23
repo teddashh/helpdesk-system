@@ -1,6 +1,15 @@
 import { Form, api, date, t, useData } from "./ui.js";
 type Snapshot = {
   inbound: boolean;
+  smtp: boolean;
+  mailIssues: {
+    id: number;
+    received_at: string;
+    state: string;
+    sender: string | null;
+    reason: string;
+    attempts: number;
+  }[];
   controls: {
     name: string;
     state: string;
@@ -36,6 +45,34 @@ export function Controls() {
         {t("Incoming email", "郵件收件")} ·{" "}
         {value.inbound ? t("Enabled", "啟用") : t("Off", "停用")}
       </div>
+      <div>
+        {t("Outgoing email", "郵件寄送")} ·{" "}
+        {value.smtp ? t("Enabled", "啟用") : t("Off", "停用")}
+      </div>
+      {value.mailIssues.length > 0 && (
+        <details>
+          <summary>
+            {t("Mailbox exceptions", "信件異常")} ({value.mailIssues.length})
+          </summary>
+          {value.mailIssues.map((job) => (
+            <div key={job.id} className="bar">
+              <span>
+                #{job.id} · {date(job.received_at)} · {job.sender} · {job.state}{" "}
+                · {job.reason} ({job.attempts})
+              </span>
+              {job.state !== "rejected" && (
+                <Form
+                  onSave={async () => {
+                    await api("admin/mailbox/retry", "POST", { id: job.id });
+                  }}
+                >
+                  <button>{t("Retry intake", "重新收件")}</button>
+                </Form>
+              )}
+            </div>
+          ))}
+        </details>
+      )}
       {value.failed.map((job) => (
         <div key={job.id} className="bar">
           <a href={"#tickets/" + job.ticket_id}>

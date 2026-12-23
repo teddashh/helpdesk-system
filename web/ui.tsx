@@ -450,7 +450,7 @@ export function Pagination({
               }}
               required
             />{" "}
-            / {count}
+            <span className="page-of">/ {count}</span>
           </label>
           <button
             type="button"

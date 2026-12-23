@@ -106,6 +106,18 @@ try {
         .getByText("Queue item 56", { exact: true })
         .waitFor();
       assert.equal(await pages.getByLabel("Go to page").inputValue(), "1");
+      assert.ok(
+        await pages
+          .locator(".page-of")
+          .evaluate((e) => e.getBoundingClientRect().width > 0),
+      );
+      if (width === 390)
+        assert.ok(
+          await page
+            .locator(".select-ticket")
+            .first()
+            .evaluate((e) => e.getBoundingClientRect().height >= 44),
+        );
       const rail = page.locator("nav.desk-rail");
       assert.equal(
         await page.locator("nav details").count(),

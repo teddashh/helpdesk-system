@@ -650,7 +650,7 @@ main.desk-main {
   }
   .sheet-scroll tbody tr {
     display: grid;
-    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
     border-bottom: 1px solid var(--border);
     padding: 9px 4px 9px 0;
   }
@@ -1263,4 +1263,28 @@ fieldset.case-new {
 }
 .review-list form {
   max-width: 32rem;
+}
+.select-ticket {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+@media (max-width: 680px) {
+  .sheet-scroll td:first-child:has(.select-ticket) {
+    padding-inline: 0;
+  }
+  .select-ticket {
+    width: 44px;
+    min-height: 44px;
+  }
+  .pagination.multipage .page-of {
+    font-size: var(--small);
+    margin-inline-start: 4px;
+  }
+  .desk-header:has(.home-tabs) .brand img {
+    min-width: 0;
+    width: min(100%, 128px);
+    flex-shrink: 0;
+  }
 }

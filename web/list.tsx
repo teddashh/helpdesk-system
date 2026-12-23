@@ -554,13 +554,15 @@ export function ListView({ params }: { params: URLSearchParams }) {
                   }}
                 >
                   <td>
-                    <input
-                      type="checkbox"
-                      aria-label={t("Select ticket ", "選取工單 ") + r.id}
-                      disabled={locked}
-                      checked={picked}
-                      onChange={(e) => pick(r, e.target.checked)}
-                    />
+                    <label className="select-ticket">
+                      <input
+                        type="checkbox"
+                        aria-label={t("Select ticket ", "選取工單 ") + r.id}
+                        disabled={locked}
+                        checked={picked}
+                        onChange={(e) => pick(r, e.target.checked)}
+                      />
+                    </label>
                   </td>
                   <td>
                     <a href={link}>{r.external_number || r.id}</a>

@@ -30,7 +30,6 @@ import {
   History,
   label,
   Options,
-  Pager,
   SearchBox,
   Session,
   t,
@@ -58,44 +57,45 @@ export function NewTicket({ asset }: { asset?: number }) {
   );
 }
 export function Dashboard() {
-  const tickets = useData<Ticket[]>("tickets");
-  const assets = useData<Asset[]>("assets");
-  const user = useContext(Session);
+  const { value, notice } = useData<{
+    tickets: Ticket[];
+    assets: Asset[];
+    counts: Record<string, number>;
+    active: number;
+    late: number;
+    mine: number;
+  }>("dashboard");
   const staff = useStaff();
-  const active = tickets.value?.filter(open);
-  const mine = active?.filter((row) => row.assignee_id === user?.id);
-  const late = active?.filter(overdue);
-  const visible = active
-    ?.slice()
-    .sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at))
-    .slice(0, 8);
+  const visible = value?.tickets;
+  const total = value
+    ? Object.values(value.counts).reduce((x, y) => x + y, 0)
+    : undefined;
   return (
     <>
       <Heading title={t("Dashboard", "儀表板")}>
         <NewTicket />
       </Heading>
-      {tickets.notice}
-      {assets.notice}
+      {notice}
       <div className="stats">
         <a href="#tickets?filter=active">
-          <strong>{active?.length ?? "–"}</strong>
+          <strong>{value?.active ?? "–"}</strong>
           <span>{t("Active tickets", "進行中的工單")}</span>
         </a>
         {staff && (
           <a href="#tickets?filter=mine">
-            <strong>{mine?.length ?? "–"}</strong>
+            <strong>{value?.mine ?? "–"}</strong>
             <span>{t("Assigned to me", "指派給我")}</span>
           </a>
         )}
         <a
           href="#tickets?filter=overdue"
-          className={late?.length ? "danger" : ""}
+          className={value?.late ? "danger" : ""}
         >
-          <strong>{late?.length ?? "–"}</strong>
+          <strong>{value?.late ?? "–"}</strong>
           <span>{t("Overdue", "已逾期")}</span>
         </a>
         <a href="#assets">
-          <strong>{assets.value?.length ?? "–"}</strong>
+          <strong>{total ?? "–"}</strong>
           <span>
             {staff
               ? t("Inventory records", "資產紀錄")
@@ -130,7 +130,7 @@ export function Dashboard() {
             </h2>
             <a href="#assets">{t("View all", "查看全部")}</a>
           </div>
-          {assets.value &&
+          {value &&
             (staff ? (
               ["Ready", "Deployed", "Pending", "Repair", "Retired"].map(
                 (status) => (
@@ -140,16 +140,14 @@ export function Dashboard() {
                     href={"#assets?status=" + status}
                   >
                     <Badge value={status} />
-                    <strong>
-                      {assets.value?.filter((a) => a.status === status).length}
-                    </strong>
+                    <strong>{value.counts[status] ?? 0}</strong>
                   </a>
                 ),
               )
-            ) : assets.value.length === 0 ? (
+            ) : !total ? (
               <Empty>{t("No assets assigned.", "尚未配發資產。")}</Empty>
             ) : (
-              assets.value.slice(0, 8).map((asset) => (
+              value.assets.map((asset) => (
                 <a
                   key={asset.id}
                   className="list-item"
@@ -242,45 +240,48 @@ function TicketTable({
   );
 }
 function TicketList({ params }: { params: URLSearchParams }) {
-  const { value, notice } = useData<Ticket[]>("tickets");
-  const user = useContext(Session);
   const staff = useStaff();
-  const [filter, setFilter] = useState(params.get("filter") ?? "all");
-  const [priority, setPriority] = useState("");
-  const [query, search] = useState("");
-  const [order, sort] = useState("updated");
-  const rows = value
-    ?.filter((row) => {
-      if (priority && row.priority !== priority) return false;
-      if (filter === "mine" && (!open(row) || row.assignee_id !== user?.id))
-        return false;
-      if (filter === "unassigned" && (row.assignee_id || !open(row)))
-        return false;
-      if (filter === "overdue" && !overdue(row)) return false;
-      if (filter === "active" && !open(row)) return false;
-      if (statuses.some((s) => s === filter) && filter !== row.status)
-        return false;
-      return [
-        row.subject,
-        row.body,
-        row.category,
-        row.assignee,
-        row.requester,
-        row.asset_tag,
-        "#" + row.id,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase());
-    })
-    .sort((a, b) =>
-      order === "priority"
-        ? priorities.indexOf(b.priority) - priorities.indexOf(a.priority)
-        : order === "due"
-          ? Number(open(b)) - Number(open(a)) ||
-            Date.parse(a.due_at) - Date.parse(b.due_at)
-          : Date.parse(b.updated_at) - Date.parse(a.updated_at),
-    );
+  const prefix =
+    "queue." +
+    useContext(Session)!.id +
+    "." +
+    (params.get("filter") || "default") +
+    ".";
+  const [filter, setFilter] = useSessionValue(
+    prefix + "filter",
+    params.get("filter") || "all",
+  );
+  const [priority, setPriority] = useSessionValue(prefix + "priority");
+  const [query, search] = useSessionValue(prefix + "query");
+  const [order, sort] = useSessionValue(prefix + "order", "updated");
+  const [size, setSize] = useSessionValue(prefix + "size", "25");
+  const [index, go] = useSessionValue(prefix + "page", "1");
+  const [term, settle] = useState(query);
+  useEffect(() => {
+    const timer = setTimeout(() => settle(query), 180);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const page = Number(index);
+  const { value, notice } = useData<{ items: Ticket[]; total: number }>(
+    "tickets/page?" +
+      new URLSearchParams({
+        filter,
+        priority,
+        q: term,
+        sort: order,
+        size,
+        page: index,
+      }),
+  );
+  const total = value?.total ?? 0;
+  const last = Math.max(1, Math.ceil(total / Number(size)));
+  useEffect(() => {
+    if (value && page > last) go(String(last));
+  }, [value, last, page, go]);
+  const reset = (change: (value: string) => void) => (v: string) => {
+    go("1");
+    change(v);
+  };
   return (
     <>
       <Heading
@@ -292,13 +293,13 @@ function TicketList({ params }: { params: URLSearchParams }) {
         <div className="toolbar">
           <SearchBox
             value={query}
-            change={search}
+            change={reset(search)}
             hint={t("Search tickets, people or assets", "搜尋工單、人員或資產")}
           />
           <select
             aria-label={t("Queue", "佇列")}
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => reset(setFilter)(e.target.value)}
           >
             <option value="all">{t("All tickets", "所有工單")}</option>
             <option value="active">
@@ -318,7 +319,7 @@ function TicketList({ params }: { params: URLSearchParams }) {
           <select
             aria-label={t("Filter priority", "篩選優先度")}
             value={priority}
-            onChange={(e) => setPriority(e.target.value)}
+            onChange={(e) => reset(setPriority)(e.target.value)}
           >
             <option value="">{t("All priorities", "所有優先度")}</option>
             <Options values={priorities} />
@@ -328,7 +329,7 @@ function TicketList({ params }: { params: URLSearchParams }) {
             <select
               aria-label={t("Sort by", "排序")}
               value={order}
-              onChange={(e) => sort(e.target.value)}
+              onChange={(e) => reset(sort)(e.target.value)}
             >
               <option value="updated">{t("Last updated", "最近更新")}</option>
               <option value="due">{t("Due first", "最早到期")}</option>
@@ -339,13 +340,43 @@ function TicketList({ params }: { params: URLSearchParams }) {
           </label>
         </div>
         {notice}
-        {rows && (
-          <Pager
-            key={JSON.stringify([filter, priority, order, query])}
-            items={rows}
-            render={(slice) => <TicketTable rows={slice} />}
-          />
-        )}
+        {value &&
+          (total ? (
+            <>
+              <TicketTable rows={value.items} />
+              <div className="bar pager">
+                <span>
+                  {(page - 1) * Number(size) + 1}–
+                  {Math.min(page * Number(size), total)} / {total}
+                </span>
+                <div className="row">
+                  <select
+                    aria-label={t("Rows per page", "每頁筆數")}
+                    value={size}
+                    onChange={(e) => reset(setSize)(e.target.value)}
+                  >
+                    <option>25</option>
+                    <option>50</option>
+                    <option>100</option>
+                  </select>
+                  <button
+                    disabled={page === 1}
+                    onClick={() => go(String(page - 1))}
+                  >
+                    {t("Previous", "上一頁")}
+                  </button>
+                  <button
+                    disabled={page >= last}
+                    onClick={() => go(String(page + 1))}
+                  >
+                    {t("Next", "下一頁")}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <Empty>{t("No tickets match.", "沒有符合條件的工單。")}</Empty>
+          ))}
       </section>
     </>
   );
@@ -363,12 +394,23 @@ function TicketForm({
   const staff = useStaff();
   const user = useContext(Session);
   const people = useData<User[]>(staff ? "users" : "");
-  const assets = useData<Asset[]>("assets");
+  const [assetQuery, find] = useState("");
+  const [selected, pick] = useState(String(record?.asset_id ?? asset ?? ""));
+  const assets = useData<{ items: Asset[]; total: number }>(
+    "assets/page?size=50&q=" + encodeURIComponent(assetQuery),
+  );
+  const pinned = useData<Asset>(
+    selected && !assets.value?.items.some((x) => String(x.id) === selected)
+      ? "assets/" + selected
+      : "",
+  );
+
   const [requester, setRequester] = useState(record?.requester_id ?? user?.id);
   return (
     <>
       {people.notice}
       {assets.notice}
+      {pinned.notice}
       <Form
         onSave={async (data) => {
           const fields = {
@@ -477,15 +519,30 @@ function TicketForm({
               </select>
             </label>
           )}
-          {assets.value && (
+          <div className="stack">
+            <label>
+              {t("Find an asset", "尋找資產")}
+              <input
+                type="search"
+                value={assetQuery}
+                onChange={(e) => find(e.target.value)}
+                maxLength={240}
+              />
+            </label>
             <label>
               {t("Linked asset", "相關資產")}
               <select
                 name="asset_id"
-                defaultValue={record?.asset_id ?? asset ?? ""}
+                value={selected}
+                onChange={(e) => pick(e.target.value)}
               >
                 <option value="">{t("No asset", "無資產")}</option>
-                {assets.value
+                {pinned.value && (
+                  <option value={selected}>
+                    {pinned.value.tag} · {pinned.value.name}
+                  </option>
+                )}
+                {assets.value?.items
                   .slice()
                   .sort(
                     (a, b) =>
@@ -500,12 +557,26 @@ function TicketForm({
                   ))}
               </select>
             </label>
-          )}
+            {assets.value && assets.value.total > 50 && (
+              <small>
+                {t(
+                  "First 50 results. Narrow your search.",
+                  "顯示前 50 筆，請縮小搜尋範圍。",
+                )}
+              </small>
+            )}
+          </div>
         </div>
         <div className="row end">
           <button
             type="submit"
-            disabled={!assets.value || (staff && !people.value)}
+            disabled={
+              !assets.value ||
+              (Boolean(selected) &&
+                !assets.value.items.some((x) => String(x.id) === selected) &&
+                !pinned.value) ||
+              (staff && !people.value)
+            }
             className="primary"
           >
             {record

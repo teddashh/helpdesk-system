@@ -153,6 +153,27 @@ try {
         .getByRole("button", { name: "Check out", exact: true })
         .first()
         .waitFor();
+      await navigate("tickets");
+      await page.getByLabel("Filter priority").selectOption("High");
+      await page
+        .locator("input[type=search]")
+        .fill("Display fails to wake " + width);
+      await page
+        .getByRole("link", {
+          name: new RegExp("Display fails to wake " + width),
+        })
+        .first()
+        .click();
+      await input("body").waitFor();
+      await navigate("tickets");
+      assert.equal(
+        await page.getByLabel("Filter priority").inputValue(),
+        "High",
+      );
+      assert.equal(
+        await page.locator("input[type=search]").inputValue(),
+        "Display fails to wake " + width,
+      );
       await navigate("assets");
       await page.locator("table").first().waitFor();
       await shot(page, "inventory-" + width);

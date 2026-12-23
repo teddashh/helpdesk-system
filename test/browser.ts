@@ -77,6 +77,12 @@ try {
         .getByRole("heading", { name: /Tickets|工單/ })
         .first()
         .waitFor();
+      assert.deepEqual(
+        (await page.locator(".home-tabs a").allTextContents())
+          .slice(0, 5)
+          .map((s) => s.split(" (")[0]),
+        ["My tickets", "My overdue", "Group tickets", "Unassigned", "Unread"],
+      );
       await navigate("dashboard");
       await page.locator(".stats").waitFor();
       await shot(page, "dashboard-" + width);
@@ -155,6 +161,7 @@ try {
       await shot(page, "ticket-" + width);
       await navigate("assets/" + assetId);
       await page
+        .locator("main")
         .getByText("Display fails to wake " + width, { exact: false })
         .first()
         .waitFor();
@@ -169,6 +176,7 @@ try {
         .first()
         .waitFor();
       await navigate("tickets");
+      await page.getByRole("button", { name: "Filters", exact: true }).click();
       await page.getByLabel("Filter priority").selectOption("High");
       await page
         .locator("input[type=search]")
@@ -189,6 +197,39 @@ try {
         await page.locator("input[type=search]").inputValue(),
         "Display fails to wake " + width,
       );
+      const ticketId = link.split("/").at(-1)!;
+      const command = (name: string) =>
+        page.locator(".commands").getByRole("button", { name, exact: true });
+      const tick = page.getByLabel("Select ticket " + ticketId, {
+        exact: true,
+      });
+      await tick.waitFor();
+      await command("Edit in grid view").click();
+      await page
+        .getByLabel("Category " + ticketId, { exact: true })
+        .fill("Docking");
+      await command("Save changes").click();
+      await page
+        .locator("td")
+        .filter({ hasText: /^Docking$/ })
+        .first()
+        .waitFor();
+      await tick.check();
+      await command("Assign to me").click();
+      await page.getByText("Assigned · 1", { exact: true }).waitFor();
+      await page.locator('.home-tabs [href$="unread"]').click();
+      await tick.check();
+      await command("Mark as Read").click();
+      await tick.waitFor({ state: "detached" });
+      await page.locator('.home-tabs [href$="mine"]').click();
+      await tick.check();
+      await command("Mark as Unread").click();
+      await page.getByText("Marked as unread · 1", { exact: true }).waitFor();
+      await page.locator(".unread").filter({ has: tick }).waitFor();
+      const download = page.waitForEvent("download");
+      await command("Export").click();
+      assert.equal((await download).suggestedFilename(), "tickets.csv");
+      await shot(page, "list-" + width);
       await navigate("assets");
       await page.locator("table").first().waitFor();
       await shot(page, "inventory-" + width);

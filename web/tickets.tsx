@@ -1,3 +1,4 @@
+import { ListView, Work, ticketState } from "./list.js";
 import { Assistant } from "./assistant.js";
 import { Person } from "./person.js";
 import { Context, Stream } from "./triage.js";
@@ -179,12 +180,6 @@ function Due({ row }: { row: Ticket }) {
     <span className="muted">{label(row.status)}</span>
   );
 }
-function ticketState(row: Ticket) {
-  if (row.status === "Open")
-    return row.assignee_id ? t("In progress", "處理中") : t("New", "新單");
-  if (row.status === "Resolved") return t("Solved", "已解決");
-  return label(row.status);
-}
 function TicketTable({
   rows,
   compact = false,
@@ -253,8 +248,7 @@ function TicketTable({
   );
 }
 function TicketList({ params }: { params: URLSearchParams }) {
-  const staff = useStaff();
-  const { value: work } = useData<{ mail: string | null }>("work");
+  const work = useContext(Work);
   const prefix =
     "queue." +
     useContext(Session)!.id +
@@ -298,52 +292,27 @@ function TicketList({ params }: { params: URLSearchParams }) {
   };
   return (
     <>
-      <Heading
-        title={staff ? t("Tickets", "工單") : t("My tickets", "我的工單")}
-      >
+      <Heading title={t("My tickets", "我的工單")}>
         <NewTicket />
       </Heading>
-      {!staff && (
-        <section className="panel pad stack start-help">
-          <strong>{t("How can we help?", "需要什麼協助？")}</strong>
-          <span>
-            {t(
-              "Describe the issue in a new ticket, add a screenshot and choose your device. Reply here to keep updates together.",
-              "新增工單時請描述問題，可附上截圖並選擇設備。後續請在同一張工單回覆。",
-            )}
-          </span>
-          <div className="row">
-            <a href="#portal">
-              {t("Request equipment or a service", "申請設備或服務")}
-            </a>
-            <a href="#articles">{t("Find a solution", "搜尋解決方案")}</a>
-            {work?.mail && <a href={"mailto:" + work.mail}>{work.mail}</a>}
-          </div>
-        </section>
-      )}
+
+      <section className="panel pad stack start-help">
+        <strong>{t("How can we help?", "需要什麼協助？")}</strong>
+        <span>
+          {t(
+            "Describe the issue in a new ticket, add a screenshot and choose your device. Reply here to keep updates together.",
+            "新增工單時請描述問題，可附上截圖並選擇設備。後續請在同一張工單回覆。",
+          )}
+        </span>
+        <div className="row">
+          <a href="#portal">
+            {t("Request equipment or a service", "申請設備或服務")}
+          </a>
+          <a href="#articles">{t("Find a solution", "搜尋解決方案")}</a>
+          {work?.mail && <a href={"mailto:" + work.mail}>{work.mail}</a>}
+        </div>
+      </section>
       <section className="panel queue-list">
-        {staff && (
-          <div className="queue-strip">
-            {[
-              ["all", t("All tickets", "全部")],
-              ["active", t("Active", "進行中")],
-              ["mine", t("My tickets", "我的工單")],
-              ["unassigned", t("Unassigned", "未指派")],
-              ["Pending", t("Pending", "待回覆")],
-              ["Resolved", t("Solved", "已解決")],
-              ["overdue", t("Overdue", "逾期")],
-            ].map(([key, title]) => (
-              <button
-                key={key}
-                className="bare"
-                aria-pressed={filter === key}
-                onClick={() => reset(setFilter)(key)}
-              >
-                {title}
-              </button>
-            ))}
-          </div>
-        )}
         <div className="toolbar">
           <SearchBox
             value={query}
@@ -359,14 +328,6 @@ function TicketList({ params }: { params: URLSearchParams }) {
             <option value="active">
               {t("Active tickets", "進行中的工單")}
             </option>
-            {staff && (
-              <>
-                <option value="mine">{t("Assigned to me", "指派給我")}</option>
-                <option value="unassigned">
-                  {t("Unassigned", "尚未指派")}
-                </option>
-              </>
-            )}
             <option value="overdue">{t("Overdue", "已逾期")}</option>
             <Options values={statuses} />
           </select>
@@ -1019,6 +980,7 @@ export function Tickets({
   id?: string;
   params: URLSearchParams;
 }) {
+  const staff = useStaff();
   if (id === "new")
     return (
       <>
@@ -1029,7 +991,7 @@ export function Tickets({
       </>
     );
   if (id) return <TicketDetail id={Number(id)} />;
-  return <TicketList params={params} />;
+  return staff ? <ListView params={params} /> : <TicketList params={params} />;
 }
 
 export function InboxView({ id }: { id?: string }) {

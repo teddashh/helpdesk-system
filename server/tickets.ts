@@ -36,7 +36,7 @@ const message = z.strictObject({
     })
     .optional(),
 });
-const select = `select t.*,r.name requester,a.name assignee,s.tag asset_tag from tickets t join users r on r.id=t.requester_id
+const select = `select t.*,r.name requester,a.name assignee,s.tag asset_tag,g.name group_name from tickets t left join desk_teams g on g.id=t.group_id join users r on r.id=t.requester_id
  left join users a on t.assignee_id=a.id left join assets s on t.asset_id=s.id where ($1::int is null or t.requester_id=$1)`;
 const scoped = (user: User) => (user.role === "requester" ? user.id : null);
 async function checkStaff(tx: PoolClient, assignee?: number | null) {

@@ -30,6 +30,11 @@ export interface User {
   version: number;
 }
 export interface Ticket {
+  external_number?: string | null;
+  group_id?: number | null;
+  group_name?: string | null;
+  activity?: number;
+  unread?: boolean;
   id: number;
   subject: string;
   body: string;

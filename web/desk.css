@@ -1,0 +1,559 @@
+:root:has(.desk-header) {
+  --rail: 200px;
+  --top: 70px;
+  --new-state: #98c9f4;
+  --working-state: #2187e8;
+  --row-rule: #ededed;
+}
+:root:has(.desk-main) {
+  background: var(--surface);
+}
+.desk-header,
+.desk-rail {
+  background: var(--surface);
+  color: var(--ink);
+}
+.desk-header {
+  border-bottom: 1px solid var(--border);
+  gap: 20px;
+}
+.desk-header .brand {
+  font-size: 21px;
+  color: var(--structure);
+  flex: none;
+  letter-spacing: -0.2px;
+  min-width: calc(var(--rail) - 15px);
+}
+.desk-header .brand img {
+  width: 102px;
+  padding: 0;
+}
+.desk-header .brand svg,
+.ticket-search svg {
+  color: var(--action);
+}
+.desk-header .brand small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.home-tabs {
+  display: flex;
+  align-items: center;
+  overflow: auto;
+  scrollbar-width: thin;
+  gap: 26px;
+  flex: 1;
+  padding: 0 8px;
+}
+.home-tabs a,
+.back-search {
+  color: var(--ink);
+  white-space: nowrap;
+  flex: none;
+  font-weight: 400;
+  padding: 12px 0;
+  border-bottom: 2px solid transparent;
+}
+.home-tabs a:hover,
+.home-tabs a[aria-current] {
+  border-bottom-color: var(--action);
+  text-decoration: none;
+}
+.home-tabs a[aria-current] {
+  font-weight: 600;
+}
+#ticket-search {
+  width: clamp(170px, 16vw, 280px);
+  flex: none;
+}
+.ticket-search {
+  flex-direction: row;
+  display: flex;
+  position: relative;
+  align-items: center;
+}
+.ticket-search svg {
+  position: absolute;
+  left: 10px;
+}
+.ticket-search input {
+  height: 34px;
+  min-height: 34px;
+  border-radius: 2px;
+  padding-left: 35px;
+  font-weight: 400;
+  border: 1px solid var(--muted);
+}
+.desk-rail > a:not(.identity),
+.desk-rail details summary {
+  font-weight: 400;
+  height: 46px;
+  padding-left: 17px;
+  border-left: 0;
+}
+.desk-rail > a:not(.identity)[aria-current] {
+  background: var(--nav);
+  font-weight: 600;
+  color: var(--structure);
+}
+.desk-rail > a:not(.identity) svg,
+.desk-rail summary svg {
+  display: none;
+}
+.desk-rail details a {
+  padding-left: 26px;
+}
+.desk-rail .identity small {
+  color: var(--muted);
+}
+.rail-account {
+  padding: 18px 8px 0;
+  margin-top: auto;
+}
+.rail-account .tools {
+  gap: 2px;
+  justify-content: center;
+}
+.rail-account .tools button {
+  padding: 6px;
+  min-height: 28px;
+}
+.rail-account .connection {
+  width: 100%;
+  justify-content: center;
+  color: var(--muted);
+}
+.rail-account .live {
+  background: var(--success);
+}
+.desk-rail .case-tabs {
+  display: grid;
+  gap: 0;
+}
+.desk-rail .case-tabs a {
+  white-space: normal;
+  min-width: 0;
+  padding: 6px;
+}
+.desk-rail .signout {
+  margin-top: 0;
+}
+main.desk-main {
+  padding: 0;
+  align-content: start;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.ticket-sheet {
+  min-width: 0;
+  padding-left: 26px;
+}
+.commands,
+.criteria,
+.sheet-page,
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 6px 10px 6px 0;
+  flex-wrap: wrap;
+}
+.commands {
+  border-bottom: 1px solid var(--row-rule);
+}
+.commands button,
+.commands a.button,
+.team-choice,
+.commands select,
+.sheet-page button,
+.chosen button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  border: 0;
+  white-space: nowrap;
+  padding: 5px 8px;
+  font-weight: 400;
+  min-height: 32px;
+  height: 32px;
+  border-radius: 2px;
+  color: var(--ink);
+}
+.commands :is(a.button, button).primary {
+  background: var(--action);
+  color: var(--surface);
+  font-weight: 600;
+  padding-inline: 15px;
+}
+.commands svg,
+.sheet-page svg {
+  width: 17px;
+  height: 17px;
+  color: var(--action);
+  stroke-width: 1.65;
+}
+.commands .primary svg {
+  color: inherit;
+}
+.commands :is(button, a.button):hover:not(:disabled),
+.sheet-page button:enabled:hover,
+.chosen button:hover {
+  background: var(--nav);
+  color: var(--ink);
+  text-decoration: none;
+}
+.commands :is(a.button, button).primary:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--surface);
+}
+.team-choice {
+  flex-direction: row;
+  gap: 0;
+  max-width: 132px;
+}
+.team-choice:has(:disabled) {
+  opacity: 0.55;
+}
+.team-choice select {
+  min-width: 0;
+}
+.commands .filter-toggle {
+  margin-left: auto;
+}
+.criteria > *,
+.sheet-page select {
+  width: auto;
+  max-width: 100%;
+}
+.chosen {
+  min-height: 32px;
+  color: var(--structure);
+}
+.sheet-scroll {
+  overflow-x: auto;
+  margin-top: 18px;
+}
+.sheet-scroll table {
+  min-width: 980px;
+  width: 100%;
+  table-layout: fixed;
+  text-align: left;
+  white-space: nowrap;
+  border-collapse: collapse;
+}
+.sheet-scroll th,
+.sheet-scroll td {
+  height: 46px;
+  border-bottom: 1px solid var(--row-rule);
+  padding: 7px 9px;
+  background: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--body);
+  color: var(--ink);
+}
+.sheet-scroll th {
+  height: 40px;
+  font-weight: 600;
+}
+.sheet-scroll th:first-child,
+.sheet-scroll td:first-child {
+  width: 44px;
+  text-align: center;
+}
+.sheet-scroll th:nth-child(2) {
+  width: 11%;
+}
+.sheet-scroll th:nth-child(3) {
+  width: 11%;
+}
+.sheet-scroll th:nth-child(5) {
+  width: 9%;
+}
+.sheet-scroll th:nth-child(6) {
+  width: 10%;
+}
+.sheet-scroll th:nth-child(7) {
+  width: 12%;
+}
+.sheet-scroll th:nth-child(8),
+.sheet-scroll th:nth-child(9) {
+  width: 11%;
+}
+.sheet-scroll th button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: inherit;
+  min-height: 26px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.sheet-scroll th button:hover,
+.sheet-scroll td a:hover {
+  color: var(--action);
+}
+.sheet-scroll th svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.sheet-scroll tr:hover,
+.sheet-scroll tr[aria-selected="true"] {
+  background: var(--nav);
+}
+.sheet-scroll tr[aria-selected="true"] {
+  background: var(--active);
+}
+.sheet-scroll input[type="checkbox"] {
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  padding: 0;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.sheet-scroll input[type="checkbox"]:checked {
+  background: var(--action);
+  border-color: var(--action);
+}
+.sheet-scroll input[type="checkbox"]:checked::after {
+  display: block;
+  content: "";
+  width: 9px;
+  height: 5px;
+  margin: 3px 2px;
+  border: solid white;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+.sheet-scroll td a {
+  color: inherit;
+  font-weight: 400;
+}
+.sheet-scroll td.danger {
+  color: var(--danger);
+}
+.sheet-scroll tr.unread a {
+  font-weight: 700;
+}
+.sheet-scroll .state {
+  display: inline-block;
+  padding-left: 6px;
+  border-left: 4px solid var(--line);
+  line-height: 18px;
+}
+.sheet-scroll .Open {
+  border-color: var(--working-state);
+}
+.sheet-scroll .Open.unowned {
+  border-color: var(--new-state);
+}
+.sheet-scroll .Resolved {
+  border-color: var(--success);
+}
+.sheet-scroll td :is(select, input:not([type="checkbox"])) {
+  width: 100%;
+  padding: 4px;
+  min-height: 31px;
+}
+.no-records {
+  padding: 32px 0;
+  color: var(--muted);
+}
+.sheet-page {
+  justify-content: flex-end;
+  font-size: var(--small);
+  color: var(--muted);
+}
+.sheet-page select {
+  min-height: 28px;
+  padding: 3px;
+}
+@media (max-width: 1280px) {
+  .home-tabs {
+    gap: 16px;
+  }
+  .desk-header {
+    gap: 10px;
+  }
+  .desk-header .brand {
+    min-width: 0;
+    font-size: var(--section);
+  }
+  .ticket-sheet {
+    padding-left: 12px;
+  }
+  .commands {
+    gap: 2px;
+  }
+}
+@media (max-width: 1150px) {
+  :root:has(.desk-header) {
+    --top: 102px;
+  }
+  .desk-header {
+    display: grid;
+    align-content: center;
+    grid-template-columns: auto 1fr auto;
+    gap: 0 8px;
+  }
+  .desk-header .brand {
+    grid-column: 2;
+  }
+  .home-tabs {
+    grid-column: 1/-1;
+    grid-row: 2;
+    padding-left: 0;
+  }
+  .home-tabs a {
+    padding: 8px 0;
+  }
+  .desk-header .hamburger {
+    margin-right: 0;
+    color: var(--structure);
+  }
+}
+@media (max-width: 680px) {
+  .desk-header {
+    padding: 0 10px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .desk-header .brand {
+    gap: 5px;
+    line-height: 1;
+  }
+  .desk-header .brand img {
+    width: 68px;
+  }
+  .desk-header .brand span {
+    font-size: 13px;
+  }
+  #ticket-search {
+    width: 34vw;
+  }
+  .ticket-search svg {
+    width: 14px;
+    left: 6px;
+  }
+  .ticket-search input {
+    font-size: 13px;
+    padding-left: 24px;
+  }
+  .commands {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .commands > * {
+    flex: none;
+  }
+  .commands .filter-toggle {
+    order: -1;
+    margin-left: 0;
+  }
+  .commands :is(a.button, button).primary {
+    order: -2;
+  }
+  .ticket-sheet {
+    padding-left: 8px;
+  }
+  .sheet-scroll {
+    margin-top: 6px;
+  }
+  .sheet-scroll table,
+  .sheet-scroll tbody {
+    min-width: 0;
+    display: block;
+  }
+  .sheet-scroll thead {
+    display: flex;
+    overflow: auto;
+  }
+  .sheet-scroll tr {
+    display: flex;
+    align-items: center;
+  }
+  .sheet-scroll th:not(:first-child) {
+    width: auto;
+  }
+  .sheet-scroll tbody tr {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    border-bottom: 1px solid var(--border);
+    padding: 9px 4px 9px 0;
+  }
+  .sheet-scroll td,
+  .sheet-scroll td:first-child {
+    height: auto;
+    width: auto;
+    font-size: var(--small);
+    border: none;
+    padding: 3px 5px;
+  }
+  .sheet-scroll td:first-child {
+    grid-row: 1/4;
+  }
+  .sheet-scroll td:nth-child(4) {
+    grid-column: 2/5;
+    grid-row: 1;
+    font-size: var(--body);
+  }
+  .sheet-scroll td:nth-child(2) {
+    grid-column: 2/4;
+  }
+  .sheet-scroll td:nth-child(3) {
+    grid-column: 4;
+  }
+  .sheet-scroll td:nth-child(9) {
+    grid-column: 2/5;
+    color: var(--muted);
+  }
+  .sheet-scroll td:nth-child(8) {
+    grid-column: 2/5;
+  }
+  .sheet-scroll td:nth-child(8):empty {
+    display: none;
+  }
+}
+
+.rail-account .tools button {
+  width: auto;
+}
+.ticket-search input {
+  width: 100%;
+}
+.desk-header .home-tabs a:last-child {
+  letter-spacing: 2px;
+}
+@media (max-width: 680px) {
+  :root:has(.desk-header) {
+    --top: 132px;
+  }
+  .home-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0 5px;
+    text-align: center;
+  }
+  .home-tabs a {
+    font-size: var(--small);
+    padding: 6px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sheet-scroll td:nth-child(4) {
+    white-space: normal;
+  }
+}

@@ -85,3 +85,27 @@ UPDATE tickets t SET first_reply=(
  AND EXISTS (SELECT 1 FROM messages m JOIN users u ON u.id=m.author_id WHERE m.ticket_id=t.id AND NOT m.internal AND m.author_id<>t.requester_id AND u.role<>'requester');
 UPDATE tickets t SET reply_due=office_due(now(),make_interval(mins=>c.response),c)
  FROM office_calendar c WHERE t.reply_due IS NULL AND t.first_reply IS NULL AND t.status IN ('Open','Pending');
+
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS group_id int REFERENCES desk_teams,
+ ADD COLUMN IF NOT EXISTS activity int NOT NULL DEFAULT 1,
+ ADD COLUMN IF NOT EXISTS external_number text;
+CREATE TABLE IF NOT EXISTS ticket_reads(
+ ticket_id int REFERENCES tickets ON DELETE CASCADE,
+ user_id int REFERENCES users ON DELETE CASCADE, activity int NOT NULL,
+ PRIMARY KEY(ticket_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS ticket_groups ON tickets(group_id) WHERE group_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ticket_source_number ON tickets(external_number) WHERE external_number IS NOT NULL;
+CREATE OR REPLACE FUNCTION ticket_activity() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF new.assignee_id IS NOT NULL THEN new.group_id:=NULL; END IF;
+ IF TG_OP='UPDATE' THEN new.activity:=old.activity+1; END IF;
+ RETURN new;
+END $$;
+CREATE OR REPLACE TRIGGER ticket_activity BEFORE INSERT OR UPDATE ON tickets FOR EACH ROW EXECUTE FUNCTION ticket_activity();
+CREATE OR REPLACE FUNCTION message_activity() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ UPDATE tickets SET activity=activity+1 WHERE id=coalesce(new.ticket_id,old.ticket_id);
+ RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER message_activity AFTER INSERT OR UPDATE OR DELETE ON messages FOR EACH ROW EXECUTE FUNCTION message_activity();

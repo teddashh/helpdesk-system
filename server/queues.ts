@@ -1,3 +1,4 @@
+import { active, views, unread } from "./views.js";
 import { triageRoutes } from "./triage.js";
 import { z } from "zod";
 import type { Pool } from "pg";
@@ -10,6 +11,9 @@ const query = z.strictObject({
     .enum([
       "all",
       "active",
+      "my-overdue",
+      "group",
+      "unread",
       "mine",
       "unassigned",
       "overdue",
@@ -19,40 +23,54 @@ const query = z.strictObject({
       "Closed",
     ])
     .default("all"),
-  sort: z.enum(["priority", "due", "updated", "created"]).default("updated"),
+  category: z.string().trim().max(120).default(""),
+  asc: z.enum(["0", "1"]).optional(),
+  sort: z
+    .enum([
+      "id",
+      "subject",
+      "status",
+      "category",
+      "assignee",
+      "requester",
+      "priority",
+      "due",
+      "updated",
+      "created",
+    ])
+    .default("updated"),
   priority: z.enum(["", "Low", "Normal", "High", "Urgent"]).default(""),
   q: z.string().trim().max(240).default(""),
 });
-const active = "t.status in ('Open','Pending')";
+
 const fields =
-  "t.id,t.subject,t.created_at,t.priority,t.status,t.updated_at,t.due_at,t.paused_at,t.assignee_id,t.requester_id,t.asset_id,t.category,t.version,r.name requester,a.name assignee,s.tag asset_tag";
+  "t.id,t.external_number,t.activity,t.group_id,g.name group_name,t.subject,t.created_at,t.priority,t.status,t.updated_at,t.due_at,t.paused_at,t.assignee_id,t.requester_id,t.asset_id,t.category,t.version,r.name requester,a.name assignee,s.tag asset_tag";
 const joins =
-  " from tickets t join users r on r.id=t.requester_id left join users a on a.id=t.assignee_id left join assets s on s.id=t.asset_id ";
+  " from tickets t join users r on r.id=t.requester_id left join users a on a.id=t.assignee_id left join assets s on s.id=t.asset_id left join desk_teams g on g.id=t.group_id ";
 export function queueRoutes(app: FastifyInstance, db: Pool) {
   triageRoutes(app, db);
   app.get("/api/tickets/page", async (req) => {
     const f = query.parse(req.query);
     const staff = req.user.role !== "requester";
-    const values: (number | string)[] = [];
+    const values: (number | string)[] = [req.user.id];
     const conditions: string[] = [];
     const arg = (value: string | number) => {
       values.push(value);
       return "$" + values.length;
     };
-    if (!staff) conditions.push("t.requester_id=" + arg(req.user.id));
+    conditions.push(staff ? "$1::int is not null" : "t.requester_id=$1");
+    if (f.category) conditions.push("t.category=" + arg(f.category));
     if (f.priority) conditions.push("t.priority=" + arg(f.priority));
     switch (f.filter) {
       case "all":
         break;
       case "mine":
+      case "my-overdue":
+      case "group":
+      case "unread":
       case "unassigned":
         if (!staff) fail(403, "Staff only");
-        conditions.push(
-          active,
-          f.filter === "mine"
-            ? "t.assignee_id=" + arg(req.user.id)
-            : "t.assignee_id is null",
-        );
+        conditions.push(active, views[f.filter]);
         break;
       case "active":
         conditions.push(active);
@@ -65,18 +83,33 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
     }
     if (f.q)
       conditions.push(
-        "strpos(lower(concat_ws(' ',t.subject,t.body,t.category,a.name,r.name,s.tag,'#'||t.id)),lower(" +
+        "strpos(lower(concat_ws(' ',t.subject,t.body,t.category,a.name,g.name,r.name,s.tag,t.external_number,'#'||t.id)),lower(" +
           arg(f.q) +
           "::text))>0",
       );
     const where = conditions.length ? " WHERE " + conditions.join(" AND ") : "";
-    const order = {
-      created: "t.created_at desc",
-      updated: "t.updated_at desc",
+    const columns = {
+      id: "t.id",
+      subject: "lower(t.subject)",
+      status: "t.status",
+      category: "t.category",
+      assignee: "lower(coalesce(a.name,g.name))",
+      requester: "lower(r.name)",
+      created: "t.created_at",
+      updated: "t.updated_at",
       priority:
         "array_position(array['Urgent','High','Normal','Low'],t.priority)",
-      due: active + " desc,t.due_at",
-    }[f.sort];
+      due: "t.due_at",
+    };
+    const asc =
+      f.asc === undefined
+        ? !["id", "created", "updated"].includes(f.sort)
+        : f.asc === "1";
+    const order =
+      (f.sort === "due" ? "(" + active + ") desc," : "") +
+      columns[f.sort] +
+      (asc ? " asc" : " desc") +
+      " nulls last";
     const countFrom = f.q ? joins : " from tickets t ";
     const result = await db.query(
       "select (select count(*)::int " +
@@ -84,6 +117,9 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
         where +
         ") total,coalesce((select json_agg(x) from (select " +
         fields +
+        ",coalesce((" +
+        unread +
+        "),false) as unread" +
         joins +
         where +
         " order by " +

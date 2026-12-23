@@ -1,3 +1,4 @@
+import { active, views } from "./views.js";
 import type { FastifyInstance } from "fastify";
 import { readFileSync } from "node:fs";
 import type { Pool } from "pg";
@@ -27,16 +28,25 @@ export function workRoutes(app: FastifyInstance, db: Pool) {
     const staff = req.user.role !== "requester";
     const counts = (
       await db.query(
-        `select count(*)::int active,
-    count(*) filter(where assignee_id=$1)::int mine,count(*) filter(where assignee_id is null)::int unassigned,
-    count(*) filter(where due_at<now() and paused_at is null)::int overdue
-    from tickets where status in ('Open','Pending') and ($2::boolean or requester_id=$1)`,
+        `select count(*)::int active,${Object.entries(views)
+          .map(
+            ([key, expr]) =>
+              "count(*) filter(where " + expr + ')::int as "' + key + '"',
+          )
+          .join(",")}
+         from tickets t where ${active} and ($2::boolean or t.requester_id=$1)`,
         [req.user.id, staff],
       )
     ).rows[0];
     return {
       list: staff ? list : null,
       counts,
+      groups: staff
+        ? (await db.query("select id,name from desk_teams order by name")).rows
+        : [],
+      categories: (process.env.TICKET_CATEGORIES || "")
+        .split("|")
+        .filter(Boolean),
       mail: process.env.INBOUND_ADDRESS || null,
     };
   });

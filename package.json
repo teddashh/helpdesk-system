@@ -17,7 +17,8 @@
     "benchmark": "tsx test/benchmark.ts",
     "build:site": "mkdir -p dist/site && cp site/*.png site/index.html site/site.js site/site.css dist/site/",
     "test:site": "npm run build:site && tsx test/site.ts",
-    "browser:portal": "tsx test/portal-browser.ts"
+    "browser:portal": "tsx test/portal-browser.ts",
+    "browser:stock": "tsx test/stock.browser.ts"
   },
   "keywords": [],
   "author": "teddashh",
@@ -30,6 +31,7 @@
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.10",
     "lucide-react": "^1.95.0",
+    "mailparser": "^3.15.9",
     "mysql2": "^3.27.0",
     "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
@@ -41,6 +43,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^24.19.5",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",

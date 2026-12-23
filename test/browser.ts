@@ -49,6 +49,11 @@ try {
     assert.equal(child.exitCode, null);
     await delay(250);
   }
+  await db.query(
+    "insert into " +
+      schema +
+      ".articles(title,body) values ('Display connection','Check cable and power.')",
+  );
   for (const width of [1440, 768, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     page.setDefaultTimeout(30000);
@@ -98,11 +103,16 @@ try {
       await navigate("tickets/new?asset=" + assetId);
       await input("subject").fill("Display fails to wake " + width);
       await input("body").fill("After undocking and reconnecting.");
+      await page.getByRole("button", { name: "Ask knowledge base" }).click();
+      await page.getByText("Check cable and power.", { exact: true }).waitFor();
       await input("asset_id").selectOption(assetId);
       await input("priority").selectOption("High");
       await submit();
       await page.waitForURL(/#tickets\/\d+$/);
       const link = page.url();
+      await page.getByRole("button", { name: "Suggest reply" }).click();
+      await page.getByRole("button", { name: "Insert into draft" }).click();
+      assert.equal(await input("body").inputValue(), "Check cable and power.");
       await input("body").fill("Keep my draft");
       await page
         .getByRole("button", { name: "Internal note", exact: true })

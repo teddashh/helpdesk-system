@@ -270,7 +270,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     ) : section === "assets" && valid ? (
       <Inventory params={params} id={id} />
     ) : section === "articles" ? (
-      <Articles />
+      <Articles key={id} id={id} />
     ) : section === "people" && staff ? (
       <People />
     ) : section === "reports" && staff ? (

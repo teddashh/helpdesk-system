@@ -1,3 +1,4 @@
+import { Assistant } from "./assistant.js";
 import { Person } from "./person.js";
 import { Context, Stream } from "./triage.js";
 import { Macros } from "./policy.js";
@@ -523,6 +524,7 @@ function TicketForm({
             />
           </label>
         )}
+        {!record && <Assistant opening />}
         {!record && (
           <label>
             {t("Screenshot or file · up to 5 MiB", "截圖或附件 · 上限 5 MiB")}
@@ -664,6 +666,13 @@ function Composer({ row }: { row: Ticket }) {
   return (
     <section className={"panel pad " + (internal ? "note" : "")}>
       {staff && <Presence id={id} editing={!!draft.trim()} />}
+      {staff && !internal && (
+        <Assistant
+          key={id}
+          ticket={id}
+          insert={(answer) => write(body + (body ? "\n" : "") + answer)}
+        />
+      )}
       <Form
         onSave={async (data, form) => {
           const file = await attachment(data.get("file"));

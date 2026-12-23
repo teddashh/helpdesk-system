@@ -1,3 +1,4 @@
+import { Assistant, AssistantStatus } from "./assistant.js";
 import { Controls } from "./controls.js";
 import { useContext, useState } from "react";
 import { LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
@@ -108,7 +109,7 @@ function Versions({
     </Dialog>
   );
 }
-export function Articles() {
+export function Articles({ id }: { id?: string }) {
   const staff = useStaff();
   const { value: access } = useData<{ knowledge: boolean }>("portal/access");
   const editable = staff && access?.knowledge;
@@ -124,6 +125,7 @@ export function Articles() {
   const categories = Array.from(new Set(value?.map((r) => r.category)));
   const records = value?.filter(
     (row) =>
+      (!id || String(row.id) === id) &&
       (!category || row.category === category) &&
       (!stage || row.stage === stage) &&
       [row.title, row.body, row.category]
@@ -140,6 +142,7 @@ export function Articles() {
   ));
   return (
     <>
+      {id && <a href="#articles">{t("All articles", "所有文章")}</a>}
       <Heading title={t("Knowledge base", "知識庫")}>
         {editable && (
           <button className="primary" onClick={() => open("new")}>
@@ -148,6 +151,7 @@ export function Articles() {
           </button>
         )}
       </Heading>
+      <Assistant />
       <section className="panel">
         <div className="toolbar">
           <SearchBox
@@ -620,6 +624,7 @@ export function Administration() {
   return (
     <>
       <Heading title={t("Settings", "設定")} />
+      <AssistantStatus />
       {notice}
       {value && (
         <div className="split">

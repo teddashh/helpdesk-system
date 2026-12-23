@@ -56,7 +56,7 @@ export async function buildApp(
         .send({ message: "Request failed. Reference " + req.id });
     },
   );
-  authRoutes(app, db);
+  authRoutes(app, db, entra?.tenant.toLowerCase());
   entraRoutes(app, db, entra);
   mailRoutes(app, db);
   controlRoutes(app, db);

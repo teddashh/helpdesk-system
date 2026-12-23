@@ -18,6 +18,7 @@ export const roles = ["requester", "agent", "admin"] as const;
 export interface User {
   id: number;
   sso?: boolean;
+  can_link?: boolean;
   name: string;
   email: string;
   role: (typeof roles)[number];

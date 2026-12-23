@@ -113,7 +113,7 @@ async function lockAdmin(tx: PoolClient, req: FastifyRequest) {
   );
   if (!actor.rowCount) fail(403, "Administrator access revoked");
 }
-export function authRoutes(app: FastifyInstance, db: Pool) {
+export function authRoutes(app: FastifyInstance, db: Pool, tenant?: string) {
   const fields = "id,name,email,role,active,version";
   app.decorateRequest("user");
   app.addHook("onRequest", async (req, reply) => {
@@ -136,8 +136,10 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
     } = await db.query<User>(
       "select " +
         fields +
-        ",exists(select from directory_links where user_id=users.id and sso) as sso from users join sessions on users.id=user_id where active and expires>now() and token=$1",
-      [digest(req.cookies.sid || "")],
+        `,coalesce(d.sso,false) as sso from users join sessions on users.id=sessions.user_id
+          left join directory_links d on d.user_id=users.id
+          where active and expires>now() and token=$1 and (d.sso is not true or d.tenant=$2)`,
+      [digest(req.cookies.sid || ""), tenant],
     );
     if (!user) fail(401, "Sign in required");
     const workspace = req.headers["x-workspace-user"];
@@ -238,10 +240,52 @@ export function authRoutes(app: FastifyInstance, db: Pool) {
       await db.query(
         "select " +
           fields +
-          ",exists(select from directory_links where user_id=users.id and sso) as sso from users order by name",
+          `,coalesce(d.sso,false) as sso,
+            ($1 and users.active and users.role='requester' and users.password is null and d.sso is not true) as can_link
+            from users left join directory_links d on d.user_id=users.id order by name`,
+        [!!tenant && req.user.role === "admin"],
       )
     ).rows;
   });
+  if (tenant)
+    app.post("/api/users/:id/entra", async (req) => {
+      admin(req);
+      const id = idParam(req);
+      const data = z
+        .strictObject({
+          objectId: z.guid().toLowerCase(),
+          email,
+          version: z.number().int().positive(),
+        })
+        .parse(req.body);
+      return transaction(db, async (tx) => {
+        await lockAdmin(tx, req);
+        const user = await tx.query(
+          `update users set version=version+1 where id=$1 and version=$2 and active and role='requester'
+          and password is null and lower(email)=$3 returning id`,
+          [id, data.version, data.email],
+        );
+        if (!user.rowCount)
+          fail(409, "Check the requester email and reopen this account");
+        const linked = await tx.query(
+          `insert into directory_links(tenant,external_id,user_id,managed,sso) values($1,$2,$3,false,true)
+        on conflict(user_id) do update set sso=true where directory_links.tenant=excluded.tenant
+        and directory_links.external_id=excluded.external_id and not directory_links.sso`,
+          [tenant, data.objectId, id],
+        );
+        if (!linked.rowCount) fail(409, "Directory identity already linked");
+        await tx.query("delete from sessions where user_id=$1", [id]);
+        await audit(
+          tx,
+          "user",
+          id,
+          req.user.id,
+          "Linked Microsoft Entra identity",
+          { tenant, objectId: data.objectId },
+        );
+        return { ok: true };
+      });
+    });
   app.post("/api/users", async (req) => {
     admin(req);
     const input = account.parse(req.body);

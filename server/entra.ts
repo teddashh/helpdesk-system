@@ -26,7 +26,6 @@ const identity = z.object({
   ver: z.literal("2.0"),
   acct: z.union([z.literal("0"), z.literal(0)]),
   preferred_username: z.string().optional(),
-  email: z.string().optional(),
   name: z.string().optional(),
 });
 type Identity = z.infer<typeof identity>;
@@ -63,7 +62,7 @@ async function signIn(db: Pool, profile: Identity) {
     const { tid, oid } = profile;
     const existing = (
       await tx.query(
-        "select u.id,u.active,u.password is null as passwordless,d.sso,d.managed from directory_links d join users u on u.id=d.user_id where d.tenant=$1 and d.external_id=$2 for update of u,d",
+        "select u.id,u.active,u.role,u.password is null as passwordless,d.sso,d.managed from directory_links d join users u on u.id=d.user_id where d.tenant=$1 and d.external_id=$2 for update of u,d",
         [tid, oid],
       )
     ).rows[0];
@@ -72,7 +71,7 @@ async function signIn(db: Pool, profile: Identity) {
       if (
         !existing.active ||
         !existing.passwordless ||
-        !(existing.sso || existing.managed)
+        !(existing.sso || (existing.managed && existing.role === "requester"))
       )
         fail(403, "Account is not enabled for Entra");
       id = existing.id;
@@ -85,7 +84,7 @@ async function signIn(db: Pool, profile: Identity) {
         .email()
         .max(254)
         .toLowerCase()
-        .parse(profile.preferred_username || profile.email);
+        .parse(profile.preferred_username);
       // An email is a contact address, never authority to take over a local account.
       const user = await tx.query(
         "insert into users(name,email,role) select $1,$2,'requester' where not exists(select 1 from users where lower(email)=$2) on conflict do nothing returning id",
@@ -150,6 +149,7 @@ export function entraRoutes(
       client_id: client,
       redirect_uri: redirect,
       response_type: "code",
+      prompt: "select_account",
       response_mode: "query",
       scope: "openid profile email",
       state,

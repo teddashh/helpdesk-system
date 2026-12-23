@@ -136,7 +136,7 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
   const address = server.address();
   assert(address && typeof address === "object");
   const authority = "http://127.0.0.1:" + address.port;
-  const { db, app } = await desk(t, {
+  const { db, app, call } = await desk(t, {
     tenant,
     client,
     authority,
@@ -193,6 +193,13 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
     payload: { version: 1, role: "agent" },
   });
   assert.equal(demote.statusCode, 409);
+  await call(
+    "PATCH",
+    "users/2",
+    { version: 1, password: randomUUID() },
+    409,
+    sid,
+  );
   assert.equal((await app.inject(attempt)).headers.location, "/#sso-error");
   assert.equal(exchanges, 1);
   for (const change of [
@@ -215,6 +222,48 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
     (await app.inject({ url: "/api/me", cookies: { sid: fresh } })).json().role,
     "requester",
   );
+  const person = (
+    await db.query(
+      "insert into users(name,email,role) values('Import','legacy@example.org','requester') returning id",
+    )
+  ).rows[0];
+  const path = "users/" + person.id + "/entra";
+  const link = {
+    version: 1,
+    objectId: randomUUID(),
+    email: "legacy@example.org",
+  };
+  await call("POST", path, link, 403, fresh);
+  await call("POST", path, { ...link, email: "unknown@example.org" }, 409, sid);
+  await call("POST", path, { ...link, objectId: adminOid }, 409, sid);
+  await call(
+    "POST",
+    "users/1/entra",
+    { ...link, email: "desk@example.test" },
+    409,
+    sid,
+  );
+  await call("POST", path, link, 200, sid);
+  await call(
+    "POST",
+    path,
+    { ...link, version: 2, objectId: randomUUID() },
+    409,
+    sid,
+  );
+  overrides = { oid: link.objectId, preferred_username: link.email };
+  const linked = await app.inject(await start());
+  const linkedSid = linked.cookies.find((x) => x.name === "sid")!.value;
+  assert.equal(
+    (await call("GET", "me", undefined, 200, linkedSid)).id,
+    person.id,
+  );
+  await db.query("update directory_links set tenant=$1 where user_id=$2", [
+    randomUUID(),
+    person.id,
+  ]);
+  await call("GET", "me", undefined, 401, linkedSid);
+  overrides = { oid: other, preferred_username: "new@example.org", acct: 0 };
   await db.query("update users set active=false where email='new@example.org'");
   assert.equal(
     (await app.inject(await start())).headers.location,
@@ -228,6 +277,9 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
     host = await app.listen({ host: "127.0.0.1", port: 0 });
     const browser = await chromium.launch();
     try {
+      await db.query(
+        "insert into users(name,email,role) values('Imported','imported@example.org','requester')",
+      );
       for (const width of [1440, 390]) {
         const page = await browser.newPage({
           viewport: { width, height: 900 },
@@ -256,6 +308,25 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
         await page.getByText(/Microsoft Entra/).waitFor();
         assert.equal(await page.locator("input[type=password]").count(), 0);
         await page.goto(host + "/#people");
+        if (width === 1440) {
+          const imported = page
+            .getByRole("row")
+            .filter({ hasText: "imported@example.org" });
+          await imported
+            .getByRole("button", { name: "Link Microsoft SSO" })
+            .click();
+          const dialog = page.locator("dialog");
+          await dialog.locator("input[name=objectId]").fill(randomUUID());
+          await dialog
+            .locator("input[name=email]")
+            .fill("imported@example.org");
+          await dialog.locator("button[type=submit]").click();
+          await dialog.waitFor({ state: "hidden" });
+          await imported
+            .locator("span.badge")
+            .filter({ hasText: "Microsoft SSO" })
+            .waitFor();
+        }
         const row = page
           .getByRole("row")
           .filter({ hasText: "staff@example.org" });

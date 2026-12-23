@@ -361,6 +361,8 @@ export function People() {
   const { value, notice } = useData<User[]>("users");
   const [query, search] = useState("");
   const [editing, open] = useState<User | "new" | null>(null);
+  const [linking, link] = useState<User>();
+  const linkTitle = t("Link Microsoft SSO", "綁定 Microsoft SSO");
   const records = value?.filter((row) =>
     [row.name, row.email, label(row.role)]
       .join(" ")
@@ -424,6 +426,11 @@ export function People() {
                               <Pencil />
                               {edit}
                             </button>
+                            {row.can_link && (
+                              <button onClick={() => link(row)}>
+                                {linkTitle}
+                              </button>
+                            )}
                           </td>
                         )}
                       </tr>
@@ -435,6 +442,46 @@ export function People() {
           />
         )}
       </section>
+      {linking && (
+        <Dialog title={linkTitle} close={() => link(undefined)}>
+          <Form
+            onSave={async (data) => {
+              await api("users/" + linking.id + "/entra", "POST", {
+                email: text(data, "email"),
+                objectId: text(data, "objectId"),
+                version: linking.version,
+              });
+              link(undefined);
+            }}
+          >
+            <strong>
+              {linking.name} · {linking.email}
+            </strong>
+            <p>
+              {t(
+                "Verify this employee in Microsoft Entra before linking. The selected identity will gain access to this person's tickets and assets.",
+                "請先在 Microsoft Entra 核對員工身分。綁定後，該身分可以存取這位員工的工單與資產。",
+              )}
+            </p>
+            <label>
+              {t("Entra user object ID", "Entra 使用者物件識別碼")}
+              <input
+                required
+                name="objectId"
+                autoComplete="off"
+                pattern="[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}"
+              />
+            </label>
+            <label>
+              {t("Retype the requester email", "重新輸入申請人的電子郵件")}
+              <input required type="email" name="email" autoComplete="off" />
+            </label>
+            <button className="primary" type="submit">
+              {linkTitle}
+            </button>
+          </Form>
+        </Dialog>
+      )}
       {editing && (
         <Dialog title={current ? edit : create} close={() => open(null)}>
           <Form

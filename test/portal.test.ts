@@ -77,3 +77,46 @@ test("service desk grants are scoped, immediately revocable and version checked"
   });
   assert.equal((await call(3, "GET", "portal/access")).catalog, false);
 });
+
+test("catalog owners can publish forms, persist validated answers as tickets and retire outdated forms", async (t) => {
+  const { call } = await fixture(t);
+  const service = {
+    name: "Onboarding",
+    description: "Access for new employees",
+    published: true,
+    fields: [
+      {
+        title: "Role",
+        kind: "select",
+        required: true,
+        choices: ["Sales", "HR"],
+      },
+      { title: "Start", kind: "date", required: false, choices: [] },
+    ],
+  };
+  await call(2, "POST", "portal/catalog", service, 403);
+  await call(3, "POST", "portal/catalog", service, 403);
+  const { id } = await call(1, "POST", "portal/catalog", service);
+  const path = "portal/catalog/" + id;
+  const submit = path + "/submit";
+  await call(2, "POST", submit, { version: 1, answers: ["Legal", ""] }, 400);
+  await call(
+    2,
+    "POST",
+    submit,
+    { version: 1, answers: ["Sales", "2026-02-30"] },
+    400,
+  );
+  const saved = await call(2, "POST", submit, {
+    version: 1,
+    answers: ["HR", "2026-04-01"],
+  });
+  const ticket = await call(2, "GET", "tickets/" + saved.ticket_id);
+  assert.equal(ticket.category, service.name);
+  assert.match(ticket.body, /Role.*HR/);
+  assert.equal(ticket.requester_id, 2);
+  await call(1, "PUT", path, { ...service, published: false, version: 1 });
+  await call(1, "PUT", path, { ...service, published: true, version: 1 }, 409);
+  await call(2, "POST", submit, { version: 1, answers: ["HR", ""] }, 409);
+  assert.equal((await call(2, "GET", "portal/catalog")).length, 0);
+});

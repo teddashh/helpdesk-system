@@ -31,7 +31,7 @@ const grantChange = z.strictObject({
   version: z.number().int().nonnegative(),
   grants: privileges,
 });
-async function access(db: Pool | PoolClient, req: FastifyRequest) {
+export async function access(db: Pool | PoolClient, req: FastifyRequest) {
   const {
     rows: [row],
   } = await db.query(

@@ -1,3 +1,4 @@
+import { catalogRoutes } from "./catalog.js";
 import { portalRoutes, allow } from "./portal.js";
 import { z } from "zod";
 import type { Pool } from "pg";
@@ -12,6 +13,7 @@ const article = z.strictObject({
 });
 export function settingsRoutes(app: FastifyInstance, db: Pool) {
   portalRoutes(app, db);
+  catalogRoutes(app, db);
   app.get("/api/admin", async (req) => {
     admin(req);
     return {

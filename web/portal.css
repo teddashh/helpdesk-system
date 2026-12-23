@@ -41,3 +41,31 @@ fieldset.portal-matrix {
     min-height: 44px;
   }
 }
+.portal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 16px;
+}
+.portal-card,
+.portal-field {
+  padding: 16px;
+  background: var(--faint);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.portal-card {
+  display: grid;
+  gap: 12px;
+  grid-template-rows: auto 1fr auto;
+}
+.portal-card .row svg {
+  color: var(--action);
+}
+.portal-card h2 {
+  flex: 1;
+  min-width: 0;
+}
+.portal-card p {
+  color: var(--muted);
+  white-space: pre-line;
+}

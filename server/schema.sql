@@ -47,3 +47,8 @@ CREATE TABLE IF NOT EXISTS ticket_origins (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1;
 CREATE INDEX IF NOT EXISTS ticket_updated ON tickets(updated_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS ticket_active_due ON tickets(due_at,id) WHERE status IN ('Open','Pending');
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS merged_into integer REFERENCES tickets;
+CREATE INDEX IF NOT EXISTS merged_parent ON tickets(merged_into) WHERE merged_into IS NOT NULL;
+CREATE TABLE IF NOT EXISTS ticket_links(a integer REFERENCES tickets,b integer REFERENCES tickets,kind text NOT NULL,PRIMARY KEY(a,b),CHECK(a<b));
+CREATE INDEX IF NOT EXISTS linked_b ON ticket_links(b);
+CREATE TABLE IF NOT EXISTS viewers(ticket integer REFERENCES tickets,viewer integer REFERENCES users,seen timestamptz DEFAULT now(),editing boolean NOT NULL,PRIMARY KEY(ticket,viewer));

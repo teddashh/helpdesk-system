@@ -1,3 +1,4 @@
+import { relationRoutes } from "./relations.js";
 import { queueRoutes } from "./queues.js";
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
@@ -52,6 +53,7 @@ export async function buildApp(
   );
   authRoutes(app, db);
   queueRoutes(app, db);
+  relationRoutes(app, db);
   ticketRoutes(app, db);
   settingsRoutes(app, db);
   assetRoutes(app, db);

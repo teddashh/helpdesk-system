@@ -130,7 +130,7 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
       .rows[0];
     if (!item) fail(404, "Ticket not found");
     const messages = await db.query(
-      `select m.id,u.name author,m.body,m.internal,m.created_at,m.filename from messages m join users u on u.id=m.author_id where m.ticket_id=$1 and ($2::boolean or not internal) order by m.id`,
+      `select m.id,u.name author,m.body,m.internal,m.created_at,m.filename from messages m join users u on u.id=m.author_id where m.ticket_id=$1 and ($2::boolean or not internal) order by m.created_at,m.id`,
       [tid, !scope],
     );
     const history = scope
@@ -168,6 +168,7 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
         )
       ).rows[0];
       if (!old) fail(404, "Ticket not found");
+      if (old.merged_into) fail(409, "Use the merged ticket");
       if (old.version !== input.version)
         fail(409, "Ticket changed. Reload before editing.");
       await checkStaff(tx, input.assignee_id);
@@ -205,10 +206,21 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
  version=version+case when not $3 and status in ('Closed','Resolved') then 1 else 0 end,
  status=case when not $3 and status in ('Closed','Resolved') then 'Open' else status end,
  resolved_at=case when $3 then resolved_at end
- where id=$1 and ($2::int is null or requester_id=$2)`,
+ where id=$1 and merged_into is null and ($2::int is null or requester_id=$2)`,
         [tid, scope, internal],
       );
-      if (!row.rowCount) fail(404, "Ticket not found");
+      if (!row.rowCount) {
+        if (
+          (
+            await tx.query(
+              "select 1 from tickets where id=$1 and merged_into is not null and ($2::int is null or requester_id=$2)",
+              [tid, scope],
+            )
+          ).rowCount
+        )
+          fail(409, "Use the merged ticket");
+        fail(404, "Ticket not found");
+      }
       const saved = await tx.query(
         "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,$3,$4,$5,$6) returning id",
         [tid, req.user.id, body, internal, file?.name, bytes],

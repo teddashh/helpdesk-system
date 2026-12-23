@@ -40,7 +40,9 @@ async function main() {
   const timer = setInterval(() => {
     if (task) return;
     task = (async () => {
-      await db.query("delete from sessions where expires<=now()");
+      await db.query(
+        "delete from sessions where expires<=now(); delete from viewers where seen<now()-interval '1 minute'",
+      );
       const result = (
         await db.query("select max(updated_at)::text latest from integrations")
       ).rows[0].latest;

@@ -48,6 +48,7 @@ export async function attachRuntime(app: FastifyInstance, db: Pool) {
   app.addHook("onResponse", async (req, reply) => {
     if (
       reply.statusCode < 300 &&
+      !req.url.endsWith("/presence") &&
       !["GET", "HEAD"].includes(req.method) &&
       !["/api/login", "/api/logout", "/api/password"].includes(req.url)
     )

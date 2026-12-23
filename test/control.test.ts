@@ -55,3 +55,24 @@ test("only administrators can review a single unresolved identity and revoke a d
     2,
   );
 });
+test("operators can reach older intake failures, deliveries and connector reports independently", async (t) => {
+  const { call, db } = await desk(t);
+  await db.query(`insert into mailbox_jobs(scope,remote_id,received_at,state,attempts) select 'local',n,now(),'failed',8 from generate_series(1,51) n;
+ insert into integration_runs(name,mode,state,summary) select 'Directory','audit','ok','{}' from generate_series(1,51);
+ insert into tickets(subject,requester_id) select 'Case',id from users limit 1;
+ insert into mail_queue(recipient,ticket_id,reason,attempts) select requester_id,id,'Notification',8 from tickets,generate_series(1,51)`);
+  const path = "admin/sync?size=10&incoming=6&outgoing=6&reports=2";
+  const a = await call("GET", path);
+  assert.equal(a.mailIssues.length, 1);
+  assert.equal(a.failed.length, 1);
+  assert.equal(a.runs[0].id, 41);
+  assert.deepEqual(a.totals, { incoming: 51, outgoing: 51, reports: 51 });
+  await call("POST", "admin/mailbox/retry", { id: a.mailIssues[0].id });
+  await call("POST", "admin/retry", { id: a.failed[0].id });
+  assert.deepEqual((await call("GET", path)).totals, {
+    incoming: 50,
+    outgoing: 50,
+    reports: 51,
+  });
+  await call("GET", "admin/sync?reports=0", undefined, 400);
+});

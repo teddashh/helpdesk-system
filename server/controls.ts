@@ -82,12 +82,30 @@ export function controlRoutes(app: FastifyInstance, db: Pool) {
   });
   app.get("/api/admin/sync", async (req) => {
     admin(req);
+    const page = z.coerce.number().int().positive().max(10000000).default(1);
+    const { size, incoming, outgoing, reports } = z
+      .strictObject({
+        size: z.coerce.number().int().min(1).max(50).default(50),
+        incoming: page,
+        outgoing: page,
+        reports: page,
+      })
+      .parse(req.query);
+    const issues =
+      "from mailbox_jobs where state in ('failed','rejected') or (state='waiting' and attempts>0)";
+    const failures = "from mail_queue where sent_at is null and attempts>=8";
     return {
+      totals: (
+        await db.query(
+          `select (select count(*)::int ${issues}) incoming,(select count(*)::int ${failures}) outgoing,(select count(*)::int from integration_runs) reports`,
+        )
+      ).rows[0],
       inbound: !!process.env.INBOUND_TOKEN,
       smtp: !!process.env.SMTP_HOST,
       mailIssues: (
         await db.query(
-          "select id,received_at,sender,state,reason,attempts from mailbox_jobs where state in ('failed','rejected') or (state='waiting' and attempts>0) order by received_at desc limit 50",
+          `select id,received_at,sender,state,reason,attempts ${issues} order by received_at desc,id desc limit $1 offset $2`,
+          [size, (incoming - 1) * size],
         )
       ).rows,
       controls: (
@@ -96,12 +114,14 @@ export function controlRoutes(app: FastifyInstance, db: Pool) {
       ).rows,
       runs: (
         await db.query(
-          "select * from integration_runs order by id desc limit 50",
+          "select * from integration_runs order by id desc limit $1 offset $2",
+          [size, (reports - 1) * size],
         )
       ).rows,
       failed: (
         await db.query(
-          "select id,ticket_id,reason,attempts from mail_queue where sent_at is null and attempts>=8 order by id desc limit 50",
+          `select id,ticket_id,reason,attempts ${failures} order by id desc limit $1 offset $2`,
+          [size, (outgoing - 1) * size],
         )
       ).rows,
     };

@@ -79,3 +79,5 @@ CREATE TABLE IF NOT EXISTS support_identity_reviews(
  user_id int REFERENCES users, email text,reason text,version int NOT NULL DEFAULT 1,updated_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(scope,item_id),CHECK ((email IS NULL)=(user_id IS NULL))
 );
+CREATE INDEX IF NOT EXISTS mailbox_exceptions ON mailbox_jobs(received_at DESC,id DESC) WHERE state IN ('failed','rejected') OR (state='waiting' AND attempts>0);
+CREATE INDEX IF NOT EXISTS failed_notifications ON mail_queue(id DESC) WHERE sent_at IS NULL AND attempts>=8;

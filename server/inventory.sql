@@ -43,3 +43,15 @@ CREATE TABLE IF NOT EXISTS asset_files (
  uploaded_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS asset_files_asset ON asset_files(asset,id DESC);
+CREATE TABLE IF NOT EXISTS stock_catalog(
+ id serial PRIMARY KEY,
+ name text NOT NULL,
+ kind text NOT NULL CHECK(kind IN ('Model','Manufacturer','Supplier')),
+ maker text NOT NULL,
+ email text NOT NULL,
+ notes text NOT NULL,
+ fields jsonb NOT NULL DEFAULT '[]'::jsonb,
+ archived boolean NOT NULL DEFAULT false,
+ version int NOT NULL DEFAULT 1,
+ UNIQUE(kind,name)
+);

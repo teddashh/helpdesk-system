@@ -108,3 +108,54 @@ test("stock files are bound to the right staff-only record with audited removal"
   assert.equal((await call(path)).statusCode, 404);
   assert.equal((await call("/1")).json().history[0].action, "File removed");
 });
+test("catalog controls required fieldsets and referenced names without breaking imported assets", async (t) => {
+  const { call, cleanup } = await inventory();
+  t.after(cleanup);
+  const base = {
+    kind: "Manufacturer",
+    name: "Vendor",
+    email: "admin@example.org",
+  };
+  const maker = await call("/catalog", base);
+  assert.equal(maker.statusCode, 200, maker.body);
+  assert.equal((await call("/catalog", undefined, 2)).statusCode, 403);
+  const model = {
+    kind: "Model",
+    name: "M3",
+    maker: "Vendor",
+    fields: [
+      { name: "RAM", type: "number", required: true },
+      { name: "Color", type: "choice", options: ["Red", "Blue"] },
+    ],
+  };
+  assert.equal(
+    (await call("/catalog", { ...model, maker: "Gone" })).statusCode,
+    400,
+  );
+  assert.equal((await call("/catalog", model)).statusCode, 200);
+  const asset = { tag: "M3-5", name: "Desktop", model: "M3" };
+  assert.equal((await call("", asset)).statusCode, 400);
+  assert.equal(
+    (await call("", { ...asset, details: { RAM: "-1x" } })).statusCode,
+    400,
+  );
+  assert.equal(
+    (await call("", { ...asset, details: { RAM: "8", Color: "Black" } }))
+      .statusCode,
+    400,
+  );
+  assert.equal(
+    (await call("", { ...asset, details: { RAM: "8", Color: "Red" } }))
+      .statusCode,
+    201,
+  );
+  assert.equal(
+    (await call("/1", { version: 1, details: { RAM: "" } }, 1, "PATCH"))
+      .statusCode,
+    400,
+  );
+  const edit = { ...base, ...maker.json(), email: "it@example.org" };
+  assert.equal((await call("/catalog", edit)).statusCode, 200);
+  assert.equal((await call("/catalog", edit)).statusCode, 409);
+  assert.equal((await call("/catalog")).json().entries.length, 2);
+});

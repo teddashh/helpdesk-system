@@ -1,3 +1,4 @@
+import { catalogRoutes, validateModel } from "./stock-catalog.js";
 import { fileRoutes } from "./stock-files.js";
 import { maintenanceRoutes } from "./stock-service.js";
 import { pageRoutes } from "./stock-page.js";
@@ -195,6 +196,7 @@ export async function assign(
 }
 
 export function assetRoutes(app: FastifyInstance, db: Pool) {
+  catalogRoutes(app, db);
   fileRoutes(app, db);
   maintenanceRoutes(app, db);
   pageRoutes(app, db, selectAssets);
@@ -277,6 +279,7 @@ export function assetRoutes(app: FastifyInstance, db: Pool) {
         status,
         details,
       } = values;
+      await validateModel(tx, model, details);
       const row = await tx.query(
         `insert into assets(tag,name,kind,quantity,model,category,serial,location,status,details)
      values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id,version,tag,status`,
@@ -308,6 +311,19 @@ export function assetRoutes(app: FastifyInstance, db: Pool) {
     const fields = Object.keys(edits);
     if (!fields.length) fail(400, "No changes supplied");
     return change(db, request, version, "Updated", async (tx, stock) => {
+      if (edits.details !== undefined || edits.model !== undefined) {
+        const old = (
+          await tx.query("select model,details from assets where id=$1", [
+            stock.id,
+          ])
+        ).rows[0];
+        await validateModel(
+          tx,
+          edits.model === undefined ? old.model : edits.model,
+          { ...old.details, ...edits.details },
+          old,
+        );
+      }
       if (edits.quantity !== undefined) {
         checkQuantity(stock.kind, edits.quantity);
         if (edits.quantity < stock.used + stock.unavailable)

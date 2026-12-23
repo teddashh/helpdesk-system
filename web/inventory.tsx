@@ -1,3 +1,4 @@
+import { ModelFields, Catalog, type CatalogData } from "./stock-catalog.js";
 import { AssetFiles } from "./stock-files.js";
 import { Maintenance } from "./stock-service.js";
 import "./stock.css";
@@ -106,6 +107,11 @@ function AssetForm({
   const [type, choose] = useState<string>(
     asset?.kind ?? kinds.find((k) => k === initial) ?? "Hardware",
   );
+  const catalog = useData<CatalogData>("assets/catalog");
+  const [modelName, setModel] = useState(asset?.model ?? "");
+  const model = catalog.value?.entries.find(
+    (e) => e.kind === "Model" && e.name === modelName.trim(),
+  );
   const [custom, update] = useState(() =>
     Object.entries(asset?.details ?? {})
       .filter(
@@ -114,15 +120,29 @@ function AssetForm({
       )
       .map(([key, value], index) => ({ id: index, key, value: String(value) })),
   );
+  const extra = custom.filter(
+    (f) =>
+      !["supplier", "manufacturer"].includes(f.key) &&
+      !model?.fields.some((spec) => spec.name === f.key),
+  );
   const [counter, setCounter] = useState(custom.length);
   return (
     <Form
       onSave={async (data) => {
-        const customEntries = custom.map((f) => [
+        const customEntries = extra.map((f) => [
           text(data, "key" + f.id),
           text(data, "value" + f.id),
         ]);
-        if (new Set(customEntries.map(([k]) => k)).size !== custom.length)
+        customEntries.push(
+          ...["supplier", "manufacturer"].map((k) => [k, text(data, k)]),
+          ...(model?.fields.map((spec, i) => [
+            spec.name,
+            text(data, "model_field_" + i),
+          ]) ?? []),
+        );
+        if (
+          new Set(customEntries.map(([k]) => k)).size !== customEntries.length
+        )
           throw new Error(
             t(
               "Choose a unique name for each custom field.",
@@ -137,7 +157,11 @@ function AssetForm({
           ...(asset?.status === "Deployed"
             ? {}
             : { status: text(data, "status") }),
-          details: Object.fromEntries(customEntries),
+          details: Object.fromEntries(
+            customEntries.filter(
+              ([key, val]) => val || asset?.details[key] !== undefined,
+            ),
+          ),
         };
         if (asset) {
           await api("assets/" + asset.id, "PATCH", {
@@ -203,6 +227,16 @@ function AssetForm({
             {fields[field]}
             <input
               name={field}
+              list={
+                field === "model"
+                  ? "asset-models"
+                  : field === "location"
+                    ? "asset-locations"
+                    : undefined
+              }
+              onChange={
+                field === "model" ? (e) => setModel(e.target.value) : undefined
+              }
               maxLength={256}
               defaultValue={asset?.[field] ?? ""}
             />
@@ -222,6 +256,12 @@ function AssetForm({
           </label>
         )}
       </div>
+      {catalog.notice}
+      <ModelFields
+        catalog={catalog.value}
+        model={model}
+        values={asset?.details}
+      />
       <div className="bar">
         <h2>{t("Custom fields", "自訂欄位")}</h2>
         <button
@@ -235,7 +275,7 @@ function AssetForm({
           {t("Add field", "新增欄位")}
         </button>
       </div>
-      {custom.map((f) => (
+      {extra.map((f) => (
         <div className="custom" key={f.id}>
           <label>
             {t("Field", "欄位名")}
@@ -598,6 +638,11 @@ function AssetList({ params }: { params: URLSearchParams }) {
       <Heading
         title={staff ? t("Assets", "資產管理") : t("My assets", "我的資產")}
       >
+        {staff && (
+          <a className="button" href="#assets?view=catalog">
+            {t("Asset directory", "資產名錄")}
+          </a>
+        )}
         {staff && (
           <a href={"#assets/new?kind=" + type} className="button primary">
             <Plus />
@@ -1179,5 +1224,12 @@ export function Inventory({
       </>
     );
   if (id) return <Detail id={Number(id)} />;
+  if (staff && params.get("view") === "catalog")
+    return (
+      <>
+        <Heading back="assets" title={t("Asset directory", "資產名錄")} />
+        <Catalog />
+      </>
+    );
   return <AssetList params={params} />;
 }

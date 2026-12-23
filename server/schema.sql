@@ -45,3 +45,5 @@ CREATE TABLE IF NOT EXISTS ticket_origins (
  ticket_id int PRIMARY KEY REFERENCES tickets, source text NOT NULL, url text
 );
 ALTER TABLE users ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS ticket_updated ON tickets(updated_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS ticket_active_due ON tickets(due_at,id) WHERE status IN ('Open','Pending');

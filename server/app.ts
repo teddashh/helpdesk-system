@@ -1,3 +1,4 @@
+import { queueRoutes } from "./queues.js";
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
@@ -50,6 +51,7 @@ export async function buildApp(
     },
   );
   authRoutes(app, db);
+  queueRoutes(app, db);
   ticketRoutes(app, db);
   settingsRoutes(app, db);
   assetRoutes(app, db);

@@ -554,67 +554,65 @@ function BulkAudit({
   records: Asset[];
   close: () => void;
 }) {
-  const [result, setResult] = useState<string[] | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [running, setRunning] = useState(false);
+  const [busy, setBusy] = useState(false);
   return (
     <Dialog
-      title={audit + " · " + records.length}
+      title={t("Bulk actions", "批次操作") + " · " + records.length}
       close={() => {
-        if (!running) close();
+        if (!busy) close();
       }}
     >
-      {result ? (
-        <>
-          <p role="status">
-            {records.length - result.length} / {records.length}{" "}
-            {t("saved", "已儲存")}
-          </p>
-          {result.map((line) => (
-            <p key={line} className="danger">
-              {line}
-            </p>
-          ))}
-          <button onClick={close}>{t("Done", "完成")}</button>
-        </>
-      ) : (
-        <Form
-          onSave={async (data) => {
-            setRunning(true);
-            const failed: string[] = [];
-            for (const [i, asset] of records.entries()) {
-              try {
-                await api("assets/" + asset.id + "/audit", "POST", {
-                  version: asset.version,
-                  note: text(data, "note"),
-                  ...(data.get("next_audit")
-                    ? { next_audit: data.get("next_audit") }
-                    : {}),
-                });
-              } catch (e) {
-                failed.push(asset.tag + " · " + String(e));
-              }
-              setProgress(i + 1);
-            }
-            setRunning(false);
-            setResult(failed);
-          }}
-        >
-          <p className="prose">{records.map((a) => a.tag).join(", ")}</p>
+      <Form
+        onSave={async (data) => {
+          setBusy(true);
+          try {
+            await api("assets/batch", "POST", {
+              records: records.map(({ id, version }) => ({ id, version })),
+              audit: data.has("audit"),
+              location: text(data, "location") || undefined,
+              category: text(data, "category") || undefined,
+              next_audit: text(data, "next_audit") || undefined,
+              note: text(data, "note"),
+            });
+            close();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <p className="prose">{records.map((a) => a.tag).join(", ")}</p>
+        <p>
+          {t(
+            "All records are updated together. Leave fields blank to keep current values.",
+            "所有資產同時更新。欄位留空可保留原值。",
+          )}
+        </p>
+        <label className="row">
+          <input name="audit" type="checkbox" />
+          {t("Record an audit today", "記錄今日盤點")}
+        </label>
+        <div className="fields">
+          <label>
+            {fields.location}
+            <input name="location" maxLength={256} />
+          </label>
+          <label>
+            {fields.category}
+            <input name="category" maxLength={256} />
+          </label>
           <label>
             {columns.next_audit}
-            <input type="date" name="next_audit" />
+            <input name="next_audit" type="date" />
           </label>
-          <label>
-            {t("Note", "備註")}
-            <textarea name="note" rows={3} maxLength={2000} />
-          </label>
-          {progress > 0 && <progress max={records.length} value={progress} />}
-          <button type="submit" className="primary">
-            {t("Confirm audit", "確認盤點")}
-          </button>
-        </Form>
-      )}
+        </div>
+        <label>
+          {t("Note", "備註")}
+          <textarea name="note" rows={3} maxLength={2000} />
+        </label>
+        <button className="primary" type="submit">
+          {t("Apply changes", "套用變更")}
+        </button>
+      </Form>
     </Dialog>
   );
 }
@@ -754,7 +752,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
           {staff && selected.length > 0 && (
             <button onClick={() => setBatch(selected)}>
               <ClipboardCheck />
-              {audit} ({selected.length})
+              {t("Bulk actions", "批次操作")} ({selected.length})
             </button>
           )}
         </div>

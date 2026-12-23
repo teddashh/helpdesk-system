@@ -1,3 +1,4 @@
+import { bulkRoutes } from "./stock-bulk.js";
 import {
   licenseRoutes,
   numberSeats,
@@ -216,6 +217,7 @@ export async function assign(
 }
 
 export function assetRoutes(app: FastifyInstance, db: Pool) {
+  bulkRoutes(app, db);
   licenseRoutes(app, db);
   reportRoutes(app, db);
   catalogRoutes(app, db);

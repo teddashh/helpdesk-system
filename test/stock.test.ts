@@ -265,3 +265,44 @@ test("numbered license seats survive returns and protect existing occupants", as
   assert.equal(seat.occupied, true);
   assert.equal(seat.allocation_id, null);
 });
+test("bulk audit and edit are atomic under stale versions, deadlock safe and scoped to staff", async (t) => {
+  const { call, cleanup } = await inventory();
+  t.after(cleanup);
+  await call("", { tag: "A-1", name: "Keyboard" });
+  await call("", { tag: "A-2", name: "Desk" });
+  const records = [
+    { id: 2, version: 1 },
+    { id: 1, version: 1 },
+  ];
+  const batch = {
+    records,
+    audit: true,
+    location: "Lab",
+    next_audit: "2029-04-01",
+  };
+  assert.equal((await call("/batch", batch, 2)).statusCode, 403);
+  assert.equal(
+    (await call("/batch", { ...batch, records: [records[0], records[0]] }))
+      .statusCode,
+    400,
+  );
+  const race = await Promise.all([
+    call("/batch", batch),
+    call("/batch", { ...batch, records: [...records].reverse() }),
+  ]);
+  assert.deepEqual(race.map((r) => r.statusCode).sort(), [200, 409]);
+  const stale = [
+    { id: 1, version: 2 },
+    { id: 2, version: 1 },
+  ];
+  assert.equal(
+    (await call("/batch", { records: stale, location: "Warehouse" }))
+      .statusCode,
+    409,
+  );
+  const item = (await call("/1")).json();
+  assert.equal(item.location, "Lab");
+  assert.equal(item.next_audit, "2029-04-01");
+  assert.equal(item.version, 2);
+  assert.equal(item.history[0].action, "Audited");
+});

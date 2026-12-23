@@ -68,6 +68,11 @@ try {
       await page.locator("input[type=email]").fill(email);
       await page.locator("input[type=password]").fill(password);
       await submit();
+      await page
+        .getByRole("heading", { name: /Tickets|工單/ })
+        .first()
+        .waitFor();
+      await navigate("dashboard");
       await page.locator(".stats").waitFor();
       await shot(page, "dashboard-" + width);
       await navigate("assets/new");

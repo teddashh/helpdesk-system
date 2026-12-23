@@ -178,6 +178,12 @@ function Due({ row }: { row: Ticket }) {
     <span className="muted">{label(row.status)}</span>
   );
 }
+function ticketState(row: Ticket) {
+  if (row.status === "Open")
+    return row.assignee_id ? t("In progress", "處理中") : t("New", "新單");
+  if (row.status === "Resolved") return t("Solved", "已解決");
+  return label(row.status);
+}
 function TicketTable({
   rows,
   compact = false,
@@ -200,7 +206,7 @@ function TicketTable({
               </>
             )}
             <th>{t("SLA due", "SLA 到期")}</th>
-            {!compact && <th>{t("Updated", "最後更新")}</th>}
+            {!compact && <th>{t("Requested", "建立時間")}</th>}
           </tr>
         </thead>
         <tbody>
@@ -220,7 +226,9 @@ function TicketTable({
               {!compact && (
                 <>
                   <td>
-                    <Badge value={row.status} />
+                    <span className={"badge " + row.status}>
+                      {ticketState(row)}
+                    </span>
                   </td>
                   <td>{row.assignee ?? t("Unassigned", "尚未指派")}</td>
                   <td>
@@ -235,7 +243,7 @@ function TicketTable({
               <td>
                 <Due row={row} />
               </td>
-              {!compact && <td>{date(row.updated_at)}</td>}
+              {!compact && <td>{date(row.created_at)}</td>}
             </tr>
           ))}
         </tbody>
@@ -245,6 +253,7 @@ function TicketTable({
 }
 function TicketList({ params }: { params: URLSearchParams }) {
   const staff = useStaff();
+  const { value: work } = useData<{ mail: string | null }>("work");
   const prefix =
     "queue." +
     useContext(Session)!.id +
@@ -293,7 +302,47 @@ function TicketList({ params }: { params: URLSearchParams }) {
       >
         <NewTicket />
       </Heading>
-      <section className="panel">
+      {!staff && (
+        <section className="panel pad stack start-help">
+          <strong>{t("How can we help?", "需要什麼協助？")}</strong>
+          <span>
+            {t(
+              "Describe the issue in a new ticket, add a screenshot and choose your device. Reply here to keep updates together.",
+              "新增工單時請描述問題，可附上截圖並選擇設備。後續請在同一張工單回覆。",
+            )}
+          </span>
+          <div className="row">
+            <a href="#portal">
+              {t("Request equipment or a service", "申請設備或服務")}
+            </a>
+            <a href="#articles">{t("Find a solution", "搜尋解決方案")}</a>
+            {work?.mail && <a href={"mailto:" + work.mail}>{work.mail}</a>}
+          </div>
+        </section>
+      )}
+      <section className="panel queue-list">
+        {staff && (
+          <div className="queue-strip">
+            {[
+              ["all", t("All tickets", "全部")],
+              ["active", t("Active", "進行中")],
+              ["mine", t("My tickets", "我的工單")],
+              ["unassigned", t("Unassigned", "未指派")],
+              ["Pending", t("Pending", "待回覆")],
+              ["Resolved", t("Solved", "已解決")],
+              ["overdue", t("Overdue", "逾期")],
+            ].map(([key, title]) => (
+              <button
+                key={key}
+                className="bare"
+                aria-pressed={filter === key}
+                onClick={() => reset(setFilter)(key)}
+              >
+                {title}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="toolbar">
           <SearchBox
             value={query}
@@ -335,6 +384,7 @@ function TicketList({ params }: { params: URLSearchParams }) {
               value={order}
               onChange={(e) => reset(sort)(e.target.value)}
             >
+              <option value="created">{t("Newest first", "最新建立")}</option>
               <option value="updated">{t("Last updated", "最近更新")}</option>
               <option value="due">{t("Due first", "最早到期")}</option>
               <option value="priority">
@@ -434,6 +484,7 @@ function TicketForm({
           } else {
             const { id } = await api<{ id: number }>("tickets", "POST", {
               ...fields,
+              file: await attachment(data.get("initialFile")),
               body: text(data, "body"),
               ...(staff ? { requester_id: requester } : {}),
             });
@@ -460,7 +511,22 @@ function TicketForm({
         {!record && (
           <label>
             {t("Description", "說明")}
-            <textarea name="body" required rows={6} maxLength={40000} />
+            <textarea
+              name="body"
+              required
+              rows={6}
+              placeholder={t(
+                "What happened? Include the time, location and any error message.",
+                "請說明問題、發生時間、位置和錯誤訊息。",
+              )}
+              maxLength={40000}
+            />
+          </label>
+        )}
+        {!record && (
+          <label>
+            {t("Screenshot or file · up to 5 MiB", "截圖或附件 · 上限 5 MiB")}
+            <input name="initialFile" type="file" />
           </label>
         )}
         <div className="fields">
@@ -574,7 +640,8 @@ async function attachment(input: FormDataEntryValue | null) {
   });
   return { name: input.name, base64 };
 }
-function Composer({ id }: { id: number }) {
+function Composer({ row }: { row: Ticket }) {
+  const id = row.id;
   const staff = useStaff();
   const [internal, setInternal] = useState(false);
   const user = useContext(Session)!;
@@ -603,6 +670,9 @@ function Composer({ id }: { id: number }) {
           await api("tickets/" + id + "/messages", "POST", {
             body: text(data, "body"),
             internal,
+            ...(!internal && data.get("after")
+              ? { status: text(data, "after"), version: row.version }
+              : {}),
             file,
           });
           setFile("");
@@ -688,6 +758,14 @@ function Composer({ id }: { id: number }) {
               onChange={(e) => setFile(e.target.files?.[0]?.name ?? "")}
             />
           </label>
+          {staff && !internal && (
+            <select name="after" aria-label={t("After replying", "回覆後")}>
+              <option value="">{t("Reply only", "只回覆")}</option>
+              <option value="Pending">{t("Set pending", "設為待回覆")}</option>
+              <option value="Resolved">{t("Mark solved", "標為已解決")}</option>
+              <option value="Closed">{t("Close ticket", "關閉工單")}</option>
+            </select>
+          )}
           <button
             className="primary"
             type="submit"
@@ -724,6 +802,7 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
+  const actor = useContext(Session)!;
   useTab(row);
   if (!row) return notice;
   return (
@@ -733,7 +812,7 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
         back={inbox ? "inbox" : "tickets"}
         title={"#" + row.id + " " + row.subject}
       >
-        <Badge value={row.status} />
+        <span className={"badge " + row.status}>{ticketState(row)}</span>
       </Heading>
       <div className="split conversation">
         <div className="stack">
@@ -793,9 +872,14 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
               {t("Merged into", "合併至")} #{row.merged_into}
             </a>
           ) : (
-            <Composer id={row.id} />
+            <Composer row={row} />
           )}
-          {staff && <Relations row={row} />}
+          {staff && (
+            <details className="panel pad">
+              <summary>{t("Link, merge or split", "關聯、合併或分拆")}</summary>
+              <Relations row={row} />
+            </details>
+          )}
           {!staff && !open(row) && !row.merged_into && (
             <a className="button" href="#portal/feedback">
               {t("Rate support", "服務評分")}
@@ -813,6 +897,19 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
               </button>
             )}
           </div>
+          {staff && !row.merged_into && row.assignee_id !== actor.id && (
+            <Form
+              className="pad"
+              onSave={async () => {
+                await api("tickets/" + id, "PATCH", {
+                  version: row.version,
+                  assignee_id: actor.id,
+                });
+              }}
+            >
+              <button type="submit">{t("Assign to me", "指派給我")}</button>
+            </Form>
+          )}
           <dl>
             <dt>{t("Requester", "申請人")}</dt>
             <dd>{row.requester}</dd>

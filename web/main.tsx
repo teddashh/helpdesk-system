@@ -9,7 +9,6 @@ import { createRoot } from "react-dom/client";
 import {
   BookOpen,
   ChartColumn,
-  CircleUser,
   Globe,
   Headphones,
   Keyboard,
@@ -27,6 +26,7 @@ import {
 import type { User } from "./models.js";
 import {
   api,
+  useData,
   clearWorkspace,
   ApiError,
   chinese,
@@ -60,11 +60,19 @@ function Language() {
     </button>
   );
 }
+let brand = { name: "IT Helpdesk", organization: "", logo: false };
 function Brand() {
   return (
-    <a className="brand" href="#dashboard">
-      <Headphones strokeWidth={2.3} />
-      Relay Desk
+    <a className="brand" href="#">
+      {brand.logo ? (
+        <img alt={brand.organization} src="/brand.svg" />
+      ) : (
+        <Headphones strokeWidth={2.3} />
+      )}
+      <span>
+        {brand.organization && <small>{brand.organization}</small>}
+        {brand.name}
+      </span>
     </a>
   );
 }
@@ -169,7 +177,12 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   const staff = user.role !== "requester",
     admin = user.role === "admin";
   const [route, query] = hash.slice(1).split("?");
-  const [section, id] = (route || "dashboard").split("/");
+  const [section, id] = (route || "tickets").split("/");
+  const { value: work } = useData<{
+    list: string | null;
+    counts: Record<string, number>;
+    mail: string | null;
+  }>("work");
   const params = new URLSearchParams(query);
   useEffect(() => {
     const hashChange = () => {
@@ -236,27 +249,15 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     };
   }, [user, logout]);
   const entries = [
-    ["dashboard", LayoutDashboard, t("Dashboard", "儀表板"), true],
-    ["inbox", Inbox, t("Inbox", "收件匣"), staff],
+    ["inbox", Inbox, t("Conversation view", "對話檢視"), staff],
     ["portal", PanelsTopLeft, t("Service portal", "服務入口"), true],
-    [
-      "tickets",
-      Ticket,
-      staff ? t("Tickets", "工單") : t("My tickets", "我的工單"),
-      true,
-    ],
-    [
-      "assets",
-      Monitor,
-      staff ? t("Assets", "資產管理") : t("My assets", "我的資產"),
-      true,
-    ],
     ["articles", BookOpen, t("Knowledge base", "知識庫"), true],
-    ["people", Users, t("People", "人員"), staff],
-    ["reports", ChartColumn, t("Reports", "服務報表"), staff],
-    ["policy", Workflow, t("Automation", "自動化"), admin],
-    ["settings", Settings, t("Settings", "設定"), admin],
-    ["account", CircleUser, t("My account", "我的帳號"), true],
+  ] as const;
+  const queues = [
+    ["active", t("Active tickets", "處理中")],
+    ["mine", t("Assigned to me", "指派給我")],
+    ["unassigned", t("Unassigned", "未指派")],
+    ["overdue", t("Overdue", "已逾期")],
   ] as const;
   const valid = !id || id === "new" || /^\d+$/.test(id);
   const content =
@@ -337,6 +338,35 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
             <small>{label(user.role)}</small>
           </div>
         </a>
+        <a
+          href="#tickets"
+          aria-current={
+            section === "tickets" && !params.has("filter") ? "page" : undefined
+          }
+          onClick={() => menu(false)}
+        >
+          <Ticket />
+          {staff ? t("All tickets", "所有工單") : t("My tickets", "我的工單")}
+        </a>
+        {staff && (
+          <div className="views">
+            {queues.map(([key, title]) => (
+              <a
+                key={key}
+                href={"#tickets?filter=" + key}
+                aria-current={
+                  section === "tickets" && params.get("filter") === key
+                    ? "page"
+                    : undefined
+                }
+                onClick={() => menu(false)}
+              >
+                {title}
+                <span>{work?.counts[key]}</span>
+              </a>
+            ))}
+          </div>
+        )}
         {entries.map(
           ([path, Icon, title, allowed]) =>
             allowed && (
@@ -350,6 +380,86 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
                 {title}
               </a>
             ),
+        )}
+        {staff ? (
+          <>
+            <details open={["assets", "people"].includes(section)}>
+              <summary>
+                <Monitor />
+                {t("IT inventory", "資產管理")}
+              </summary>
+              <a
+                href="#assets"
+                aria-current={
+                  section === "assets" && !params.has("kind")
+                    ? "page"
+                    : undefined
+                }
+              >
+                {t("Assets", "資產")}
+              </a>
+              <a
+                href="#assets?kind=License"
+                aria-current={
+                  params.get("kind") === "License" ? "page" : undefined
+                }
+              >
+                {t("Licenses", "軟體授權")}
+              </a>
+              <a
+                href="#people"
+                aria-current={section === "people" ? "page" : undefined}
+              >
+                <Users />
+                {t("People", "人員")}
+              </a>
+            </details>
+            <details
+              open={["dashboard", "reports", "policy", "settings"].includes(
+                section,
+              )}
+            >
+              <summary>
+                <Settings />
+                {t("More tools", "更多工具")}
+              </summary>
+              <a href="#dashboard">
+                <LayoutDashboard />
+                {t("Dashboard", "儀表板")}
+              </a>
+              <a href="#reports">
+                <ChartColumn />
+                {t("Reports", "服務報表")}
+              </a>
+              {admin && (
+                <>
+                  <a href="#policy">
+                    <Workflow />
+                    {t("Automation", "自動化")}
+                  </a>
+                  <a href="#settings">
+                    <Settings />
+                    {t("Settings", "設定")}
+                  </a>
+                </>
+              )}
+            </details>
+            {work?.list && (
+              <a
+                className="list-source"
+                href={work.list}
+                target="_blank"
+                rel="noreferrer"
+              >
+                SharePoint ↗
+              </a>
+            )}
+          </>
+        ) : (
+          <a href="#assets">
+            <Monitor />
+            {t("My assets", "我的資產")}
+          </a>
         )}
         <Form
           className="signout"
@@ -446,4 +556,17 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+async function start() {
+  try {
+    const res = await fetch("/brand.json", {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) brand = await res.json();
+  } catch {
+    document.documentElement.dataset.brand = "offline";
+  }
+  document.title = [brand.organization, brand.name].filter(Boolean).join(" / ");
+  if (brand.organization) document.documentElement.dataset.brand = "company";
+  createRoot(document.getElementById("root")!).render(<App />);
+}
+void start();

@@ -303,7 +303,10 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
         await page.getByRole("alert").waitFor();
         overrides = {};
         await login.click();
-        await page.locator(".stats").waitFor();
+        await page
+          .getByRole("heading", { name: /Tickets|工單/ })
+          .first()
+          .waitFor();
         await page.goto(host + "/#account");
         await page.getByText(/Microsoft Entra/).waitFor();
         assert.equal(await page.locator("input[type=password]").count(), 0);

@@ -2,11 +2,11 @@
 
 ## Visual theme
 
-Keep the navigation and actions stable while staff move between support and inventory. Pair a blue application header with a dark slate navigation rail and white work surfaces. Dense tables keep the asset tag, assignee and action in view.
+Keep the navigation and actions stable while staff move between support and inventory. Pair a blue application header with a light navigation rail and white work surfaces. Dense tables keep the asset tag, assignee and action in view.
 
 ## Palette
 
-Use the tokens in style.css. Ink #182939, muted #566878, canvas #eef2f6, surface #fff, navigation #192d40, action #0665b5 and border #d6dfe7. Use red for errors and overdue work, green for success and amber for pending work or private notes. Print the state in text.
+Use the tokens in style.css. Ink #182939, muted #566878, canvas #eef2f6, surface #fff, navigation #fafafa, action #0665b5 and border #d6dfe7. Use red for errors and overdue work, green for success and amber for pending work or private notes. Print the state in text.
 
 ## Typography
 

@@ -75,6 +75,9 @@ try {
         await dialog.getByRole("button", { name, exact: true }).click();
         await dialog.waitFor({ state: "hidden" });
       };
+      await page
+        .locator('nav a[href="#assets"]')
+        .waitFor({ state: "attached" });
       await navigate("assets?view=catalog");
       await button("New entry").click();
       await dialog.locator("[name=name]").fill("CAD " + width);
@@ -130,6 +133,12 @@ try {
       await input("location").fill("Studio " + width);
       await confirm("Apply changes");
       await page.getByText("Studio " + width, { exact: true }).waitFor();
+      assert.equal(
+        await page
+          .getByRole("checkbox", { name: "Select page", exact: true })
+          .count(),
+        1,
+      );
       await shot(page, "catalogue-" + width);
       await page.locator('a[href="#assets?view=reports"]').click();
       await page

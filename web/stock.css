@@ -60,7 +60,7 @@
 .stock-totals button:hover {
   border-color: var(--action);
 }
-.stock-mobile-sort {
+.stock-list .stock-mobile-sort {
   display: none;
 }
 .stock-list td,
@@ -80,7 +80,7 @@
   .stock-totals strong {
     font-size: var(--section);
   }
-  .stock-mobile-sort {
+  .stock-list .stock-mobile-sort {
     display: flex;
   }
   .stock-list thead {

@@ -41,7 +41,7 @@ function scope(req: FastifyRequest, sql: string) {
   if (who && owner && owner !== who) fail(403, "Cannot search other users");
   const clause = ` AND ($3::text IS NULL OR a.kind=$3) AND ($4::text IS NULL OR a.status=$4) AND
  ($5::integer IS NULL OR a.assigned_to=$5 OR EXISTS(SELECT 1 FROM allocations l WHERE l.asset_id=a.id AND l.user_id=$5))
- AND ($6='' OR strpos(lower(concat_ws(' ',a.tag,a.name,a.serial,a.model,a.category,a.location,a.kind,a.status,u.name,q.asset_tag,q.site)),lower($6))>0)`;
+ AND ($6='' OR strpos(lower(concat_ws(' ',a.tag,a.name,a.serial,a.model,a.category,a.location,a.kind,a.status,u.name,case when $1::int is null then q.asset_tag end,case when $1::int is null then q.site end)),lower($6))>0)`;
   const dir = asc === "1" ? "asc" : "desc";
   return {
     base: sql + clause,
@@ -71,7 +71,7 @@ async function* snapshot(db: Pool, view: ReturnType<typeof scope>) {
   const tx = await db.connect();
   try {
     await tx.query("BEGIN READ ONLY");
-    await tx.query("SET LOCAL idle_in_transaction_session_timeout='30s'");
+
     await tx.query(
       "DECLARE inventory_csv NO SCROLL CURSOR FOR " + view.base + view.order,
       view.values,
@@ -146,6 +146,11 @@ export function pageRoutes(app: FastifyInstance, db: Pool, sql: string) {
     return reply
       .type("text/csv;charset=utf-8")
       .header("Content-Disposition", 'attachment; filename="assets.csv"')
-      .send(Readable.from(snapshot(db, view)));
+      .send(
+        Readable.from(snapshot(db, view), {
+          signal: AbortSignal.timeout(120000),
+          highWaterMark: 1,
+        }),
+      );
   });
 }

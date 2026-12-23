@@ -318,3 +318,20 @@ test("kind totals count only visible records and never reveal private other inve
   });
   assert.deepEqual((await call("/totals", undefined, 3)).json(), {});
 });
+test("a recipient's search ignores locations and devices associated with other seats", async (t) => {
+  const { call, cleanup } = await inventory();
+  t.after(cleanup);
+  await call("", { tag: "L1", name: "Studio", kind: "License", quantity: 3 });
+  await call("/1/checkout", { version: 1, user_id: 2 });
+  await call("/1/checkout", { version: 2, target_location: "Confidential" });
+  assert.equal((await call("/page?q=Confidential")).json().total, 1);
+  assert.equal(
+    (await call("/page?q=Confidential", undefined, 2)).json().total,
+    0,
+  );
+  assert.equal((await call("/page?q=Studio", undefined, 2)).json().total, 1);
+  assert.doesNotMatch(
+    (await call("/export?q=Confidential", undefined, 2)).body,
+    /Studio/,
+  );
+});

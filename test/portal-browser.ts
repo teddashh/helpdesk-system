@@ -1,0 +1,181 @@
+import { chromium, type Page } from "@playwright/test";
+import { Pool } from "pg";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import { mkdir } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+const url = new URL(process.env.TEST_DATABASE_URL || "");
+assert.ok(url.pathname.endsWith("_test"));
+const db = new Pool({ connectionString: url.href });
+const schema = "portal_ui_" + randomUUID().replaceAll("-", "");
+const port = process.env.TEST_PORT || "3468";
+const host = "http://127.0.0.1:" + port;
+const password = randomUUID();
+const adminEmail = "admin@example.org";
+const employeeEmail = "employee@example.org";
+await db.query("create schema " + schema);
+url.searchParams.set("options", "-c search_path=" + schema);
+const child = spawn(process.execPath, ["dist/server/main.js"], {
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    PORT: port,
+    ADMIN_EMAIL: adminEmail,
+    ADMIN_PASSWORD: password,
+    DATABASE_URL: url.href,
+    SMTP_HOST: "",
+    PUBLIC_URL: host,
+    HOST: "127.0.0.1",
+  },
+});
+const errors: string[] = [];
+const browser = await chromium.launch();
+async function login(email: string, width: number) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  page.setDefaultTimeout(18000);
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.on("response", (res) => {
+    if (res.status() >= 400 && !res.url().endsWith("/api/me"))
+      errors.push(res.status() + " " + res.url());
+  });
+  await page.goto(host + "/#portal");
+  await page.locator("input[name=email]").fill(email);
+  await page.locator("input[name=password]").fill(password);
+  await page.locator("button[type=submit]").click();
+  await page.locator(".portal-tabs").waitFor();
+  return page;
+}
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const tab = (page: Page, name: string) =>
+  page.locator('.portal-tabs a[href="#portal/' + name + '"]').click();
+const snapshot = async (page: Page, label: string) => {
+  await page.screenshot({
+    path: "test-results/" + label + ".png",
+    fullPage: true,
+  });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > innerWidth,
+    ),
+    false,
+    "overflow " + label,
+  );
+};
+try {
+  await mkdir("test-results", { recursive: true });
+  for (let i = 0; i < 100; i++) {
+    if ((await fetch(host + "/healthz").catch(() => null))?.ok) break;
+    assert.equal(child.exitCode, null);
+    await delay(250);
+  }
+  const admin = await login(adminEmail, 1440);
+  const request = admin.context().request;
+  const add = async (path: string, data: object) => {
+    const r = await request.post(host + "/api/" + path, { data });
+    assert.ok(r.ok(), path + " " + r.status());
+    return r.json();
+  };
+  await add("users", {
+    name: "Morgan Lee",
+    email: employeeEmail,
+    role: "requester",
+    password,
+  });
+  await add("assets", {
+    name: "Conference laptop",
+    tag: "LT-020",
+    model: "T14",
+  });
+  await button(admin, "New service").click();
+  await admin.getByLabel("Service name").fill("Remote access");
+  await admin
+    .getByLabel("Description")
+    .fill("Request secure access for your team.");
+  await admin.getByLabel("Field label 1").fill("Team");
+  await admin.getByLabel("Publish to employees").check();
+  await button(admin, "Save service").click();
+  await button(admin, "Start request").waitFor();
+  await snapshot(admin, "portal-admin");
+  const member = await login(employeeEmail, 390);
+  await button(member, "Start request").click();
+  await member.locator("[name=answer0]").fill("Operations");
+  await button(member, "Submit ticket").click();
+  await member.waitForURL(/#tickets\/\d+$/);
+  await member
+    .getByText("Team — Operations", { exact: true })
+    .first()
+    .waitFor();
+  const ticket = member.url().split("/").at(-1);
+  const closed = await request.patch(host + "/api/tickets/" + ticket, {
+    data: { status: "Resolved", version: 1 },
+  });
+  assert.ok(closed.ok(), "resolve ticket");
+  await member.goto(host + "/#portal/feedback");
+  await button(member, "Rate service").click();
+  await member.locator('[name=score][value="5"]').check();
+  await button(member, "Submit rating").click();
+  await button(member, "Edit rating").waitFor();
+  await snapshot(member, "portal-rating");
+  await tab(admin, "equipment");
+  await button(admin, "Publish").click();
+  await button(admin, "Unpublish").waitFor();
+  await tab(member, "equipment");
+  await button(member, "Request one").click();
+  await member.locator("textarea[name=note]").fill("Training session");
+  await button(member, "Request one").last().click();
+  await button(member, "Withdraw").waitFor();
+  await tab(admin, "requests");
+  await button(admin, "Approve and check out").click();
+  await admin.locator("dialog button.primary").click();
+  await admin.getByText("Approved", { exact: true }).last().waitFor();
+  await tab(member, "receipts");
+  await button(member, "Sign receipt").click();
+  await member.getByRole("checkbox").check();
+  await member.locator("input[name=signature]").fill("Morgan Lee");
+  await member.locator("dialog button.primary").click();
+  await member.getByText("Morgan Lee × 1", { exact: false }).waitFor();
+  await snapshot(member, "portal-receipt");
+  await tab(admin, "organization");
+  await button(admin, "New unit").click();
+  await admin.locator("dialog [name=name]").fill("Operations");
+  await admin.locator("dialog button.primary").click();
+  await admin.locator("p").filter({ hasText: "Operations" }).first().waitFor();
+  await admin.goto(host + "/#articles");
+  await button(admin, "New article").click();
+  await admin.locator("dialog [name=title]").fill("Device setup");
+  await admin.locator("dialog [name=stage]").selectOption("published");
+  await admin.locator("dialog [name=internal]").uncheck();
+  await admin
+    .locator("dialog [name=body]")
+    .fill("Contact the service desk for a setup appointment.");
+  await admin.locator("dialog button.primary").click();
+  await admin.locator("summary").filter({ hasText: "Device setup" }).waitFor();
+  await member.goto(host + "/#articles");
+  await member.locator("summary").filter({ hasText: "Device setup" }).click();
+  await button(member, "Yes").click();
+  await member
+    .locator("button[aria-pressed=true]")
+    .filter({ hasText: "Yes" })
+    .waitFor();
+  await snapshot(member, "portal-article");
+  await member.goto(host + "/#portal");
+  await member.evaluate(() => localStorage.setItem("relay.locale", "zh-TW"));
+  await member.reload();
+  await button(member, "提出申請").waitFor();
+  await snapshot(member, "portal-zh");
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS employee portal, catalog, ticket, rating, equipment approval, receipt, organization and knowledge vote",
+  );
+} finally {
+  await browser.close();
+  if (child.exitCode === null) {
+    child.kill("SIGTERM");
+    await once(child, "exit");
+  }
+  await db.query("drop schema " + schema + " cascade");
+  await db.end();
+}

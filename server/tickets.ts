@@ -23,6 +23,8 @@ const patch = ticket
 const message = z.strictObject({
   body: z.string().trim().max(40000),
   internal: z.boolean().default(false),
+  status: status.optional(),
+  version: id.optional(),
   file: z
     .strictObject({
       name: z
@@ -63,7 +65,7 @@ async function queue(
     );
 }
 export async function openTicket(db: Pool, actor: number, input: unknown) {
-  const data = ticket.parse(input);
+  const data = ticket.extend({ file: message.shape.file }).parse(input);
   return transaction(db, async (tx) => {
     const {
       rows: [user],
@@ -105,6 +107,14 @@ export async function openTicket(db: Pool, actor: number, input: unknown) {
         data.assignee_id,
       ],
     );
+    if (data.file) {
+      const bytes = Buffer.from(data.file.base64, "base64");
+      if (bytes.length > 5242880) fail(413, "File exceeds 5 MiB");
+      await tx.query(
+        "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,'',false,$3,$4)",
+        [saved.id, actor, data.file.name, bytes],
+      );
+    }
     await audit(tx, "ticket", saved.id, actor, "Created");
     await queue(tx, saved.id, actor, "New ticket");
     return saved.id;
@@ -195,19 +205,36 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
   app.post("/api/tickets/:id/messages", async (req) => {
     const tid = idParam(req),
       scope = scoped(req.user),
-      { body, internal, file } = message.parse(req.body);
+      {
+        body,
+        internal,
+        file,
+        status: target,
+        version,
+      } = message.parse(req.body);
+    if (target && scope) fail(403, "Staff only");
+    if (target && (!version || internal))
+      fail(400, "Send a public reply with a current version");
     if (!file && !body) fail(400, "Enter a reply or attach a file");
     if (internal && scope) fail(403, "Staff only");
     const bytes = file && Buffer.from(file.base64, "base64");
     if (bytes && bytes.length > 5242880) fail(413, "File exceeds 5 MiB");
     return transaction(db, async (tx) => {
+      if (target) {
+        const r = await tx.query(
+          "select version from tickets where id=$1 for update",
+          [tid],
+        );
+        if (r.rows[0]?.version !== version)
+          fail(409, "Ticket changed. Review the conversation.");
+      }
       const row = await tx.query(
         `update tickets set updated_at=now(),
- version=version+case when not $3 and status in ('Closed','Resolved') then 1 else 0 end,
- status=case when not $3 and status in ('Closed','Resolved') then 'Open' else status end,
- resolved_at=case when $3 then resolved_at end
+ version=version+case when $4::text is not null or not $3 and status in ('Closed','Resolved') then 1 else 0 end,
+ status=case when $4 is not null then $4 when not $3 and status in ('Closed','Resolved') then 'Open' else status end,
+ resolved_at=case when $4 in ('Resolved','Closed') then coalesce(resolved_at,now()) when $3 then resolved_at end
  where id=$1 and merged_into is null and ($2::int is null or requester_id=$2)`,
-        [tid, scope, internal],
+        [tid, scope, internal, target],
       );
       if (!row.rowCount) {
         if (
@@ -225,6 +252,15 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
         "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,$3,$4,$5,$6) returning id",
         [tid, req.user.id, body, internal, file?.name, bytes],
       );
+      if (target)
+        await audit(
+          tx,
+          "ticket",
+          tid,
+          req.user.id,
+          "Replied and updated status",
+          { status: target },
+        );
       if (!internal) await queue(tx, tid, req.user.id, "New reply");
       return saved.rows[0];
     });

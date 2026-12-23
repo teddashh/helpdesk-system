@@ -19,13 +19,13 @@ const query = z.strictObject({
       "Closed",
     ])
     .default("all"),
-  sort: z.enum(["priority", "due", "updated"]).default("updated"),
+  sort: z.enum(["priority", "due", "updated", "created"]).default("updated"),
   priority: z.enum(["", "Low", "Normal", "High", "Urgent"]).default(""),
   q: z.string().trim().max(240).default(""),
 });
 const active = "t.status in ('Open','Pending')";
 const fields =
-  "t.id,t.subject,t.priority,t.status,t.updated_at,t.due_at,t.paused_at,t.assignee_id,t.requester_id,t.asset_id,t.category,t.version,r.name requester,a.name assignee,s.tag asset_tag";
+  "t.id,t.subject,t.created_at,t.priority,t.status,t.updated_at,t.due_at,t.paused_at,t.assignee_id,t.requester_id,t.asset_id,t.category,t.version,r.name requester,a.name assignee,s.tag asset_tag";
 const joins =
   " from tickets t join users r on r.id=t.requester_id left join users a on a.id=t.assignee_id left join assets s on s.id=t.asset_id ";
 export function queueRoutes(app: FastifyInstance, db: Pool) {
@@ -71,6 +71,7 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
       );
     const where = conditions.length ? " WHERE " + conditions.join(" AND ") : "";
     const order = {
+      created: "t.created_at desc",
       updated: "t.updated_at desc",
       priority:
         "array_position(array['Urgent','High','Normal','Low'],t.priority)",

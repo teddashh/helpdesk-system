@@ -1,3 +1,4 @@
+import { workRoutes } from "./work.js";
 import { entraConfig, entraRoutes } from "./entra.js";
 import { mailRoutes } from "./inbound.js";
 import { controlRoutes } from "./controls.js";
@@ -58,6 +59,7 @@ export async function buildApp(
   );
   authRoutes(app, db, entra?.tenant.toLowerCase());
   entraRoutes(app, db, entra);
+  workRoutes(app, db);
   mailRoutes(app, db);
   controlRoutes(app, db);
   queueRoutes(app, db);

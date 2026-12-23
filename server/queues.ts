@@ -24,7 +24,7 @@ const query = z.strictObject({
 });
 const active = "t.status in ('Open','Pending')";
 const fields =
-  "t.id,t.subject,t.priority,t.status,t.updated_at,t.due_at,t.assignee_id,t.requester_id,t.asset_id,t.category,t.version,r.name requester,a.name assignee,s.tag asset_tag";
+  "t.id,t.subject,t.priority,t.status,t.updated_at,t.due_at,t.paused_at,t.assignee_id,t.requester_id,t.asset_id,t.category,t.version,r.name requester,a.name assignee,s.tag asset_tag";
 const joins =
   " from tickets t join users r on r.id=t.requester_id left join users a on a.id=t.assignee_id left join assets s on s.id=t.asset_id ";
 export function queueRoutes(app: FastifyInstance, db: Pool) {
@@ -56,7 +56,7 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
         conditions.push(active);
         break;
       case "overdue":
-        conditions.push(active, "t.due_at<now()");
+        conditions.push(active, "t.paused_at is null and t.due_at<now()");
         break;
       default:
         conditions.push("t.status=" + arg(f.filter));
@@ -99,7 +99,7 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
     const where = " where ($1::int is null or t.requester_id=$1) and " + active;
     const [counts, tickets, stock, assets] = await Promise.all([
       db.query(
-        "select count(*)::int active,count(*) filter(where t.assignee_id=$2)::int mine,count(*) filter(where t.due_at<now())::int late from tickets t" +
+        "select count(*)::int active,count(*) filter(where t.assignee_id=$2)::int mine,count(*) filter(where t.paused_at is null and t.due_at<now())::int late from tickets t" +
           where,
         [scope, req.user.id],
       ),

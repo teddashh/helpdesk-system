@@ -61,7 +61,7 @@ export async function audit(
   tx: PoolClient,
   entity: string,
   id: number,
-  actor: number,
+  actor: number | null,
   action: string,
   data: unknown = {},
 ) {

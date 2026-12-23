@@ -26,6 +26,9 @@ export async function migrate(db: Pool) {
     await tx.query("SELECT pg_advisory_xact_lock(739401)");
     await tx.query(schema);
     await tx.query(
+      await readFile(new URL("./policy.sql", import.meta.url), "utf8"),
+    );
+    await tx.query(
       await readFile(new URL("./inventory.sql", import.meta.url), "utf8"),
     );
   });

@@ -95,3 +95,21 @@ test("external number stays searchable and grid edits are atomic on stale ticket
     1,
   );
 });
+test("ticket page ordering is stable on equal timestamps and puts unassigned rows last in either direction", async (t) => {
+  const { db, call } = await desk(t);
+  await db.query(
+    "insert into tickets(subject,requester_id,assignee_id) values ('A',1,null),('B',1,1),('C',1,null)",
+  );
+  const subjects = async (query: string) =>
+    (await call("GET", "tickets/page?" + query)).items.map(
+      (v: { subject: string }) => v.subject,
+    );
+  assert.deepEqual(await subjects("size=2"), ["C", "B"]);
+  assert.deepEqual(await subjects("page=2&size=2"), ["A"]);
+  for (const order of ["1", "0"])
+    assert.deepEqual(await subjects("sort=assignee&asc=" + order), [
+      "B",
+      "C",
+      "A",
+    ]);
+});

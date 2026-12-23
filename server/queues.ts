@@ -109,7 +109,8 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
       (f.sort === "due" ? "(" + active + ") desc," : "") +
       columns[f.sort] +
       (asc ? " asc" : " desc") +
-      " nulls last";
+      // Match ticket_updated for newest-first paging. Only assignee is nullable.
+      (f.sort === "assignee" ? " nulls last" : "");
     const countFrom = f.q ? joins : " from tickets t ";
     const result = await db.query(
       "select (select count(*)::int " +

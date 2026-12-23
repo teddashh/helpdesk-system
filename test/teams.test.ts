@@ -104,6 +104,11 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
     403,
   );
   assert.equal(await send("ticket VPN fails", "1"), 200);
+  await db.query("update teams_inbox set attempts=8,retry_at=now()");
+  await call("POST", "admin/teams/retry", {}, 401, user.sid);
+  await call("POST", "admin/teams/retry", {}, 403, (await account()).sid);
+  assert.equal((await call("GET", "assistant/status")).failed, 1);
+  assert.equal((await call("POST", "admin/teams/retry", {})).queued, 1);
   assert.equal(await send("ticket VPN fails", "1"), 200);
   assert.equal(await send("ticket VPN fails", "1"), 200);
   assert.equal(messages.length, 1);

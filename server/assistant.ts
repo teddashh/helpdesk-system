@@ -189,6 +189,11 @@ export function assistantRoutes(app: FastifyInstance, db: Pool) {
         )
       ).rows[0].n,
       teams: !!process.env.TEAMS_BOT_ID,
+      failed: (
+        await db.query(
+          "select count(*)::int n from teams_inbox where attempts>=8 and response is not null and retry_at<=now()",
+        )
+      ).rows[0].n,
     };
   });
   app.post(

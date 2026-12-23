@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from "react";
-import { api, errorText, t, useData } from "./ui.js";
+import { Form, api, errorText, t, useData } from "./ui.js";
 type Suggestion = {
   answer: string;
   mode: string;
@@ -151,6 +151,7 @@ export function AssistantStatus() {
   const { value, notice } = useData<{
     model: string | null;
     teams: boolean;
+    failed: number;
     calls: number;
     limit: number;
   }>("assistant/status");
@@ -161,6 +162,18 @@ export function AssistantStatus() {
       {value && (
         <>
           <div>
+            {value.teams && value.failed > 0 && (
+              <Form
+                onSave={async () => {
+                  await api("admin/teams/retry", "POST");
+                }}
+              >
+                <button type="submit">
+                  {t("Retry failed Teams replies", "重試失敗的 Teams 回覆")} (
+                  {value.failed})
+                </button>
+              </Form>
+            )}
             {value.model || t("Local article excerpts", "本機文章摘錄")} · Teams{" "}
             {value.teams ? t("configured", "已設定") : t("off", "未設定")}
           </div>

@@ -1,3 +1,4 @@
+import { admin, audit } from "./auth.js";
 import type { FastifyInstance } from "fastify";
 import { createHash } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -114,7 +115,7 @@ const issuer = "https://api.botframework.com";
 async function deliver(db: Pool, opt: Options, event?: string) {
   const item = (
     await db.query(
-      `with next as (select event from teams_inbox i join users u on i.actor=u.id where u.active and tenant=$1 and bot=$2 and response is not null and attempts<8
+      `with next as (select event from teams_inbox i join users u on i.actor=u.id where u.active and exists(select 1 from directory_links d where d.tenant=i.tenant and d.user_id=i.actor and (d.sso or d.managed)) and tenant=$1 and bot=$2 and response is not null and attempts<8
  and (case when $3::text is null then retry_at<=now() else event=$3 and (attempts=0 or retry_at<now()+interval '1 minute') end)
  order by retry_at limit 1 for update of i skip locked)
  update teams_inbox set retry_at=now()+interval '2 minutes',attempts=attempts+1 where event in (select event from next) returning *`,
@@ -189,12 +190,38 @@ export function teamsRoutes(app: FastifyInstance, db: Pool, opt: Options) {
     ),
     { timeoutDuration: 4000 },
   );
+  app.post("/api/admin/teams/retry", async (req) => {
+    admin(req);
+    return transaction(db, async (tx) => {
+      const queued = (
+        await tx.query(
+          "update teams_inbox set attempts=0,retry_at=now() where tenant=$1 and bot=$2 and attempts>=8 and retry_at<=now() and response is not null",
+          [opt.tenant, opt.id],
+        )
+      ).rowCount;
+      await audit(
+        tx,
+        "user",
+        req.user.id,
+        req.user.id,
+        "Retry Teams deliveries",
+        { queued },
+      );
+      return { queued };
+    });
+  });
+  let retry: Promise<void> | undefined;
   const timer = setInterval(() => {
-    void deliver(db, opt).catch(() => app.log.error("Teams retry unavailable"));
+    retry ??= deliver(db, opt)
+      .catch(() => app.log.error("Teams retry unavailable"))
+      .finally(() => {
+        retry = undefined;
+      });
   }, 10000);
   timer.unref();
   app.addHook("onClose", async () => {
     clearInterval(timer);
+    await retry;
   });
   app.post(
     "/hooks/teams",

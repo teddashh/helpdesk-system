@@ -1,0 +1,173 @@
+import test from "node:test";
+import { strict as assert } from "node:assert";
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { Pool } from "pg";
+import { createConnection, type RowDataPacket } from "mysql2/promise";
+import { migrateSnipe } from "../server/migrate.js";
+
+const sourceUrl = process.env.TEST_MYSQL_URL;
+test(
+  "Snipe-IT snapshot supports rollback, polymorphic allocations, private fields and safe reruns",
+  { skip: !sourceUrl && "Set TEST_MYSQL_URL to run the MariaDB import test" },
+  async (t) => {
+    assert(sourceUrl && process.env.TEST_DATABASE_URL);
+    const prefix = "inventory_" + randomBytes(8).toString("hex") + "_";
+    const source = await createConnection(sourceUrl);
+    const db = new Pool({
+      connectionString: process.env.TEST_DATABASE_URL,
+      options: "-c search_path=" + prefix,
+    });
+    const tables: string[] = [];
+    t.after(async () => {
+      for (const table of tables)
+        await source.query("drop table if exists " + table);
+      await source.end();
+      await db.query("drop schema if exists " + prefix + " cascade");
+      await db.end();
+    });
+    await db.query("create schema " + prefix);
+    for (const file of ["schema", "inventory"])
+      await db.query(await readFile("server/" + file + ".sql", "utf8"));
+    async function table(name: string, columns: string, values: string) {
+      tables.push(prefix + name);
+      await source.query(
+        "create table " +
+          prefix +
+          name +
+          " (id int primary key, " +
+          columns +
+          ")",
+      );
+      await source.query("insert into " + prefix + name + " values " + values);
+    }
+    await table(
+      "users",
+      "first_name text,email text,password text",
+      "(6,'Pat','pat@example.org','sensitive')",
+    );
+    await table("models", "name text, category_id int", "(9,'Tower',24)");
+    await table("categories", "name text", "(24,'Computers')");
+    await table("locations", "name text", "(49,'Studio')");
+    await table(
+      "status_labels",
+      "name text,deployable int",
+      "(8,'Ready to Deploy',1)",
+    );
+    await table(
+      "custom_fields",
+      "name text,db_column text,field_encrypted int",
+      "(1,'Cost Center','_snipeit_cost_center_1',0),(2,'Private','_snipeit_private_2',1)",
+    );
+    await table(
+      "assets",
+      "name text,asset_tag text,assigned_to int,assigned_type text,model_id int,status_id int,location_id int,_snipeit_cost_center_1 text,_snipeit_private_2 text",
+      "(70,'PC','HW-7',6,'User',9,8,49,'Lab','sensitive'),(80,'Display','HW-8',70,'Asset',9,8,49,NULL,NULL),(90,'Phone','HW-9',49,'Location',9,8,49,NULL,NULL)",
+    );
+    await table("accessories", "name text,qty int", "(5,'Monitor arm',9)");
+    await table(
+      "accessories_users",
+      "accessory_id int,assigned_to int",
+      "(1,5,6)",
+    );
+    await table(
+      "licenses",
+      "name text,seats int,serial text",
+      "(4,'Graphics',5,'sensitive')",
+    );
+    await table(
+      "license_seats",
+      "license_id int,asset_id int,assigned_to int,unreassignable_seat int",
+      "(11,4,70,6,0),(12,4,NULL,NULL,1)",
+    );
+    await table("components", "name text,qty int", "(3,'RAM',6)");
+    await table(
+      "components_assets",
+      "component_id int,assigned_qty int,asset_id int",
+      "(10,3,4,70)",
+    );
+    await table("consumables", "name text,qty int", "(8,'Paper',5)");
+    await table(
+      "consumables_users",
+      "consumable_id int,assigned_to int",
+      "(2,8,6)",
+    );
+    await table(
+      "action_logs",
+      "item_type text,item_id int,action_type text,note text",
+      "(22,'Asset',70,'checkout','sensitive')",
+    );
+    await table(
+      "maintenances",
+      "item_id int,item_type text,start_date date,cost decimal(10,2),notes text",
+      "(1,70,'Asset','2025-01-17',34.80,'sensitive')",
+    );
+    const options = {
+      sourceUrl,
+      prefix,
+      apply: false,
+      customFields: ["_snipeit_cost_center_1", "_snipeit_private_2"],
+    };
+    const dry = await migrateSnipe(db, options);
+    assert.equal(dry.assets, 7);
+    assert.equal(dry.events, 2);
+    assert.equal(dry.allocations, 7);
+    assert.equal((await db.query("select * from assets")).rowCount, 0);
+    const commit = { ...options, apply: true };
+    assert.equal((await migrateSnipe(db, commit)).assets, 7);
+    const result = await db.query("select * from assets order by tag");
+    assert.equal(result.rowCount, 7);
+    assert(!JSON.stringify(result.rows).includes("sensitive"));
+    const device = result.rows.find((row) => row.tag === "HW-7");
+    assert.equal(device.model, "Tower");
+    assert.equal(
+      result.rows.find((row) => row.kind === "License").unavailable,
+      1,
+    );
+    const events = (await db.query("select * from history")).rows;
+    assert.equal(events.length, 2);
+    assert(!JSON.stringify(events).includes("sensitive"));
+    assert.equal(device.category, "Computers");
+    assert.equal(device.details["_snipeit_cost_center_1"], "Lab");
+    assert.equal(
+      (await db.query("select * from users where password is null")).rowCount,
+      1,
+    );
+    assert.equal(
+      (await db.query("select sum(quantity)::int n from allocations")).rows[0]
+        .n,
+      10,
+    );
+    assert.equal(
+      (await db.query("select * from history where action=$1", ["checkout"]))
+        .rowCount,
+      1,
+    );
+    await db.query("update assets set name='Local name' where tag='HW-7'");
+    const again = await migrateSnipe(db, commit);
+    assert.equal(again.assets, 0);
+    assert.equal(again.allocations, 0);
+    assert.equal(
+      (await db.query("select * from assets where name='Local name'")).rowCount,
+      1,
+    );
+    assert.equal((await db.query("select * from allocations")).rowCount, 7);
+    assert.equal(
+      (await db.query("select * from history where action=$1", ["checkout"]))
+        .rowCount,
+      1,
+    );
+    const [rows] = await source.query<RowDataPacket[]>(
+      "select name from " + prefix + "assets where id=70",
+    );
+    assert.equal(rows[0].name, "PC");
+    await source.query(
+      "insert into " + prefix + "components values (4,'RAM',1)",
+    );
+    await source.query(
+      "insert into " + prefix + "components_assets values (11,4,99,70)",
+    );
+    await assert.rejects(migrateSnipe(db, commit), /stock/);
+    assert.equal((await db.query("select * from assets")).rowCount, 7);
+  },
+);

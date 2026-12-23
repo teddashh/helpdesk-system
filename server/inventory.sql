@@ -1,5 +1,6 @@
 ALTER TABLE assets
     ADD COLUMN IF NOT EXISTS quantity integer NOT NULL DEFAULT 1 CHECK (quantity >= 0),
+    ADD COLUMN IF NOT EXISTS unavailable integer NOT NULL DEFAULT 0 CHECK (unavailable >= 0 AND unavailable <= quantity),
     ADD COLUMN IF NOT EXISTS last_audit timestamptz,
     ADD COLUMN IF NOT EXISTS next_audit date;
 CREATE TABLE IF NOT EXISTS allocations (
@@ -23,3 +24,4 @@ CREATE TABLE IF NOT EXISTS snipe_map (
     source_table text NOT NULL, source_id bigint NOT NULL,
     target_id integer NOT NULL, PRIMARY KEY(source_table,source_id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS snipe_person ON snipe_map(target_id) WHERE source_table='users';

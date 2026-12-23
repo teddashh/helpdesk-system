@@ -200,3 +200,67 @@ test("quantity, permanent distributions, license returns and asset links enforce
   );
   assert.equal((await call("/5")).json().location, "West");
 });
+
+test("equipment chains reject cycles and mixed assignments keep other target tags private", async (t) => {
+  const { call, cleanup } = await inventory();
+  t.after(cleanup);
+  for (const tag of ["TV", "PC"]) await call("", { tag, name: tag });
+  await call("", { tag: "SEAT", name: "Design", kind: "License", quantity: 4 });
+  assert.equal(
+    (await call("/1/checkout", { asset_id: 2, version: 1 })).statusCode,
+    200,
+  );
+  assert.equal(
+    (await call("/2/checkout", { asset_id: 1, version: 1 })).statusCode,
+    409,
+  );
+  assert.equal(
+    (await call("/3/checkout", { asset_id: 1, version: 1 })).statusCode,
+    200,
+  );
+  assert.equal(
+    (await call("/3/checkout", { user_id: 2, version: 2 })).statusCode,
+    200,
+  );
+  assert.equal((await call("/3", undefined, 2)).json().assigned_name, null);
+  assert.equal((await call("/1")).json().installed[0].tag, "SEAT");
+  assert.equal(
+    (
+      await call(
+        "/1",
+        { version: 2, details: { "intune.deviceName": "Forged" } },
+        1,
+        "PATCH",
+      )
+    ).statusCode,
+    400,
+  );
+});
+
+test("returned non-reassignable licenses never replenish the deployable balance", async (t) => {
+  const { call, cleanup } = await inventory();
+  t.after(cleanup);
+  assert.equal(
+    (
+      await call("", {
+        name: "Lifetime",
+        tag: "ONE",
+        kind: "License",
+        quantity: 2,
+        details: { reassignable: "0" },
+      })
+    ).statusCode,
+    201,
+  );
+  await call("/1/checkout", { user_id: 2, version: 1 });
+  assert.equal(
+    (await call("/1/checkin", { allocation_id: 1, version: 2 })).statusCode,
+    200,
+  );
+  assert.equal((await call("/1")).json().available, 1);
+  assert.equal(
+    (await call("/1/checkout", { user_id: 3, quantity: 2, version: 3 }))
+      .statusCode,
+    409,
+  );
+});

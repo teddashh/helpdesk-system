@@ -1,0 +1,73 @@
+# Import an inventory snapshot from Snipe-IT
+
+[繁體中文](#從-snipe-it-匯入資產)
+
+Use a restored copy of your MySQL or MariaDB database. Give the importer a dedicated read-only account with SELECT on the source schema. Use one source per PostgreSQL installation. Schedule a maintenance window for both preview and apply. Both runs lock inventory writes on the target. Neither run changes the source.
+
+## Before importing
+
+1. Start the application once to initialize PostgreSQL. Check that the target has no conflicting tags. Pause integrations that create assets, including Intune.
+2. Back up PostgreSQL to a restricted location. Test the restore in a separate installation.
+3. Check your schema against the [Snipe-IT migrations](https://github.com/grokability/snipe-it/tree/4e27ccee2afe3e5176ac801b5f4a07dd652be011/database/migrations). The importer reads available columns from the MySQL catalog and uses UTC for source dates. Confirm the source uses UTC.
+4. Set `SNIPE_MYSQL_URL` in your shell using a secret manager. Use the form `mysql://reader:password@db.example.org:3306/snipe?ssl=true`. URL-encode the credentials. Use a trusted CA and `ssl=true` for a remote server. The address must resolve from the application container.
+5. If you use a table prefix, export it as `SNIPE_PREFIX`. To import custom fields, set `SNIPE_CUSTOM_FIELDS` to a comma-separated allowlist of reviewed database column names, such as `_snipeit_cost_center_1`. Leave it empty for no custom fields. Check the actual data before including a column.
+
+## Preview and apply
+
+Run the following in the directory containing `compose.yaml`.
+
+```sh
+docker compose run --rm --no-deps -e SNIPE_MYSQL_URL -e SNIPE_PREFIX -e SNIPE_CUSTOM_FIELDS app npm run migrate
+```
+
+The preview runs the same queries as an import, then rolls back the target transaction. PostgreSQL sequences can advance. Review the JSON counts for users, inventory items, allocations, unavailable seats, historical events, skipped rows, orphan history and accepted custom fields. Compare them with the source. Resolve missing tables, ambiguous emails, duplicate tags or unresolved assignments on the restored copy.
+
+Run the next command only after verifying the preview and backup.
+
+```sh
+docker compose run --rm --no-deps -e SNIPE_MYSQL_URL -e SNIPE_PREFIX -e SNIPE_CUSTOM_FIELDS app npm run migrate -- --apply
+unset SNIPE_MYSQL_URL
+```
+
+For a local Node installation, build first and supply `DATABASE_URL` plus the source variables to `npm run migrate` or `npm run migrate -- --apply`.
+
+## What the importer keeps
+
+| Source | Target |
+| --- | --- |
+| `users` | Match existing accounts by lowercase email without changing privileges or passwords. Create passwordless requester records for other users. Missing or invalid email uses an address under `migration.invalid`. Deleted or deactivated users remain inactive. |
+| `assets`, `models`, `status_labels` | Preserve tags, serials, model, audit dates, status and source identifiers. Resolve category, manufacturer, location, company and supplier names from related tables. |
+| `licenses`, `license_seats` | Keep seat capacity, occupied user and device links, and unavailable seats. A license with `reassignable=0` retains returned seats as unavailable. |
+| `accessories`, `accessories_checkout` or `accessories_users` | Read both current and earlier checkout schemas. Match users, hardware or locations. |
+| `components`, `components_assets` | Preserve the installed quantity from `assigned_qty` per device. |
+| `consumables`, `consumables_users` | Keep distributed units. Consumable withdrawals are permanent. |
+| `action_logs`, `maintenances` or `asset_maintenances` | Append structured history for mapped inventory. Keep costs, dates and source references where present. |
+| `custom_fields` | Import selected unencrypted hardware fields into staff-only details. Encrypted fields and sensitive column names are excluded. |
+
+The importer skips soft-deleted inventory, passwords, license keys, file attachments, free-form notes, role grants, custom field validation rules and application settings. The target has its own IDs and permissions. Preserve your original backup for records outside this mapping.
+
+## Verify and recover
+
+Use this query on the target to compare stock by kind. Inspect a user checkout, device checkout, location checkout, license, component and audit timeline in the application. Run preview again against the same snapshot. New records should be zero.
+
+```sql
+SELECT a.kind, count(*) AS items, sum(a.quantity) AS total,
+       sum(a.unavailable) AS unavailable, sum(coalesce(l.issued, 0)) AS issued
+FROM assets a
+LEFT JOIN (SELECT asset_id, sum(quantity) AS issued FROM allocations GROUP BY asset_id) l
+ON l.asset_id = a.id
+GROUP BY a.kind;
+```
+
+`snipe_map` records source table and ID pairs. Replays skip recorded pairs and preserve local edits. Changes or deletions at the source require reconciliation before cutover. Failed imports roll back the target transaction. To reverse a committed import, restore the verified PostgreSQL backup in an isolated environment before redirecting users.
+
+## 從 Snipe-IT 匯入資產
+
+1. 先在隔離環境還原 Snipe-IT 的 MySQL 或 MariaDB 備份。使用唯讀帳號，確認來源時區為 UTC，並核對上表列出的欄位與關聯。每個目標資料庫只能對應一個來源。
+2. 啟動應用程式建立資料表後，備份 PostgreSQL 並驗證還原。暫停 Intune 等會新增資產的服務。預演和正式匯入都會鎖住目標資產寫入，請安排維護時段。
+3. 透過安全的環境變數設定 `SNIPE_MYSQL_URL`。遠端連線使用 `?ssl=true`。如有資料表前綴，設定 `SNIPE_PREFIX`。只將已審核的自訂欄位名稱加入 `SNIPE_CUSTOM_FIELDS`，使用逗號分隔。
+4. 執行上方第一個 Docker 指令預演。工具會回滾 PostgreSQL 交易，但序號可能前進。核對各類資產、借用數量、停用授權席次及歷史筆數。修正重複資產標籤、重複電子郵件或找不到的配發對象。
+5. 核對備份和結果後，才執行包含 `--apply` 的指令。使用上方查詢比對庫存，再到介面確認使用者、設備、地點、組件、授權與盤點紀錄。
+6. 同一份快照重跑時，工具以 `snipe_map` 略過已建立的對應，保留本地修改。來源後續異動和刪除需另行核對。若需撤銷已完成的匯入，先在隔離環境還原 PostgreSQL 備份，再切換服務。
+
+新帳號預設無密碼，由管理員設定。原有帳號依電子郵件比對，權限不變。已刪除的資產、密碼、產品金鑰、加密欄位、附件、自由文字備註、權限及系統設定均不會複製。請保留原始備份。

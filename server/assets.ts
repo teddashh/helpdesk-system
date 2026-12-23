@@ -25,7 +25,18 @@ const writable = z.strictObject({
   location: text,
   quantity,
   status: z.enum(["Ready", "Pending", "Repair", "Retired"]),
-  details: z.record(z.string().trim().min(1).max(128), z.string().max(4000)),
+  details: z.record(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .refine(
+        (key) => !/^(intune\.|source_(id|table)$)/i.test(key),
+        "Reserved inventory source field",
+      ),
+    z.string().max(4000),
+  ),
 });
 const create = writable.extend({
   kind: kinds.default("Hardware"),
@@ -62,10 +73,10 @@ function checkQuantity(kind: string, value: number) {
 }
 
 const selectAssets = `
-SELECT a.id,a.tag,a.name,a.serial,a.model,a.category,a.location,a.kind,a.status,a.quantity,a.assigned_to,
+SELECT a.id,a.tag,a.name,a.serial,a.model,a.category,a.location,a.kind,a.status,a.quantity,a.unavailable,a.assigned_to,
  a.version,a.updated_at,a.last_audit,a.next_audit::text,
- (a.quantity-coalesce(q.assigned,0))::int AS available,
- coalesce(u.name,q.asset_tag,q.site) AS assigned_name
+ (a.quantity-a.unavailable-coalesce(q.assigned,0))::int AS available,
+ case when $1::integer is null then coalesce(u.name,q.asset_tag,q.site) else u.name end AS assigned_name
 FROM assets a LEFT JOIN users u ON u.id=a.assigned_to
 LEFT JOIN LATERAL(
  SELECT sum(l.quantity) AS assigned, max(target.tag) AS asset_tag, max(l.target_location) AS site,
@@ -80,6 +91,7 @@ interface Stock {
   quantity: number;
   status: string;
   used: number;
+  unavailable: number;
 }
 async function change(
   db: Pool,
@@ -93,7 +105,7 @@ async function change(
   return transaction(db, async (tx) => {
     if (graphChange) await tx.query("select pg_advisory_xact_lock(739403)");
     const current = await tx.query<Stock>(
-      "select id,version,kind,quantity,status from assets where id=$1 for update",
+      "select id,version,kind,quantity,status,unavailable from assets where id=$1 for update",
       [item],
     );
     const stock = current.rows[0];
@@ -129,7 +141,7 @@ async function assign(
     fail(400, "Choose one assignee other than this asset");
   if (
     !["Ready", "Deployed"].includes(stock.status) ||
-    quantity > stock.quantity - stock.used
+    quantity > stock.quantity - stock.used - stock.unavailable
   )
     fail(409, "Not enough deployable stock");
   if (
@@ -222,8 +234,19 @@ export function assetRoutes(app: FastifyInstance, db: Pool) {
         ? {}
         : (await tx.query("select details from assets where id=$1", [item]))
             .rows[0].details;
+      const installed = who
+        ? []
+        : (
+            await tx.query(
+              `select a.id,a.tag,a.name,a.kind,sum(l.quantity)::int as quantity
+      from allocations l join assets a on a.id=l.asset_id
+      where l.target_asset_id=$1 group by a.id order by a.tag`,
+              [item],
+            )
+          ).rows;
       return {
         ...asset,
+        installed,
         details,
         allocations: allocations.rows,
         tickets: tickets.rows,
@@ -281,10 +304,10 @@ export function assetRoutes(app: FastifyInstance, db: Pool) {
     return change(db, request, version, "Updated", async (tx, stock) => {
       if (edits.quantity !== undefined) {
         checkQuantity(stock.kind, edits.quantity);
-        if (edits.quantity < stock.used)
+        if (edits.quantity < stock.used + stock.unavailable)
           fail(409, "Quantity is less than the current allocations");
       }
-      if (edits.status && stock.used)
+      if (edits.status && edits.status !== stock.status && stock.used)
         fail(409, "Check in assigned items before changing status");
       if (
         edits.status === "Retired" &&
@@ -350,9 +373,14 @@ export function assetRoutes(app: FastifyInstance, db: Pool) {
             "update allocations set quantity=quantity-$2 where id=$1",
             [allocation.id, returned],
           );
+        if (stock.kind === "License")
+          await tx.query(
+            "update assets set unavailable=unavailable+$2 where id=$1 and lower(details->>'reassignable') in ('0','false','no')",
+            [stock.id, returned],
+          );
         if (returned === stock.used)
           await tx.query(
-            "update assets set status='Ready',assigned_to=null where id=$1",
+            "update assets set status=case when status='Deployed' then 'Ready' else status end,assigned_to=null where id=$1",
             [stock.id],
           );
         return {

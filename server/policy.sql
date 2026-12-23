@@ -46,7 +46,7 @@ BEGIN
  IF TG_OP='INSERT' AND new.reply_due IS NOT NULL THEN RETURN new; END IF;
  SELECT * INTO c FROM office_calendar;
  IF TG_OP='INSERT' THEN
-  SELECT * INTO rule FROM desk_rules WHERE event='created' AND strpos(lower(new.subject||' '||new.category),lower(contains))>0 ORDER BY id LIMIT 1;
+  SELECT * INTO rule FROM desk_rules WHERE current_setting('relay.importing',true) IS DISTINCT FROM 'on' AND event='created' AND strpos(lower(new.subject||' '||new.category),lower(contains))>0 ORDER BY id LIMIT 1;
   IF FOUND THEN
    new.assignee_id:=coalesce(new.assignee_id,rule_owner(rule.owner,rule.team));
    new.priority:=coalesce(rule.priority,new.priority);
@@ -71,7 +71,7 @@ CREATE OR REPLACE FUNCTION desk_response() RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
  IF NOT new.internal THEN
   UPDATE tickets SET first_reply=new.created_at WHERE id=new.ticket_id AND first_reply IS NULL AND requester_id<>new.author_id AND EXISTS(SELECT 1 FROM users WHERE id=new.author_id AND role<>'requester');
-  UPDATE tickets SET status='Open',version=version+1,updated_at=now() WHERE id=new.ticket_id AND requester_id=new.author_id AND status='Pending' AND merged_into IS NULL;
+  UPDATE tickets SET status='Open',version=version+1,updated_at=now() WHERE id=new.ticket_id AND requester_id=new.author_id AND status='Pending' AND merged_into IS NULL AND current_setting('relay.importing',true) IS DISTINCT FROM 'on';
  END IF;
  RETURN new;
 END $$;

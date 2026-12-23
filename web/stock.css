@@ -20,3 +20,10 @@
 .stock-tabs > button:hover {
   background: var(--blue);
 }
+.stock-finance > summary {
+  color: var(--action);
+  padding-block: 8px;
+}
+.stock-finance > div {
+  padding-top: 8px;
+}

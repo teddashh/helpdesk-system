@@ -1,3 +1,9 @@
+import {
+  AssetValue,
+  FinanceFields,
+  financeKeys,
+  StockReport,
+} from "./stock-reports.js";
 import { ModelFields, Catalog, type CatalogData } from "./stock-catalog.js";
 import { AssetFiles } from "./stock-files.js";
 import { Maintenance } from "./stock-service.js";
@@ -122,7 +128,7 @@ function AssetForm({
   );
   const extra = custom.filter(
     (f) =>
-      !["supplier", "manufacturer"].includes(f.key) &&
+      !["supplier", "manufacturer", ...financeKeys].includes(f.key) &&
       !model?.fields.some((spec) => spec.name === f.key),
   );
   const [counter, setCounter] = useState(custom.length);
@@ -134,7 +140,10 @@ function AssetForm({
           text(data, "value" + f.id),
         ]);
         customEntries.push(
-          ...["supplier", "manufacturer"].map((k) => [k, text(data, k)]),
+          ...["supplier", "manufacturer", ...financeKeys].map((k) => [
+            k,
+            text(data, k),
+          ]),
           ...(model?.fields.map((spec, i) => [
             spec.name,
             text(data, "model_field_" + i),
@@ -257,6 +266,7 @@ function AssetForm({
         )}
       </div>
       {catalog.notice}
+      <FinanceFields details={asset?.details} />
       <ModelFields
         catalog={catalog.value}
         model={model}
@@ -639,6 +649,11 @@ function AssetList({ params }: { params: URLSearchParams }) {
         title={staff ? t("Assets", "資產管理") : t("My assets", "我的資產")}
       >
         {staff && (
+          <a href="#assets?view=reports" className="button">
+            {t("Reports & alerts", "報表與提醒")}
+          </a>
+        )}
+        {staff && (
           <a className="button" href="#assets?view=catalog">
             {t("Asset directory", "資產名錄")}
           </a>
@@ -947,6 +962,7 @@ function Detail({ id }: { id: number }) {
   const [tab, selectTab] = useState("overview");
   const groups = [
     ["overview", t("Overview", "總覽")],
+    ["value", t("Lifecycle", "生命週期")],
     ["maintenance", t("Maintenance", "維修保養")],
     ["files", t("Files", "附件")],
     ["audit", t("Audits", "盤點")],
@@ -975,6 +991,7 @@ function Detail({ id }: { id: number }) {
       )}
       <div className="split">
         <div className="stack">
+          {staff && tab === "value" && <AssetValue id={id} />}
           {staff && tab === "maintenance" && <Maintenance asset={asset} />}
           {staff && tab === "files" && <AssetFiles asset={asset} />}
           {staff && (tab === "activity" || tab === "audit") && (
@@ -1224,6 +1241,7 @@ export function Inventory({
       </>
     );
   if (id) return <Detail id={Number(id)} />;
+  if (staff && params.get("view") === "reports") return <StockReport />;
   if (staff && params.get("view") === "catalog")
     return (
       <>

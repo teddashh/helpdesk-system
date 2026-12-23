@@ -1,3 +1,4 @@
+import { reportRoutes } from "./stock-reports.js";
 import { catalogRoutes, validateModel } from "./stock-catalog.js";
 import { fileRoutes } from "./stock-files.js";
 import { maintenanceRoutes } from "./stock-service.js";
@@ -196,6 +197,7 @@ export async function assign(
 }
 
 export function assetRoutes(app: FastifyInstance, db: Pool) {
+  reportRoutes(app, db);
   catalogRoutes(app, db);
   fileRoutes(app, db);
   maintenanceRoutes(app, db);

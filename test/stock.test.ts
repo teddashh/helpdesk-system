@@ -159,3 +159,65 @@ test("catalog controls required fieldsets and referenced names without breaking 
   assert.equal((await call("/catalog", edit)).statusCode, 409);
   assert.equal((await call("/catalog")).json().entries.length, 2);
 });
+test("stock reports use month-based straight-line values, alert windows, safe parsing and staff scope", async (t) => {
+  const { call, cleanup, db } = await inventory();
+  t.after(cleanup);
+  const device = {
+    name: "Workstation",
+    tag: "A5",
+    details: {
+      purchase_date: "2010-01-01",
+      asset_eol_date: "2016-02-01",
+      depreciation_months: "48",
+      purchase_cost: "1250.80",
+      residual_value: "50.35",
+      warranty_months: "12",
+    },
+  };
+  assert.equal((await call("", device)).statusCode, 201);
+  assert.equal((await call("/reports", undefined, 2)).statusCode, 403);
+  assert.equal(
+    (await call("", { ...device, tag: "B1", details: { purchase_cost: "-2" } }))
+      .statusCode,
+    400,
+  );
+  await db.query(
+    "insert into assets(name,tag,details) values('Invalid import','Z1',$1)",
+    [
+      {
+        warranty_months: "oops",
+        purchase_date: "2016-02-31",
+        purchase_cost: "oops",
+      },
+    ],
+  );
+  await call("", {
+    name: "Office",
+    tag: "F2",
+    kind: "License",
+    details: { expiration_date: "2020-01-01", min_amt: "1" },
+  });
+  await call("/1/maintenance", {
+    version: 1,
+    name: "Display",
+    type: "Repair",
+    cost: "4.99",
+    start_date: "2021-06-01",
+  });
+  const r = await call("/reports");
+  assert.equal(r.statusCode, 200, r.body);
+  const { summary, alerts } = r.json();
+  const hardware = summary.find((s: { kind: string }) => s.kind === "Hardware");
+  assert.equal(Number(hardware.value), 50.35);
+  assert.equal(Number(hardware.maintenance), 4.99);
+  assert.deepEqual(alerts.map((a: { reason: string }) => a.reason).sort(), [
+    "eol",
+    "expiry",
+    "stock",
+    "warranty",
+  ]);
+  const detail = await call("/1/value");
+  assert.equal(detail.statusCode, 200);
+  assert.equal(detail.json().warranty, "2011-01-01");
+  assert.equal(Number(detail.json().value), 50.35);
+});

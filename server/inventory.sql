@@ -55,3 +55,36 @@ CREATE TABLE IF NOT EXISTS stock_catalog(
  version int NOT NULL DEFAULT 1,
  UNIQUE(kind,name)
 );
+CREATE OR REPLACE FUNCTION stock_date(raw text) RETURNS date
+ LANGUAGE sql STABLE STRICT AS $$
+ SELECT CASE WHEN left(raw,10) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+   AND pg_input_is_valid(left(raw,10),'date') THEN left(raw,10)::date END
+$$;
+CREATE OR REPLACE FUNCTION stock_amount(raw text) RETURNS numeric
+ LANGUAGE sql IMMUTABLE STRICT AS $$
+ SELECT CASE WHEN raw ~ '^[0-9]{1,16}([.][0-9]{1,6})?$' THEN raw::numeric END
+$$;
+CREATE OR REPLACE VIEW stock_lifecycle AS
+WITH base AS (
+ SELECT a.id,a.tag,a.kind,a.name,a.status,a.next_audit,a.category,a.location,
+  a.quantity,a.quantity-a.unavailable-coalesce(issued.qty,0) as available,
+  stock_date(a.details->>'purchase_date') as purchased,
+  stock_amount(a.details->>'purchase_cost') as cost,
+  stock_amount(a.details->>'depreciation_months') as life,
+  coalesce(stock_amount(a.details->>'residual_value'),0) as residual,
+  stock_amount(a.details->>'min_amt') as threshold,
+  stock_amount(a.details->>'warranty_months') as warranty_months,
+  coalesce(stock_date(a.details->>'asset_eol_date'),stock_date(a.details->>'eol_date')) as eol,
+  stock_date(a.details->>'expiration_date') as expiry,
+  coalesce(service.cost,0) as maintenance,service.due as service_due,issued.due as return_due
+ FROM assets a
+ LEFT JOIN (SELECT asset_id,sum(quantity) qty,min(due_at) due FROM allocations GROUP BY asset_id) issued ON issued.asset_id=a.id
+ LEFT JOIN (SELECT asset_id,sum(stock_amount(data->>'cost')) cost,min(stock_date(data->>'expected_completion_date')) FILTER (WHERE stock_date(data->>'completed_at') IS NULL) due FROM work_orders
+ WHERE coalesce(data->>'archived','false')<>'true' GROUP BY asset_id) service ON service.asset_id=a.id
+), age_months AS (
+ SELECT *,extract(year from age(current_date,purchased))*12+extract(month from age(current_date,purchased)) as months FROM base
+)
+SELECT *,CASE WHEN warranty_months BETWEEN 1 AND 1200 THEN (purchased + make_interval(months=>warranty_months::int))::date END as warranty,
+ CASE WHEN life>0 AND purchased IS NOT NULL AND residual<=cost
+ THEN round(cost-(cost-residual)*greatest(0,least(months,life))/life,2)
+ ELSE cost END AS value FROM age_months;

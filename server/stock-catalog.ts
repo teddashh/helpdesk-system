@@ -1,3 +1,4 @@
+import { validateFinance } from "./stock-reports.js";
 import type { Pool, PoolClient } from "pg";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -10,7 +11,7 @@ const field = z.strictObject({
     .max(128)
     .refine(
       (k) =>
-        !/^(source_id$|source_table$|intune\.|__proto__$|constructor$|prototype$|supplier$|manufacturer$)/i.test(
+        !/^(source_id$|source_table$|intune\.|__proto__$|constructor$|prototype$|supplier$|manufacturer$|purchase_cost$|purchase_date$|depreciation_months$|warranty_months$|expiration_date$|asset_eol_date$|min_amt$|residual_value$)/i.test(
           k,
         ),
     ),
@@ -37,6 +38,7 @@ export async function validateModel(
   details: Record<string, string>,
   old?: { model: string | null; details: Record<string, string> },
 ) {
+  validateFinance(details, old?.details);
   const definition = (
     await tx.query<Entry>(
       "select fields,archived,maker from stock_catalog where kind='Model' and name=$1 for share",

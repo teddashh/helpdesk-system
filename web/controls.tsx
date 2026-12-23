@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { text, Pagination } from "./ui.js";
-import { Form, api, date, t, useData } from "./ui.js";
+import type { Settings } from "./models.js";
+import { text, Pagination, Form, api, date, t, useData } from "./ui.js";
 type Snapshot = {
+  totals: { incoming: number; outgoing: number; reports: number };
   inbound: boolean;
   smtp: boolean;
   mailIssues: {
@@ -36,26 +37,41 @@ type Snapshot = {
   }[];
   failed: { id: number; ticket_id: number; reason: string }[];
 };
-export function Controls() {
-  const { value, notice } = useData<Snapshot>("admin/sync");
+export function Controls({
+  integrations,
+}: {
+  integrations: Settings["integrations"];
+}) {
+  const [incoming, mailPage] = useState(1),
+    [outgoing, retryPage] = useState(1),
+    [reports, runPage] = useState(1);
+  const size = 10;
+  const { value, notice } = useData<Snapshot>(
+    `admin/sync?incoming=${incoming}&outgoing=${outgoing}&reports=${reports}&size=${size}`,
+  );
   if (!value) return notice;
   return (
     <section className="panel stack pad">
       {notice}
       <h2>{t("Delivery and synchronization", "投遞與同步")}</h2>
-      <div>
-        {t("Incoming email", "郵件收件")} ·{" "}
-        {value.inbound ? t("Enabled", "啟用") : t("Off", "停用")}
-      </div>
-      <div>
-        {t("Outgoing email", "郵件寄送")} ·{" "}
-        {value.smtp ? t("Enabled", "啟用") : t("Off", "停用")}
+      <div className="row">
+        <span>
+          {t("Incoming email", "郵件收件")} ·{" "}
+          {value.inbound ? t("Enabled", "啟用") : t("Off", "停用")}
+        </span>
+        <span>
+          {t("Outgoing email", "郵件寄送")} ·{" "}
+          {value.smtp ? t("Enabled", "啟用") : t("Off", "停用")}
+        </span>
+        <span>
+          {t("Undelivered messages", "未投遞訊息")} · {value.totals.outgoing}
+        </span>
       </div>
       <RequesterReviews />
-      {value.mailIssues.length > 0 && (
-        <details>
+      {(value.totals.incoming > 0 || incoming > 1) && (
+        <details open className="mail-issues">
           <summary>
-            {t("Mailbox exceptions", "信件異常")} ({value.mailIssues.length})
+            {t("Mailbox exceptions", "信件異常")} ({value.totals.incoming})
           </summary>
           {value.mailIssues.map((job) => (
             <div key={job.id} className="bar">
@@ -74,107 +90,153 @@ export function Controls() {
               )}
             </div>
           ))}
+          <Pagination
+            page={incoming}
+            size={size}
+            total={value.totals.incoming}
+            go={mailPage}
+            compact
+          />
         </details>
       )}
-      {value.failed.map((job) => (
-        <div key={job.id} className="bar">
-          <a href={"#tickets/" + job.ticket_id}>
-            {job.reason} #{job.ticket_id}
-          </a>
-          <Form
-            onSave={async () => {
-              await api("admin/retry", "POST", { id: job.id });
-            }}
-          >
-            <button type="submit">{t("Retry notification", "重試通知")}</button>
-          </Form>
-        </div>
-      ))}
-      {value.controls.map((c) => (
-        <div key={c.name} className="bar">
-          <span>
-            <strong>{c.name}</strong> ·{" "}
-            {c.paused
-              ? t("Paused", "暫停")
-              : c.pending
-                ? t("Queued", "排隊中")
-                : c.state}
-          </span>
-          {c.state !== "disabled" && (
-            <div className="row">
+      {(value.totals.outgoing > 0 || outgoing > 1) && (
+        <details open>
+          <summary>
+            {t("Failed deliveries", "投遞失敗")} ({value.totals.outgoing})
+          </summary>
+          {value.failed.map((job) => (
+            <div key={job.id} className="bar">
+              <a href={"#tickets/" + job.ticket_id}>
+                {job.reason} #{job.ticket_id}
+              </a>
               <Form
                 onSave={async () => {
-                  await api("admin/sync", "POST", {
-                    name: c.name,
-                    action: c.paused ? "resume" : "pause",
-                  });
+                  await api("admin/retry", "POST", { id: job.id });
                 }}
               >
                 <button type="submit">
-                  {c.paused ? t("Resume", "繼續") : t("Pause", "暫停")}
-                </button>
-              </Form>
-              <Form
-                onSave={async () => {
-                  await api("admin/sync", "POST", {
-                    name: c.name,
-                    action: "run",
-                  });
-                }}
-              >
-                <button type="submit" disabled={c.paused || c.pending}>
-                  {t("Run now", "立即執行")}
+                  {t("Retry notification", "重試通知")}
                 </button>
               </Form>
             </div>
+          ))}
+          <Pagination
+            page={outgoing}
+            size={size}
+            total={value.totals.outgoing}
+            go={retryPage}
+            compact
+          />
+        </details>
+      )}
+      <h3>{t("Connectors", "連接器")}</h3>
+      {!integrations.length && (
+        <p>
+          {t(
+            "No connector has reported yet. Check the worker configuration before starting an import.",
+            "尚未收到連接器報告。開始匯入前請核對背景服務設定。",
           )}
-        </div>
-      ))}
-      {!!value.runs.length && (
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                {t(
-                  "Source,Time,Mode,State,Read,New,Changed,Sent,Conflicts",
-                  "來源,時間,模式,狀態,讀取,新增,更新,送出,衝突",
-                )
-                  .split(",")
-                  .map((k) => (
-                    <th key={k}>{k}</th>
-                  ))}
-              </tr>
-            </thead>
-            <tbody>
-              {value.runs.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.name}</td>
-                  <td>{date(r.created_at)}</td>
-                  <td>{r.mode}</td>
-                  <td>
-                    {r.state} {r.summary.error}
-                  </td>
-                  <td>{r.summary.read}</td>
-                  <td>{r.summary.created}</td>
-                  <td>{r.summary.updated}</td>
-                  <td>{r.summary.exported}</td>
-                  <td>
-                    {r.summary.totalConflicts ? (
-                      <details>
-                        <summary>{r.summary.totalConflicts}</summary>
-                        {r.summary.conflicts.map((v, i) => (
-                          <p key={i}>{v}</p>
-                        ))}
-                      </details>
-                    ) : (
-                      0
-                    )}
-                  </td>
+        </p>
+      )}
+      {integrations.map((i) => {
+        const c = value.controls.find((entry) => entry.name === i.name);
+        return (
+          <div key={i.name} className="bar">
+            <div>
+              <strong>{i.name}</strong> ·{" "}
+              {c?.paused
+                ? t("Paused", "暫停")
+                : c?.pending
+                  ? t("Queued", "排隊中")
+                  : i.state}
+              <p>{i.message}</p>
+              <small>{date(i.updated_at)}</small>
+            </div>
+            {c && c.state !== "disabled" && (
+              <div className="row">
+                <Form
+                  onSave={async () => {
+                    await api("admin/sync", "POST", {
+                      name: c.name,
+                      action: c.paused ? "resume" : "pause",
+                    });
+                  }}
+                >
+                  <button type="submit">
+                    {c.paused ? t("Resume", "繼續") : t("Pause", "暫停")}
+                  </button>
+                </Form>
+                <Form
+                  onSave={async () => {
+                    await api("admin/sync", "POST", {
+                      name: c.name,
+                      action: "run",
+                    });
+                  }}
+                >
+                  <button type="submit" disabled={c.paused || c.pending}>
+                    {t("Run now", "立即執行")}
+                  </button>
+                </Form>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {(value.totals.reports > 0 || reports > 1) && (
+        <section>
+          <h3>{t("Sync history", "同步紀錄")}</h3>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  {t(
+                    "Source,Time,Mode,State,Read,New,Changed,Sent,Conflicts",
+                    "來源,時間,模式,狀態,讀取,新增,更新,送出,衝突",
+                  )
+                    .split(",")
+                    .map((k) => (
+                      <th key={k}>{k}</th>
+                    ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {value.runs.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.name}</td>
+                    <td>{date(r.created_at)}</td>
+                    <td>{r.mode}</td>
+                    <td>
+                      {r.state} {r.summary.error}
+                    </td>
+                    <td>{r.summary.read}</td>
+                    <td>{r.summary.created}</td>
+                    <td>{r.summary.updated}</td>
+                    <td>{r.summary.exported}</td>
+                    <td>
+                      {r.summary.totalConflicts ? (
+                        <details>
+                          <summary>{r.summary.totalConflicts}</summary>
+                          {r.summary.conflicts.map((v, i) => (
+                            <p key={i}>{v}</p>
+                          ))}
+                        </details>
+                      ) : (
+                        0
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={reports}
+            size={size}
+            total={value.totals.reports}
+            go={runPage}
+          />
+        </section>
       )}
     </section>
   );
@@ -199,7 +261,7 @@ function RequesterReviews() {
   );
   if (!value || (!value.total && page === 1)) return notice;
   return (
-    <details className="review-list">
+    <details className="review-list" open={page > 1}>
       <summary>
         {t("SharePoint requester review", "核對 SharePoint 申請人")} (
         {value.total})

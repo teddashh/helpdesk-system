@@ -16,7 +16,6 @@ import {
   Badge,
   date,
   Dialog,
-  Empty,
   Form,
   Heading,
   label,
@@ -714,34 +713,8 @@ function ServiceSettings({ sla }: { sla: boolean }) {
             </a>
           </section>
         ) : (
-          <section className="panel">
-            <div className="bar">
-              <h2>{t("Integrations", "整合服務")}</h2>
-            </div>
-            <dl>
-              <dt>{t("Email delivery", "郵件寄送")}</dt>
-              <dd>
-                <Badge value={value.smtp ? "Active" : "Disabled"} />
-              </dd>
-              <dt>{t("Undelivered messages", "未投遞訊息")}</dt>
-              <dd>{value.failed}</dd>
-            </dl>
-            {value.integrations.length ? (
-              value.integrations.map((i) => (
-                <article className="entry" key={i.name}>
-                  <strong>{i.name}</strong>
-                  <p>
-                    {i.state} · {i.message}
-                  </p>
-                  <small>{date(i.updated_at)}</small>
-                </article>
-              ))
-            ) : (
-              <Empty>{t("No sync reports yet.", "尚無同步報告。")}</Empty>
-            )}
-          </section>
+          <Controls integrations={value.integrations} />
         ))}
-      {!sla && <Controls />}
     </>
   );
 }

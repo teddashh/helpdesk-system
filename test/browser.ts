@@ -358,6 +358,11 @@ try {
             schema +
             ".support_identity_reviews(scope,item_id,field,lookup_id) values ('site/list','43','CustomerLookupId','20')",
         );
+        await db.query(
+          "insert into " +
+            schema +
+            ".mailbox_jobs(scope,remote_id,received_at,state,attempts,reason) select 'local',n,now(),'failed',8,'Failure for job '||n from generate_series(1,11) n",
+        );
         await page.reload();
         const reviews = page.locator(".review-list");
         await reviews.locator("summary").first().click();
@@ -375,6 +380,12 @@ try {
         await reviews
           .getByRole("button", { name: "Confirm requester" })
           .waitFor();
+        const exceptions = page.locator(".mail-issues");
+        await exceptions.getByLabel("Next page").click();
+        await exceptions.getByText(/Failure for job 1 /).waitFor();
+        await exceptions.getByRole("button", { name: "Retry intake" }).click();
+        await exceptions.getByText("Mailbox exceptions (10)").waitFor();
+        await exceptions.getByText(/Failure for job 11 /).waitFor();
       }
       await page.locator('a[href="#settings/assistant"]').click();
       await page.getByLabel("Monthly calls per person").fill(String(width));

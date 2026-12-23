@@ -36,6 +36,8 @@ const password = t("Password", "密碼");
 
 export function Articles() {
   const staff = useStaff();
+  const { value: access } = useData<{ knowledge: boolean }>("portal/access");
+  const editable = staff && access?.knowledge;
   const { value, notice } = useData<Article[]>("articles");
   const [query, search] = useState("");
   const [editing, open] = useState<Article | "new" | null>(null);
@@ -48,7 +50,7 @@ export function Articles() {
   return (
     <>
       <Heading title={t("Knowledge base", "知識庫")}>
-        {staff && (
+        {editable && (
           <button className="primary" onClick={() => open("new")}>
             <Plus />
             {create}
@@ -82,7 +84,7 @@ export function Articles() {
                   <p className="prose">{row.body}</p>
                   <div className="bar">
                     <small>{date(row.created_at)}</small>
-                    {staff && (
+                    {editable && (
                       <div className="row">
                         <button onClick={() => open(row)}>
                           <Pencil />

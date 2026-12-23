@@ -1,0 +1,43 @@
+.portal-tabs,
+.portal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.portal-tabs {
+  border-bottom: 1px solid var(--line);
+}
+.portal-tabs a {
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 3px solid transparent;
+}
+.portal-tabs a[aria-current] {
+  color: var(--action);
+  border-color: currentColor;
+}
+fieldset.portal-matrix {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(5, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.portal-matrix small {
+  display: block;
+}
+.portal-matrix label {
+  font-size: var(--small);
+}
+@media (max-width: 1100px) {
+  fieldset.portal-matrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .portal-matrix div {
+    grid-column: 1/-1;
+  }
+  .portal-tabs a {
+    min-height: 44px;
+  }
+}

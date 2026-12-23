@@ -1,3 +1,4 @@
+import { portalRoutes, allow } from "./portal.js";
 import { z } from "zod";
 import type { Pool } from "pg";
 import type { FastifyInstance } from "fastify";
@@ -10,6 +11,7 @@ const article = z.strictObject({
   internal: z.boolean(),
 });
 export function settingsRoutes(app: FastifyInstance, db: Pool) {
+  portalRoutes(app, db);
   app.get("/api/admin", async (req) => {
     admin(req);
     return {
@@ -57,6 +59,7 @@ export function settingsRoutes(app: FastifyInstance, db: Pool) {
       url: "/api/articles" + (method === "POST" ? "" : "/:id"),
       handler: async (req) => {
         staff(req);
+        await allow(db, req, "knowledge");
         const data = method === "DELETE" ? null : article.parse(req.body);
         return transaction(db, async (tx) => {
           const result =

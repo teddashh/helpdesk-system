@@ -31,6 +31,9 @@ export async function migrate(db: Pool) {
     await tx.query(
       await readFile(new URL("./inventory.sql", import.meta.url), "utf8"),
     );
+    await tx.query(
+      await readFile(new URL("./portal.sql", import.meta.url), "utf8"),
+    );
   });
 }
 export function fail(statusCode: number, message: string): never {

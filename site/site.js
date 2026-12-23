@@ -2,6 +2,22 @@ const find = (selector) => document.querySelector(selector);
 let zh = false;
 const steps = document.querySelectorAll("[data-key]");
 const captions = {
+  inbox: [
+    "Read the thread and check the requester’s other equipment without leaving the queue.",
+    "在收件匣同時查看對話、申請人歷史與配發設備。",
+  ],
+  portal: [
+    "Publish request forms and review equipment approvals and receipts.",
+    "發布申請表單，核對設備核准及簽收。",
+  ],
+  policy: [
+    "Route tickets, set working hours and escalate overdue cases.",
+    "設定分派、上班時段及逾時升級。",
+  ],
+  reports: [
+    "Review response targets, staff workloads and equipment failures.",
+    "檢視回覆時限、客服負載及設備故障。",
+  ],
   queue: [
     "Ticket #6 links a display problem to IT-2406.",
     "工單 #6 的螢幕問題與設備 IT-2406 相關。",

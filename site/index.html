@@ -30,8 +30,8 @@
     <main>
       <section class="hero">
         <div class="intro">
-          <small data-zh="自行部署 · MIT 授權 · v0.1.0"
-            >SELF-HOSTED · MIT LICENSE · v0.1.0</small
+          <small data-zh="自行部署 · MIT 授權 · main"
+            >SELF-HOSTED · MIT LICENSE · main</small
           >
           <h1>
             <span data-zh="從一張工單">From ticket</span><br /><em
@@ -54,15 +54,19 @@
             <button data-key="queue" aria-pressed="true" data-zh="工單佇列">
               Queue
             </button>
+            <button data-key="inbox" data-zh="收件匣">Inbox</button>
             <button data-key="conversation" data-zh="對話">Conversation</button>
             <button data-key="device" data-zh="設備履歷">Device</button>
             <button data-key="inventory" data-zh="庫存">Inventory</button>
+            <button data-key="portal" data-zh="服務入口">Portal</button>
+            <button data-key="policy" data-zh="自動化">Automation</button>
+            <button data-key="reports" data-zh="報表">Reports</button>
           </div>
           <a id="zoom" href="./queue-en.png" target="_blank" rel="noopener"
             ><img
               id="screen"
-              width="1344"
-              height="820"
+              width="1440"
+              height="900"
               src="./queue-en.png"
               alt="Ticket queue"
           /></a>
@@ -78,6 +82,37 @@
             >
           </div>
         </div>
+      </section>
+      <section id="workflow">
+        <small data-zh="日常操作">DAILY WORK</small>
+        <h2 data-zh="從設備申請到故障處理">From equipment request to repair</h2>
+        <p
+          data-zh="員工填寫服務表單、申請設備並在核准後簽收。客服從收件匣查看領用紀錄與工單，批次接單、分拆或合併案件、使用巨集並協作。"
+        >
+          Employees submit service forms and sign for approved equipment. Agents
+          can check custody in the inbox, take several tickets at once, split or
+          merge cases and reply with macros.
+        </p>
+        <p
+          data-zh="管理員設定權限、分派、上班時段及逾時升級，檢視滿意度和工作量。資產人員可管理授權席位、維修、文件、保固及折舊，批次盤點並下載 CSV。"
+        >
+          Set permissions, routing, office hours and escalations. Review
+          satisfaction and workload. Track license seats, maintenance,
+          documents, warranties and depreciation. Audit inventory in batches and
+          export CSV.
+        </p>
+        <p
+          data-zh="一萬筆資料取 25 筆的本機 HTTP 中位數為工單 7.79 毫秒、資產 9.37 毫秒。每項預熱 10 次後測量 100 次。"
+        >
+          With 10,000 rows and 25 per page, median local HTTP time was 7.79 ms
+          for tickets and 9.37 ms for assets. Each endpoint ran 100 times after
+          ten warm-ups.
+        </p>
+        <a
+          href="https://github.com/teddashh/helpdesk-system#verification"
+          data-zh="查看測試方法 ↗"
+          >See verification steps ↗</a
+        >
       </section>
       <section id="system">
         <small data-zh="系統架構">ARCHITECTURE</small>
@@ -103,11 +138,11 @@
           </div>
         </div>
         <p
-          data-zh="Redis 通知其他工作階段重新載入資料。可選用 SMTP 寄送更新。管理員能先預演 Snipe-IT 匯入，核對結果後再寫入。"
+          data-zh="Redis 通知其他工作階段重新載入資料。可由受信任的轉送器收信，使用 SMTP 寄送通知。管理員能先預演 Snipe-IT 匯入，核對結果後再寫入。"
         >
-          Redis signals other sessions to refresh. SMTP notifications are
-          optional. Preview a Snipe-IT import and review counts before
-          committing the transaction.
+          Redis signals other sessions to refresh. A verified relay handles
+          inbound email and SMTP sends notifications. Preview a Snipe-IT import
+          and review counts before committing the transaction.
         </p>
         <a
           href="https://github.com/teddashh/helpdesk-system/blob/main/docs/migration.md"
@@ -128,7 +163,7 @@
         </div>
         <div class="terminal">
           <div>Shell<button id="copy" data-zh="複製">Copy</button></div>
-          <pre><code>git clone -b v0.1.0 https://github.com/teddashh/helpdesk-system.git
+          <pre><code>git clone -b main https://github.com/teddashh/helpdesk-system.git
 cd helpdesk-system
 ./scripts/setup.sh</code></pre>
           <span>http://127.0.0.1:3410</span>
@@ -140,8 +175,8 @@ cd helpdesk-system
         >Screens captured using test records in an isolated installation.</span
       ><a
         href="https://github.com/teddashh/helpdesk-system/releases/tag/v0.1.0"
-        data-zh="版本說明 ↗"
-        >Release notes ↗</a
+        data-zh="v0.1.0 歷史版本 ↗"
+        >Earlier release v0.1.0 ↗</a
       >
     </footer>
   </body>

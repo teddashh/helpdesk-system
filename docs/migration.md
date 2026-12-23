@@ -36,12 +36,14 @@ For a local Node installation, build first and supply `DATABASE_URL` plus the so
 | Source | Target |
 | --- | --- |
 | `users` | Match existing accounts by lowercase email without changing privileges or passwords. Create passwordless requester records for other users. Missing or invalid email uses an address under `migration.invalid`. Deleted or deactivated users remain inactive. |
+| `suppliers`, `manufacturers`, `models` | Populate the editable catalog, including valid contact emails and model manufacturers. Reuse compatible names. Review `unmatchedCatalog` for skipped definitions. |
+| `companies`, `departments`, `locations` | Resolve parent paths before assigning employees. A root without a company uses Snipe-IT. Cycles stop the import. Review `unmatchedNodes` and `unmatchedMemberships`. Existing employee assignments take precedence. |
 | `assets`, `models`, `status_labels` | Preserve tags, serials, model, audit dates, status and source identifiers. Resolve category, manufacturer, location, company and supplier names from related tables. |
 | `licenses`, `license_seats` | Keep seat capacity, occupied user and device links, and unavailable seats. A license with `reassignable=0` retains returned seats as unavailable. |
 | `accessories`, `accessories_checkout` or `accessories_users` | Read both current and earlier checkout schemas. Match users, hardware or locations. |
 | `components`, `components_assets` | Preserve the installed quantity from `assigned_qty` per device. |
 | `consumables`, `consumables_users` | Keep distributed units. Consumable withdrawals are permanent. |
-| `action_logs`, `maintenances` or `asset_maintenances` | Append structured history for mapped inventory. Keep costs, dates and source references where present. |
+| `action_logs`, `maintenances` or `asset_maintenances` | Append structured history for mapped inventory. Keep costs, separate expected and actual completion dates and source references where present. |
 | `custom_fields` | Import selected unencrypted hardware fields into staff-only details. Encrypted fields and sensitive column names are excluded. |
 
 The importer skips soft-deleted inventory, passwords, license keys, file attachments, free-form notes, role grants, custom field validation rules and application settings. The target has its own IDs and permissions. Preserve your original backup for records outside this mapping.
@@ -69,5 +71,7 @@ GROUP BY a.kind;
 4. 執行上方第一個 Docker 指令預演。工具會回滾 PostgreSQL 交易，但序號可能前進。核對各類資產、借用數量、停用授權席次及歷史筆數。修正重複資產標籤、重複電子郵件或找不到的配發對象。
 5. 核對備份和結果後，才執行包含 `--apply` 的指令。使用上方查詢比對庫存，再到介面確認使用者、設備、地點、組件、授權與盤點紀錄。
 6. 同一份快照重跑時，工具以 `snipe_map` 略過已建立的對應，保留本地修改。來源後續異動和刪除需另行核對。若需撤銷已完成的匯入，先在隔離環境還原 PostgreSQL 備份，再切換服務。
+
+製造商、供應商、型號會建立可維護的目錄。公司、部門與地點按階層匯入，沒有公司的根節點歸入 Snipe-IT，循環關係會中止。保留既有人員歸屬，請核對 unmatchedCatalog、unmatchedNodes、unmatchedMemberships。預計與實際維修完成日分別儲存。
 
 新帳號預設無密碼，由管理員設定。原有帳號依電子郵件比對，權限不變。已刪除的資產、密碼、產品金鑰、加密欄位、附件、自由文字備註、權限及系統設定均不會複製。請保留原始備份。

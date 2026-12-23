@@ -137,6 +137,7 @@ p {
   min-width: 0;
 }
 #steps {
+  flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 16px;
   font-size: 14px;
@@ -176,6 +177,7 @@ footer {
 footer a {
   white-space: nowrap;
 }
+#workflow,
 #system,
 #start,
 footer {
@@ -302,6 +304,7 @@ footer {
     transform: rotate(90deg);
     align-self: center;
   }
+  #workflow,
   #system,
   #start {
     padding: 38px 0;

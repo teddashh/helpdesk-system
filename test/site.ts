@@ -24,7 +24,16 @@ try {
     assert.equal(result?.status(), 200);
     for (const locale of ["en", "zh-TW"]) {
       if (locale === "zh-TW") await page.click("#lang");
-      for (const key of ["queue", "conversation", "device", "inventory"]) {
+      for (const key of [
+        "queue",
+        "conversation",
+        "device",
+        "inventory",
+        "inbox",
+        "portal",
+        "policy",
+        "reports",
+      ]) {
         await page.click('[data-key="' + key + '"]');
         await page
           .locator("#screen")
@@ -60,7 +69,7 @@ try {
     console.log(
       "PASS",
       width,
-      "both languages, eight screenshots, install actions",
+      "both languages, sixteen screenshots, install actions",
     );
   }
   assert.deepEqual(errors, []);

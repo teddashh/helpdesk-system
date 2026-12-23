@@ -4,14 +4,14 @@
 
 Relay Desk is a self-hosted helpdesk and IT inventory for one organization. Open a ticket from an assigned laptop, reply to its owner and find the conversation again in the asset history. The application and documentation support English and Traditional Chinese.
 
-![The ticket queue links each request to its asset](site/queue-en.png)
+![The ticket queue links each request to its asset](site/inbox-en.png)
 
 ## Start with Docker Compose
 
-1. Install Git, OpenSSL, Docker and Docker Compose. Check out the release on Linux or macOS.
+1. Install Git, OpenSSL, Docker and Docker Compose. Check out the main branch on Linux or macOS.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/teddashh/helpdesk-system.git
+   git clone --branch main https://github.com/teddashh/helpdesk-system.git
    cd helpdesk-system
    ```
 
@@ -24,12 +24,29 @@ Check readiness with `curl -fsS http://127.0.0.1:3410/healthz`. To stop while ke
 
 | Area | Actions |
 | --- | --- |
-| Requesters | Submit and reopen requests, see assigned assets, reply with a file up to 5 MiB and read published articles. |
-| Agents | Filter queues by owner, priority or deadline. Assign work, insert an article, add an internal note, review changes and link an asset. |
-| Inventory | Track hardware, licenses, accessories, consumables and components. Check items out and in, record audits, print QR labels and export filtered CSV. Consumable issues are final. |
-| Administration | Manage roles and active accounts, set elapsed-hour resolution targets by priority and inspect integration state. Stale edits return HTTP 409. |
+| Service portal | Publish forms with required fields and choices. Employees can submit a ticket, request equipment, withdraw a pending request, sign for issued devices, reopen a ticket and rate completed work. |
+| Inbox | Review a queue alongside conversations, requester history and equipment. Filter and page on the server. Assign batches or change priorities together. Stale selections return HTTP 409 without partial changes. |
+| Agent workspace | Keep up to 12 open tabs, see other editors, insert articles and run macros. Public and internal drafts stay separate in this browser tab. Attach one file up to 5 MiB per reply. Link cases, split a reply or merge eligible local tickets for the same requester. |
+| Automation | Configure office hours, time zone, weekdays, holidays, first response and resolution targets. Pause clocks on Pending if selected. Route matching cases to individual agents or the least busy team member. Escalate overdue or unanswered work. |
+| Assets | Check hardware, licenses, components, accessories and consumables in or out. Track license seat numbers, maintenance dates, files, warranties, expiry, stock thresholds and straight-line depreciation. Consumable issues are permanent. |
+| Inventory administration | Manage manufacturers, suppliers, models and custom fields. Run batch audits and location or category changes. Print QR labels and export filtered CSV. Review equipment requests separately from the applicant. |
+| Knowledge and reporting | Publish, restore and archive articles. Collect helpfulness votes. Inspect SLA results, workload, satisfaction and manually classified equipment failures. Export workload CSV. |
+| Administration | Set roles, service permissions, organization paths and employee assignments. Inspect connector runs, conflicts and failed email. Retry notifications and pause, resume or trigger configured integrations. |
 
-Use **?** for shortcuts. When editing a request, choose **Internal note** before adding staff-only information. A public reply reopens a resolved or closed ticket. Deadlines use elapsed hours, including weekends. Search and pagination run in the browser over the records the user can access. Test the expected inventory size before rollout.
+**First workflow.** In People, add a requester. Create hardware in Assets and publish it under Service portal → Equipment. In a separate browser session, request it as the employee. Approve it as staff, then sign the receipt as the employee. Open a ticket against the device and reply from Inbox. Use **?** for shortcuts.
+
+Staff can see organization-wide records. Internal notes and their files are restricted to staff. A public reply can reopen a case. Deadlines default to continuous time until you set a calendar. When upgrading, unresolved cases without an earlier public staff response receive a first-response window starting at upgrade. Existing resolution deadlines are preserved.
+
+## Email intake
+
+Configure a trusted relay that verifies the sender and replaces any client-supplied verification header. Set `INBOUND_ADDRESS` and a random `INBOUND_TOKEN` of at least 32 characters in the app environment. Leave both empty to disable intake. Send raw MIME over HTTPS with a unique Message-ID. The verified sender must match an active account and the From address. The receiver uses message references to thread replies and deduplicates retries. Limit each request to 10 MiB, up to ten files of 5 MiB each. Use a single intake path per mailbox.
+
+```sh
+curl --fail-with-body "$PUBLIC_URL/hooks/mail" \
+  -H "Authorization: Bearer $INBOUND_TOKEN" \
+  -H "X-Verified-Sender: $VERIFIED_SENDER" \
+  -H 'Content-Type: message/rfc822' --data-binary @message.eml
+```
 
 ## Components and data
 
@@ -37,6 +54,7 @@ Use **?** for shortcuts. When editing a request, choose **Internal note** before
 flowchart LR
   UI[React portal] -->|HTTP session| API[Fastify]
   API <-->|Tickets, accounts, stock, attachments| DB[(PostgreSQL)]
+  Relay[Verified MIME relay] --> API
   API <--> Redis
   API -->|Server-sent events| UI
   DB --> Outbox[Mail worker]
@@ -87,16 +105,19 @@ export TEST_MYSQL_URL=mysql://root:local-test@127.0.0.1:3306/inventory_test
 export REDIS_URL=redis://127.0.0.1:6379
 npm ci
 npx playwright install --with-deps chromium
-npm run check && npm run browser && npm run test:site
+npm run check && npm run browser && npm run browser:portal && npm run browser:stock
+npm run test:site
 npm run benchmark
 ```
 
-The Linux loopback benchmark used an authenticated session, 500 tickets and 500 assets. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. No external mail or WAN latency was included.
+The core suite passed 35 tests plus the browser workflows. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
 
 | Endpoint | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 9.89 ms | 12.20 ms |
-| GET /api/assets | 10.77 ms | 15.75 ms |
-| POST /api/tickets | 33.31 ms | 41.67 ms |
+| GET /api/tickets | 27.63 ms | 64.33 ms |
+| GET /api/assets | 26.10 ms | 45.34 ms |
+| POST /api/tickets | 12.90 ms | 23.02 ms |
+| GET /api/tickets/page?size=25 | 7.79 ms | 13.98 ms |
+| GET /api/assets/page?size=25 | 9.37 ms | 22.58 ms |
 
 [MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Relay Desk has its own schema and does not run Snipe-IT plugins.

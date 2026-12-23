@@ -66,4 +66,30 @@ test("knowledge retrieval isolates tickets, private notes and unpublished articl
   fail = true;
   assert.equal((await call("POST", "assistant", { ticket })).mode, "offline");
   assert.equal((await call("POST", "assistant", { ticket })).mode, "limit");
+  const path = "assistant/status";
+  const policy = { enabled: true, daily: 10, monthly: 3, version: 1 };
+  await call("PUT", path, policy, 403, user.sid);
+  await call("PUT", path, { ...policy, monthly: -1 }, 400);
+  await call("PUT", path, policy);
+  await call("PUT", path, policy, 409);
+  fail = false;
+  await db.query(
+    "insert into assistant_usage select user_id,(date_trunc('month',now() at time zone 'UTC')::date-1),1000 from assistant_usage",
+  );
+  const simultaneous = await Promise.all(
+    Array.from({ length: 5 }, () => call("POST", "assistant", { ticket })),
+  );
+  assert.equal(simultaneous.filter((r) => r.mode === "generated").length, 1);
+  assert.equal(simultaneous.filter((r) => r.mode === "limit").length, 4);
+  const status = await call("GET", path);
+  assert.equal(status.monthCalls, 3);
+  assert.equal(status.calls, 3);
+  assert.equal(
+    (await call("POST", "assistant", { ticket }, 200, user.sid)).mode,
+    "generated",
+  );
+  await call("PUT", path, { ...policy, version: 2, enabled: false });
+  const fallback = await call("POST", "assistant", { ticket }, 200, user.sid);
+  assert.equal(fallback.mode, "article");
+  assert.equal((await call("GET", path)).calls, 4);
 });

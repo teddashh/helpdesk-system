@@ -98,3 +98,33 @@ CREATE TABLE IF NOT EXISTS teams_inbox (
  created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS teams_due ON teams_inbox(retry_at) WHERE response IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS assistant_policy (
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),enabled boolean NOT NULL DEFAULT true,
+ daily integer CHECK(daily between 1 and 10000),monthly integer NOT NULL DEFAULT 0 CHECK(monthly between 0 and 310000),
+ version integer NOT NULL DEFAULT 1
+);
+INSERT INTO assistant_policy DEFAULT VALUES ON CONFLICT DO NOTHING;
+CREATE INDEX IF NOT EXISTS assistant_person_days ON assistant_usage(user_id,day);
+CREATE OR REPLACE FUNCTION reserve_model_call(actor integer, default_daily integer)
+RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+ policy assistant_policy%rowtype;
+ today date := (now() AT TIME ZONE 'UTC')::date;
+BEGIN
+ -- Web and Teams can reach the last call for one user simultaneously.
+ PERFORM pg_advisory_xact_lock(737753,actor);
+ SELECT * INTO STRICT policy FROM assistant_policy WHERE singleton;
+ IF NOT policy.enabled THEN RETURN 'disabled'; END IF;
+ IF policy.monthly>0 AND
+    (SELECT coalesce(sum(calls),0) FROM assistant_usage WHERE user_id=actor
+       AND day BETWEEN date_trunc('month',today::timestamp)::date AND today)>=policy.monthly THEN
+   RETURN 'limit';
+ END IF;
+ INSERT INTO assistant_usage(user_id,day,calls) VALUES(actor,today,1)
+ ON CONFLICT(day,user_id) DO UPDATE SET calls=assistant_usage.calls+1
+ WHERE assistant_usage.calls<coalesce(policy.daily,default_daily);
+ IF NOT FOUND THEN RETURN 'limit'; END IF;
+ RETURN 'reserved';
+END;
+$$;

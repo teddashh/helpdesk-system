@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { admin } from "./auth.js";
-import { fail } from "./db.js";
+import { admin, audit } from "./auth.js";
+import { fail, transaction } from "./db.js";
 
 type Match = { id: number; title: string; body: string; version: number };
 const ignore = new Set(
@@ -96,13 +96,12 @@ export async function answer(
     mode = answer ? "article" : "unmatched";
   const upstream = provider();
   if (upstream && answer) {
-    const reserved = await db.query(
-      `insert into assistant_usage values($1,(now() at time zone 'UTC')::date,1)
- on conflict(day,user_id) do update set calls=assistant_usage.calls+1 where assistant_usage.calls<$2 returning calls`,
+    const { rows } = await db.query<{ state: string }>(
+      "select reserve_model_call($1,$2) state",
       [actor, limit()],
     );
-    if (!reserved.rowCount) mode = "limit";
-    else
+    if (rows[0].state === "limit") mode = "limit";
+    else if (rows[0].state === "reserved")
       try {
         const response = await fetch(upstream.url, {
           method: "POST",
@@ -178,16 +177,45 @@ export async function answer(
 export function assistantRoutes(app: FastifyInstance, db: Pool) {
   provider();
   limit();
-  app.get("/api/assistant/status", async (req) => {
+  const path = "/api/assistant/status";
+  app.put(path, async (req) => {
     admin(req);
+    const policy = z
+      .strictObject({
+        enabled: z.boolean(),
+        daily: z.number().int().min(1).max(10000).nullable(),
+        monthly: z.number().int().min(0).max(310000),
+        version: z.number().int().positive(),
+      })
+      .parse(req.body);
+    return transaction(db, async (tx) => {
+      const result = await tx.query(
+        "update assistant_policy set enabled=$1,daily=$2,monthly=$3,version=version+1 where singleton and version=$4",
+        [policy.enabled, policy.daily, policy.monthly, policy.version],
+      );
+      if (!result.rowCount) fail(409, "Policy changed. Reload before saving.");
+      await audit(tx, "assistant", 0, req.user.id, "Set model limits", policy);
+      return { version: policy.version + 1 };
+    });
+  });
+  app.get(path, async (req) => {
+    admin(req);
+    const usage = (
+      await db.query(`with calendar as (select (now() at time zone 'UTC')::date today)
+       select coalesce(sum(calls) filter(where day=today),0)::int calls,coalesce(sum(calls),0)::int "monthCalls"
+       from assistant_usage,calendar where day between date_trunc('month',today::timestamp)::date and today`)
+    ).rows[0];
+    const policy = (
+      await db.query(
+        "select version,daily,monthly,enabled from assistant_policy where singleton",
+      )
+    ).rows[0];
     return {
       model: provider()?.model || null,
-      limit: limit(),
-      calls: (
-        await db.query(
-          "select coalesce(sum(calls),0)::int n from assistant_usage where day=(now() at time zone 'UTC')::date",
-        )
-      ).rows[0].n,
+      limit: policy.daily ?? limit(),
+      defaultDaily: limit(),
+      ...policy,
+      ...usage,
       teams: !!process.env.TEAMS_BOT_ID,
       failed: (
         await db.query(

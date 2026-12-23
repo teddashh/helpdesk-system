@@ -364,6 +364,16 @@ try {
           .getByRole("button", { name: "Confirm requester" })
           .waitFor();
       }
+      await page.locator('a[href="#settings/assistant"]').click();
+      await page.getByLabel("Monthly calls per person").fill(String(width));
+      await page.getByRole("button", { name: "Save limits" }).click();
+      await page.getByText("Limits saved").waitFor();
+      await page.reload();
+      assert.equal(
+        await page.getByLabel("Monthly calls per person").inputValue(),
+        String(width),
+      );
+      await shot(page, "limits-" + width);
       await page.locator('a[href="#settings/permissions"]').click();
       await page.getByRole("heading", { name: /Agent permissions/ }).waitFor();
       await page.locator('a[href="#settings/sla"]').click();

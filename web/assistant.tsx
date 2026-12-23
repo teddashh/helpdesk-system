@@ -101,8 +101,8 @@ export function Assistant({
                   )
                 : result.mode === "limit"
                   ? t(
-                      "Daily limit reached · article excerpt",
-                      "已達每日額度 · 文章摘錄",
+                      "Usage limit reached · article excerpt",
+                      "已達用量上限 · 文章摘錄",
                     )
                   : t("Knowledge base", "知識庫")}
           </strong>
@@ -148,12 +148,18 @@ export function Assistant({
   );
 }
 export function AssistantStatus() {
+  const [saved, setSaved] = useState(0);
   const { value, notice } = useData<{
     model: string | null;
     teams: boolean;
     failed: number;
     calls: number;
-    limit: number;
+    defaultDaily: number;
+    enabled: boolean;
+    daily: number | null;
+    monthly: number;
+    monthCalls: number;
+    version: number;
   }>("assistant/status");
   return (
     <section className="panel pad stack">
@@ -177,11 +183,79 @@ export function AssistantStatus() {
             {value.model || t("Local article excerpts", "本機文章摘錄")} · Teams{" "}
             {value.teams ? t("configured", "已設定") : t("off", "未設定")}
           </div>
-          <div>
-            {t("Model requests today (UTC)", "今日模型呼叫次數（UTC）")} ·{" "}
-            {value.calls} / {t("daily per person", "每人每日上限")}{" "}
-            {value.limit}
-          </div>
+          <p>
+            {t("All users · model calls (UTC)", "全體使用者模型呼叫數（UTC）")}{" "}
+            · {t("Today", "今日")} {value.calls} · {t("This month", "本月")}{" "}
+            {value.monthCalls}
+          </p>
+          <Form
+            key={value.version}
+            className="stack narrow"
+            onSave={async (data) => {
+              const daily = data.get("daily");
+              const result = await api<{ version: number }>(
+                "assistant/status",
+                "PUT",
+                {
+                  version: value.version,
+                  enabled: data.has("enabled"),
+                  daily: daily ? Number(daily) : null,
+                  monthly: Number(data.get("monthly")),
+                },
+              );
+              setSaved(result.version);
+            }}
+          >
+            <label className="row">
+              <input
+                type="checkbox"
+                name="enabled"
+                defaultChecked={value.enabled}
+              />
+              {t(
+                "Allow generation when a model is configured",
+                "設定模型後允許產生建議",
+              )}
+            </label>
+            <label>
+              {t("Daily calls per person", "每人每日上限")}
+              <input
+                name="daily"
+                type="number"
+                min={1}
+                max={10000}
+                defaultValue={value.daily ?? ""}
+                placeholder={
+                  t("Server default", "伺服器預設") + " · " + value.defaultDaily
+                }
+              />
+            </label>
+            <label>
+              {t("Monthly calls per person", "每人每月上限")}
+              <input
+                name="monthly"
+                type="number"
+                required
+                min={0}
+                max={310000}
+                defaultValue={value.monthly}
+              />
+            </label>
+            <small>
+              {t(
+                "Leave daily blank to use the server default. Zero removes the monthly cap. Web and Teams share both limits. Articles remain available.",
+                "每日留空採用伺服器預設值。每月填 0 取消月上限。網頁和 Teams 共用額度，超額後仍能查閱文章。",
+              )}
+            </small>
+            <div className="row">
+              <button className="primary">
+                {t("Save limits", "儲存額度")}
+              </button>
+              {saved === value.version && (
+                <span role="status">{t("Limits saved", "已儲存額度")}</span>
+              )}
+            </div>
+          </Form>
         </>
       )}
     </section>

@@ -1,3 +1,4 @@
+import { renewalRoutes } from "./renewals.js";
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
@@ -22,6 +23,7 @@ const fields: Record<string, z.ZodType> = {
   warranty_months: months,
   asset_eol_date: date,
   expiration_date: date,
+  termination_date: date,
   min_amt: z.string().regex(/^\d{1,9}$/),
   depreciation_months: months,
   residual_value: amount,
@@ -66,10 +68,11 @@ const filters = z.strictObject({
     .default(""),
 });
 export function reportRoutes(app: FastifyInstance, db: Pool) {
+  renewalRoutes(app, db);
   app.get("/api/assets/:id/value", async (req) => {
     staff(req);
     const data = await db.query(
-      "select s.*,warranty::text as warranty,expiry::text as expiry,eol::text as eol,purchased::text as purchased from stock_lifecycle s where id=$1",
+      "select s.*,(select ticket_id from license_renewals where asset_id=s.id and deadline=s.expiry) renewal,warranty::text as warranty,expiry::text as expiry,eol::text as eol,purchased::text as purchased from stock_lifecycle s where id=$1",
       [idParam(req)],
     );
     if (!data.rowCount) fail(404, "Unknown asset");

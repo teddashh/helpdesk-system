@@ -1,3 +1,4 @@
+import { renewals } from "./renewals.js";
 import { escalate } from "./policy.js";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
@@ -37,6 +38,7 @@ async function main() {
     redirect: false,
   });
   let changed = "";
+  let nextRenewal = 0;
   let task: Promise<void> | undefined;
   const timer = setInterval(() => {
     if (task) return;
@@ -49,6 +51,10 @@ async function main() {
       ).rows[0].latest;
       if (result && result !== changed) refresh();
       changed = result;
+      if (Date.now() >= nextRenewal) {
+        nextRenewal = Date.now() + 3600000;
+        if ((await renewals(db)).processed) refresh();
+      }
       await dispatch(db);
       if ((await escalate(db)).processed) refresh();
     })()

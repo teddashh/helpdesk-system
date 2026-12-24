@@ -30,7 +30,7 @@ export function equipmentRoutes(app: FastifyInstance, db: Pool) {
         `select a.id,a.tag,a.kind,a.model,a.name, coalesce(e.published,false) published,
  a.quantity-a.unavailable-coalesce((select sum(quantity)::int from allocations where asset_id=a.id),0) available
  from assets a left join portal_equipment e on e.asset_id=a.id
- where (e.published or $1) and not a.legal_hold and a.service_state not in ('Out of service','Archived') and a.status in ('Ready','Deployed') and strpos(lower(concat_ws(' ',a.tag,a.name,a.model,a.kind)),lower($2))>0
+ where (e.published or $1) and not a.legal_hold and a.service_state not in ('Out of service','Archived') and a.status in ('Ready','Deployed') and (a.kind<>'License' or (license_deadline(a.details)<=current_date) is not true) and strpos(lower(concat_ws(' ',a.tag,a.name,a.model,a.kind)),lower($2))>0
  order by e.published desc nulls last,a.name,a.id limit 26 offset $3`,
         [catalog, q, (page - 1) * 25],
       )
@@ -60,7 +60,7 @@ export function equipmentRoutes(app: FastifyInstance, db: Pool) {
       const {
         rows: [stock],
       } = await tx.query(
-        `select a.id from assets a join portal_equipment e on e.asset_id=a.id where a.id=$1 and e.published and not a.legal_hold and a.service_state not in ('Out of service','Archived') and a.status in ('Ready','Deployed')
+        `select a.id from assets a join portal_equipment e on e.asset_id=a.id where a.id=$1 and e.published and not a.legal_hold and a.service_state not in ('Out of service','Archived') and a.status in ('Ready','Deployed') and (a.kind<>'License' or (license_deadline(a.details)<=current_date) is not true)
  and a.quantity>a.unavailable+coalesce((select sum(quantity) from allocations where asset_id=a.id),0) for share of a,e`,
         [id],
       );

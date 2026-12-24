@@ -64,10 +64,15 @@ CREATE OR REPLACE FUNCTION stock_amount(raw text) RETURNS numeric
  LANGUAGE sql IMMUTABLE STRICT AS $$
  SELECT CASE WHEN raw ~ '^[0-9]{1,16}([.][0-9]{1,6})?$' THEN raw::numeric END
 $$;
+CREATE OR REPLACE FUNCTION license_deadline(d jsonb) RETURNS date
+ LANGUAGE sql STABLE STRICT AS $$
+ SELECT least(stock_date(d->>'expiration_date'),stock_date(d->>'termination_date'))
+$$;
 CREATE OR REPLACE VIEW stock_lifecycle AS
 WITH base AS (
  SELECT a.id,a.tag,a.kind,a.name,a.status,a.next_audit,a.category,a.location,
-  a.quantity,a.quantity-a.unavailable-coalesce(issued.qty,0) as available,
+  a.quantity,case when a.kind='License' and license_deadline(a.details)<=current_date then 0
+ else a.quantity-a.unavailable-coalesce(issued.qty,0) end as available,
   stock_date(a.details->>'purchase_date') as purchased,
   stock_amount(a.details->>'purchase_cost') as cost,
   stock_amount(a.details->>'depreciation_months') as life,
@@ -75,7 +80,7 @@ WITH base AS (
   stock_amount(a.details->>'min_amt') as threshold,
   stock_amount(a.details->>'warranty_months') as warranty_months,
   coalesce(stock_date(a.details->>'asset_eol_date'),stock_date(a.details->>'eol_date')) as eol,
-  stock_date(a.details->>'expiration_date') as expiry,
+  case when a.kind='License' then license_deadline(a.details) else stock_date(a.details->>'expiration_date') end as expiry,
   coalesce(service.cost,0) as maintenance,service.due as service_due,issued.due as return_due
  FROM assets a
  LEFT JOIN (SELECT asset_id,sum(quantity) qty,min(due_at) due FROM allocations GROUP BY asset_id) issued ON issued.asset_id=a.id
@@ -137,4 +142,15 @@ CREATE OR REPLACE TRIGGER custody_guard BEFORE INSERT OR UPDATE OR DELETE ON all
 CREATE TABLE IF NOT EXISTS held_observations (
  asset_id int PRIMARY KEY REFERENCES assets ON DELETE CASCADE,version int NOT NULL,
  presence text NOT NULL CHECK(presence IN ('Managed','Missing')), observed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS renewal_policy(
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+ enabled boolean NOT NULL DEFAULT false, owner int REFERENCES users
+);
+INSERT INTO renewal_policy DEFAULT VALUES ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS license_renewals(
+ asset_id int REFERENCES assets NOT NULL, deadline date NOT NULL,
+ ticket_id int UNIQUE NOT NULL REFERENCES tickets,urgent boolean NOT NULL,
+ PRIMARY KEY(asset_id,deadline)
 );

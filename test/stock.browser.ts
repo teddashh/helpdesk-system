@@ -97,7 +97,9 @@ try {
       await input("purchase_cost").fill("400");
       await input("purchase_date").fill("2011-01-01");
       await input("depreciation_months").fill("48");
-      await input("expiration_date").fill("2020-01-01");
+      await input("expiration_date").fill(
+        new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10),
+      );
       await button("Create asset").click();
       await page.waitForURL(/#assets\/\d+$/);
       await button("Seats").click();

@@ -1,5 +1,15 @@
-import { useState } from "react";
-import { date, Empty, Heading, label, t, useData } from "./ui.js";
+import { useState, useContext } from "react";
+import {
+  api,
+  Form,
+  Session,
+  date,
+  Empty,
+  Heading,
+  label,
+  t,
+  useData,
+} from "./ui.js";
 const columns = {
   purchase_date: t("Purchased", "購買日期"),
   purchase_cost: t("Purchase cost · total", "購買成本總額"),
@@ -8,6 +18,7 @@ const columns = {
   warranty_months: t("Warranty (months)", "保固月數"),
   asset_eol_date: t("End of life", "汰換日期"),
   expiration_date: t("License expiry", "授權到期日"),
+  termination_date: t("License termination", "授權終止日"),
   min_amt: t("Minimum stock", "最低庫存"),
 };
 export const financeKeys = Object.keys(columns);
@@ -81,6 +92,7 @@ type Lifecycle = Summary & {
   life: string;
   residual: string;
   expiry: string;
+  renewal: number | null;
   eol: string;
 };
 function money(value: string | null) {
@@ -117,6 +129,13 @@ export function AssetValue({ id }: { id: number }) {
           {value} {money(row.value)}
         </strong>
       </div>
+      {row.renewal && (
+        <p className="pad">
+          <a href={"#tickets/" + row.renewal}>
+            {t("Renewal ticket", "續約工單")} #{row.renewal}
+          </a>
+        </p>
+      )}
       <dl>
         {entries.map(([k, v]) => (
           <div key={k}>
@@ -134,7 +153,68 @@ export function AssetValue({ id }: { id: number }) {
     </section>
   );
 }
+function RenewalSettings() {
+  const path = "assets/renewals";
+  const { value: r, notice } = useData<{
+    enabled: boolean;
+    owner: string | null;
+    eligible: boolean;
+    cases: number;
+  }>(path);
+  const [result, set] = useState("");
+  return (
+    <details className="panel pad">
+      <summary>
+        {t("License renewal tickets", "授權續約工單")} ·{" "}
+        {r?.enabled
+          ? r.eligible
+            ? r.owner
+            : t("Paused · inactive owner", "暫停 · 負責人失效")
+          : t("Off", "已停用")}
+      </summary>
+      {notice}
+      {r && (
+        <>
+          <p>
+            {t(
+              "Hourly checks open a ticket assigned to you 30 days before expiry or termination. Open tickets escalate at seven days. Items on hold, pending or retired are excluded.",
+              "每小時檢查。到期或終止前 30 天開單指派給您，剩 7 天時提升未結案工單的優先順序。排除保全、待審及報廢項目。",
+            )}
+          </p>
+          <div className="row">
+            <Form
+              onSave={async () => {
+                await api(path, "PUT", { enabled: !(r.enabled && r.eligible) });
+                set("");
+              }}
+            >
+              <button>
+                {r.enabled && r.eligible
+                  ? t("Disable reminders", "停用提醒")
+                  : t("Enable and assign to me", "啟用並指派給我")}
+              </button>
+            </Form>
+            {r.enabled && r.eligible && (
+              <Form
+                onSave={async () => {
+                  const data = await api<{ processed: number }>(path, "POST");
+                  set(t("Processed ", "處理筆數 ") + data.processed);
+                }}
+              >
+                <button>{t("Check now", "立即檢查")}</button>
+              </Form>
+            )}
+            <span role="status">
+              {t("Tickets", "工單")} {r.cases} · {result}
+            </span>
+          </div>
+        </>
+      )}
+    </details>
+  );
+}
 export function StockReport() {
+  const admin = useContext(Session)?.role === "admin";
   const [days, setDays] = useState("30");
   const [reason, choose] = useState("");
   const [page, setPage] = useState(1);
@@ -147,6 +227,7 @@ export function StockReport() {
     <>
       <Heading back="assets" title={t("Inventory report", "資產報表")} />
       <div className="stack">
+        {admin && <RenewalSettings />}
         <section className="panel">
           <div className="bar">
             <h2>{t("Active inventory", "在用資產")}</h2>

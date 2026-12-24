@@ -92,10 +92,10 @@ SELECT a.id,a.tag,a.name,a.serial,a.model,a.category,a.location,a.kind,a.status,
  case when $1::int is null then a.legal_hold end as legal_hold,
  case when $1::int is null then coalesce(h.presence,a.details->>'intune.presence') end as managed,
  case when $1::int is null then h.observed_at end as observed_at,
- case when $1::int is null then a.details->>'expiration_date' end as expiry,
+ case when $1::int is null then license_deadline(a.details)::text end as expiry,
  case when $1::int is null then a.details->>'manufacturer' end as manufacturer,
  a.version,a.updated_at,a.last_audit,a.next_audit::text,
- (a.quantity-a.unavailable-coalesce(q.assigned,0))::int AS available,
+ (case when a.kind='License' and license_deadline(a.details)<=current_date then 0 else a.quantity-a.unavailable-coalesce(q.assigned,0) end)::int AS available,
  case when $1::integer is null then coalesce(u.name,q.asset_tag,q.site) else u.name end AS assigned_name
 FROM assets a LEFT JOIN users u ON u.id=a.assigned_to LEFT JOIN held_observations h ON a.legal_hold AND h.asset_id=a.id AND h.version=a.version
 LEFT JOIN LATERAL(
@@ -161,6 +161,19 @@ export async function assign(
     (stock.kind !== "License" || quantity !== 1 || input.seat > stock.quantity)
   )
     fail(400, "Invalid license seat");
+  if (
+    stock.kind === "License" &&
+    (
+      await tx.query(
+        "select 1 from assets where id=$1 and license_deadline(details)<=current_date for update",
+        [stock.id],
+      )
+    ).rowCount
+  )
+    fail(
+      409,
+      "License expired or terminated. Update its dates before checkout.",
+    );
   if (stock.kind === "License" && quantity > 10000)
     fail(400, "Issue up to 10000 seats at a time");
   if (input.seat) await numberSeats(tx, stock.id);

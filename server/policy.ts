@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import type { FastifyInstance } from "fastify";
+import { risk } from "./views.js";
 import { z } from "zod";
 import { staff, admin, idParam, audit } from "./auth.js";
 import { transaction, fail } from "./db.js";
@@ -24,7 +25,10 @@ const team = z.strictObject({ name, members: z.array(id).min(1).max(500) });
 const rule = z
   .strictObject({
     name,
-    event: z.enum(["created", "macro", "overdue", "unanswered"]),
+    event: z.enum(["created", "macro", "overdue", "unanswered", "at_risk"]),
+    position: z.number().int().min(1).max(9999).default(100),
+    match_field: z.enum(["header", "subject", "body", "any"]).default("header"),
+    category: name.optional(),
     contains: z.string().trim().max(180),
     team: id.optional(),
     owner: id.optional(),
@@ -57,8 +61,8 @@ async function apply(
   const {
     rows: [saved],
   } = await tx.query(
-    "update tickets set status=coalesce($2,status),priority=coalesce($3,priority),assignee_id=coalesce($4,assignee_id),resolved_at=case when $2 in ('Closed','Resolved') then coalesce(resolved_at,now()) when $2 is null then resolved_at end,version=version+1,updated_at=now() where id=$1 returning *",
-    [ticket, r.status, r.priority, r.assignee],
+    "update tickets set status=coalesce($2,status),priority=coalesce($3,priority),assignee_id=coalesce($4,assignee_id),group_id=coalesce($5,group_id),resolved_at=case when $2 in ('Closed','Resolved') then coalesce(resolved_at,now()) when $2 is null then resolved_at end,version=version+1,updated_at=now() where id=$1 returning *",
+    [ticket, r.status, r.priority, r.assignee, r.team],
   );
   if (r.reply)
     await tx.query(
@@ -91,11 +95,11 @@ export function escalate(db: Pool) {
       return { processed: 0 };
     const { rows } =
       await tx.query(`select t.id,r.id as rule from tickets t join desk_rules r on
- ((r.event='overdue' and t.due_at<now()) or (r.event='unanswered' and t.first_reply is null and t.reply_due<now()))
- where t.status in ('Open','Pending') and t.paused_at is null and strpos(lower(t.subject||' '||t.category),lower(r.contains))>0
+ ((r.event='at_risk' and ${risk}) or (r.event='overdue' and t.due_at<now()) or (r.event='unanswered' and t.first_reply is null and t.reply_due<now()))
+ where t.status in ('Open','Pending') and t.paused_at is null and t.imported_at is null and rule_matches(r,t.subject,t.category,t.body)
  and not exists(select 1 from rule_runs where ticket_id=t.id and rule_id=r.id)
  and (coalesce(r.team,r.owner) is null or rule_owner(r.owner,r.team) is not null)
- order by t.id,r.id limit 50 for update of t skip locked`);
+ order by t.id,r.position,r.id limit 50 for update of t skip locked`);
     for (const row of rows) {
       await apply(tx, row.id, row.rule, null);
       await tx.query("insert into rule_runs(rule_id,ticket_id) values($1,$2)", [
@@ -118,10 +122,52 @@ export function policyRoutes(app: FastifyInstance, db: Pool) {
       .rows;
     const rules = (
       await db.query(
-        "select r.*, (select count(*)::int from rule_runs where rule_id=r.id) runs from desk_rules r order by r.id",
+        "select r.*, (select count(*)::int from rule_runs where rule_id=r.id) runs from desk_rules r order by r.position,r.id",
       )
     ).rows;
-    return { calendar, teams, rules };
+    const response = (
+      await db.query(
+        "select jsonb_object_agg(priority,response_minutes) as response from sla",
+      )
+    ).rows[0].response;
+    return { calendar, teams, rules, response };
+  });
+  app.put("/api/policy/response", async (req) => {
+    admin(req);
+    const minutes = id.max(10080).nullable();
+    const targets = z
+      .strictObject({
+        Low: minutes,
+        Normal: minutes,
+        High: minutes,
+        Urgent: minutes,
+      })
+      .parse(req.body);
+    return transaction(db, async (tx) => {
+      for (const [priority, duration] of Object.entries(targets)) {
+        await tx.query("update sla set response_minutes=$2 where priority=$1", [
+          priority,
+          duration,
+        ]);
+      }
+      await audit(tx, "sla", 0, req.user.id, "Response targets", targets);
+      return targets;
+    });
+  });
+  app.post("/api/policy/preview", async (req) => {
+    admin(req);
+    const input = z
+      .strictObject({
+        subject: z.string().trim().min(1).max(240),
+        category: name,
+        body: z.string().trim().max(40000),
+      })
+      .parse(req.body);
+    const result = await db.query(
+      "select name,id,position,priority,team,rule_owner(owner,team) as assignee from desk_routing($1,$2,$3)",
+      [input.subject, input.category, input.body],
+    );
+    return result.rows[0] ?? { name: null };
   });
   app.put("/api/policy/calendar", async (req) => {
     admin(req);
@@ -167,7 +213,7 @@ export function policyRoutes(app: FastifyInstance, db: Pool) {
                 [v.name, v.members],
               )
             : await tx.query(
-                "insert into desk_rules(name,event,contains,team,owner,priority,status,reply) values($1,$2,$3,$4,$5,$6,$7,$8) returning id",
+                "insert into desk_rules(name,event,contains,team,owner,priority,status,reply,position,match_field,category) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id",
                 [
                   v.name,
                   v.event,
@@ -177,6 +223,9 @@ export function policyRoutes(app: FastifyInstance, db: Pool) {
                   v.priority,
                   v.status,
                   v.reply,
+                  v.position,
+                  v.match_field,
+                  v.category,
                 ],
               );
         await audit(tx, kind, result.rows[0].id, req.user.id, "Saved", {

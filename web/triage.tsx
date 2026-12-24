@@ -267,6 +267,8 @@ export function Stream({ id, children }: { id?: string; children: ReactNode }) {
               active: t("Active", "處理中"),
               mine: t("My queue", "我的佇列"),
               unassigned: t("Unassigned", "未分派"),
+              team: t("My teams", "我的團隊"),
+              risk: t("SLA due within 30 min", "30 分鐘內即將逾時"),
               overdue: t("Overdue", "逾期"),
               Pending: t("Pending", "待回覆"),
               all: t("All tickets", "全部工單"),

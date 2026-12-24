@@ -418,6 +418,12 @@ export function ListView({ params }: { params: URLSearchParams }) {
               </option>
             ))}
             <option value="active">{t("Active tickets", "處理中")}</option>
+            <option value="team">
+              {t("My teams · all active", "我的團隊 · 處理中")}
+            </option>
+            <option value="risk">
+              {t("SLA due within 30 min", "30 分鐘內即將逾時")}
+            </option>
             <option value="overdue">{t("Overdue", "逾期")}</option>
             <Options values={statuses} />
           </select>

@@ -6,7 +6,14 @@ import {
   statuses,
   priorities,
 } from "./models.js";
+const fields = {
+  header: t("Subject or category", "主旨或分類"),
+  subject: t("Subject", "主旨"),
+  body: t("Description", "說明"),
+  any: t("Any field above", "以上任一欄位"),
+};
 type Config = {
+  response: Record<string, number | null>;
   calendar: {
     zone: string;
     days: number[];
@@ -22,6 +29,9 @@ type Config = {
     name: string;
     event: string;
     contains: string;
+    position: number;
+    match_field: keyof typeof fields;
+    category: string | null;
     team: number;
     owner: number;
     priority: string;
@@ -34,6 +44,7 @@ const actions = {
   created: t("On creation", "新工單"),
   overdue: t("Resolution overdue", "解決逾時"),
   unanswered: t("First reply overdue", "首回逾時"),
+  at_risk: t("SLA due within 30 min", "30 分鐘內即將逾時"),
   macro: t("Manual macro", "手動巨集"),
 };
 export function Macros({ row }: { row: Conversation }) {
@@ -166,6 +177,54 @@ export function Policy({ tab }: { tab?: string }) {
                   "建立時採用第一條符合的規則。逾期規則每張工單各執行一次。團隊分派給處理中工單最少的啟用成員。",
                 )}
               </small>
+              <details>
+                <summary>
+                  {t(
+                    "Preview routing without creating a ticket",
+                    "預覽分派結果，不建立工單",
+                  )}
+                </summary>
+                <Form
+                  onSave={async (d) => {
+                    const result = await api<{
+                      name: string | null;
+                      position: number;
+                      priority: string | null;
+                      team: number | null;
+                      assignee: number | null;
+                    }>("policy/preview", "POST", Object.fromEntries(d));
+                    show(
+                      result.name
+                        ? [
+                            t("First match", "首個符合規則") +
+                              " #" +
+                              result.position,
+                            result.name,
+                            result.priority && label(result.priority),
+                            value.teams.find((g) => g.id === result.team)?.name,
+                            staff.find((u) => u.id === result.assignee)?.name,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : t("No creation rule matched", "無符合的分派規則"),
+                    );
+                  }}
+                >
+                  <label>
+                    {t("Subject", "主旨")}
+                    <input name="subject" required maxLength={240} />
+                  </label>
+                  <label>
+                    {t("Category", "分類")}
+                    <input name="category" required maxLength={120} />
+                  </label>
+                  <label>
+                    {t("Description", "說明")}
+                    <textarea name="body" maxLength={40000} />
+                  </label>
+                  <button type="submit">{t("Preview", "預覽")}</button>
+                </Form>
+              </details>
               {value.rules.map((r) => (
                 <div key={r.id} className="bar">
                   <div>
@@ -173,7 +232,10 @@ export function Policy({ tab }: { tab?: string }) {
                     {actions[r.event as keyof typeof actions]}
                     <small>
                       {[
-                        r.contains,
+                        "#" + r.position,
+                        r.category && t("Category = ", "分類 = ") + r.category,
+                        r.contains &&
+                          fields[r.match_field] + " ∋ " + r.contains,
                         r.priority && label(r.priority),
                         r.status && label(r.status),
                         value.teams.find((g) => g.id === r.team)?.name,
@@ -194,6 +256,9 @@ export function Policy({ tab }: { tab?: string }) {
                   await api("policy/rules", "POST", {
                     name: text(d, "name"),
                     event,
+                    position: Number(text(d, "position")) || 100,
+                    category: text(d, "category") || undefined,
+                    match_field: text(d, "match_field") || undefined,
                     contains: text(d, "contains"),
                     priority: text(d, "priority") || undefined,
                     status: text(d, "status") || undefined,
@@ -224,14 +289,41 @@ export function Policy({ tab }: { tab?: string }) {
                     </select>
                   </label>
                   {event !== "macro" && (
-                    <label>
-                      {t("Subject or category contains", "主旨或分類包含")}
-                      <input
-                        name="contains"
-                        maxLength={180}
-                        placeholder={t("All", "全部")}
-                      />
-                    </label>
+                    <>
+                      <label>
+                        {t("Order · lowest first", "順序 · 由小到大")}
+                        <input
+                          name="position"
+                          type="number"
+                          min={1}
+                          max={9999}
+                          defaultValue={100}
+                          required
+                        />
+                      </label>
+                      <label>
+                        {t("Exact category (optional)", "指定分類（選填）")}
+                        <input name="category" maxLength={120} />
+                      </label>
+                      <label>
+                        {t("Search in", "比對欄位")}
+                        <select name="match_field">
+                          {Object.entries(fields).map(([id, v]) => (
+                            <option key={id} value={id}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        {t("Contains", "包含")}
+                        <input
+                          name="contains"
+                          maxLength={180}
+                          placeholder={t("All", "全部")}
+                        />
+                      </label>
+                    </>
                   )}
                   <label>
                     {t("Assign to", "分派")}
@@ -420,6 +512,52 @@ export function Policy({ tab }: { tab?: string }) {
               </label>
               <button type="submit">{t("Save calendar", "儲存行事曆")}</button>
             </Form>
+            <details>
+              <summary>
+                {t(
+                  "First reply by priority · minutes",
+                  "依優先度設定首回時限 · 分鐘",
+                )}
+              </summary>
+              <Form
+                key={JSON.stringify(value.response)}
+                onSave={async (d) => {
+                  await api(
+                    "policy/response",
+                    "PUT",
+                    Object.fromEntries(
+                      priorities.map((k) => [k, Number(text(d, k)) || null]),
+                    ),
+                  );
+                  show(t("Response targets saved", "首回時限已儲存"));
+                }}
+              >
+                <small>
+                  {t(
+                    "Leave blank to use calendar default.",
+                    "留白套用行事曆預設值。",
+                  )}
+                </small>
+                <div className="fields">
+                  {priorities.map((k) => (
+                    <label key={k}>
+                      {label(k)}
+                      <input
+                        type="number"
+                        name={k}
+                        defaultValue={value.response[k] ?? ""}
+                        placeholder={String(c.response)}
+                        min={1}
+                        max={10080}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button type="submit">
+                  {t("Save reply targets", "儲存首回時限")}
+                </button>
+              </Form>
+            </details>
             <a href="#settings/sla">
               {t("Edit resolution targets", "編輯解決時限")} →
             </a>

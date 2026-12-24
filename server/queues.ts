@@ -13,6 +13,8 @@ const query = z.strictObject({
       "active",
       "my-overdue",
       "group",
+      "risk",
+      "team",
       "unread",
       "mine",
       "unassigned",
@@ -67,6 +69,8 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
       case "mine":
       case "my-overdue":
       case "group":
+      case "risk":
+      case "team":
       case "unread":
       case "unassigned":
         if (!staff) fail(403, "Staff only");
@@ -76,7 +80,7 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
         conditions.push(active);
         break;
       case "overdue":
-        conditions.push(active, "t.paused_at is null and t.due_at<now()");
+        conditions.push(active, views.overdue);
         break;
       default:
         conditions.push("t.status=" + arg(f.filter));

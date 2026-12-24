@@ -128,3 +128,39 @@ BEGIN
  RETURN 'reserved';
 END;
 $$;
+
+-- A card is scoped to one verified personal activity. Its ticket body stays here.
+ALTER TABLE teams_inbox
+ ADD COLUMN IF NOT EXISTS external_id text,
+ ADD COLUMN IF NOT EXISTS card jsonb;
+CREATE TABLE IF NOT EXISTS teams_drafts (
+ token uuid PRIMARY KEY DEFAULT gen_random_uuid(), event text UNIQUE NOT NULL REFERENCES teams_inbox ON DELETE CASCADE,
+ issue text NOT NULL, expires timestamptz NOT NULL DEFAULT now()+interval '30 minutes'
+);
+CREATE INDEX IF NOT EXISTS teams_expiry ON teams_drafts(expires);
+CREATE TABLE IF NOT EXISTS teams_subscriptions (
+ id serial PRIMARY KEY, tenant text NOT NULL, bot text NOT NULL,
+ ticket int NOT NULL REFERENCES tickets, actor int NOT NULL REFERENCES users,
+ service text NOT NULL, conversation text NOT NULL, external_id text NOT NULL,
+ UNIQUE(tenant,bot,ticket,actor)
+);
+CREATE INDEX IF NOT EXISTS teams_by_ticket ON teams_subscriptions(ticket);
+ALTER TABLE teams_inbox
+ ADD COLUMN IF NOT EXISTS subscription int REFERENCES teams_subscriptions ON DELETE CASCADE,
+ ADD COLUMN IF NOT EXISTS reply_id int REFERENCES messages ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS teams_by_subscription ON teams_inbox(subscription) WHERE subscription IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION notify_personal_teams() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ INSERT INTO teams_inbox(event,tenant,bot,actor,service,conversation,activity,external_id,subscription,reply_id,response)
+ SELECT 'reply:' || s.id || ':' || NEW.id, s.tenant,s.bot,s.actor,s.service,s.conversation,'',s.external_id,s.id,NEW.id,
+   '#' || s.ticket || ' · ' || coalesce(nullif(left(NEW.body,1000),''),'Attachment · 附件') || E'\nstop #' || s.ticket || ' · 取消訂閱'
+ FROM teams_subscriptions s JOIN tickets t ON t.id=s.ticket
+ JOIN users u ON u.id=NEW.author_id AND u.role<>'requester'
+ WHERE s.ticket=NEW.ticket_id AND s.actor=t.requester_id AND s.actor<>NEW.author_id AND t.merged_into IS NULL;
+ RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS teams_public_reply ON messages;
+CREATE TRIGGER teams_public_reply AFTER INSERT ON messages FOR EACH ROW
+ WHEN (NOT NEW.internal) EXECUTE FUNCTION notify_personal_teams();

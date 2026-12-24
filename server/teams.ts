@@ -1,3 +1,4 @@
+import { confirmTicket, offerTicket, stopAlerts } from "./team-cards.js";
 import { admin, audit } from "./auth.js";
 import type { FastifyInstance } from "fastify";
 import { createHash } from "node:crypto";
@@ -48,15 +49,22 @@ const activity = z.object({
   }),
   channelData: z.object({ tenant: z.object({ id: z.guid().toLowerCase() }) }),
   from: z.object({ aadObjectId: z.guid().toLowerCase() }),
-  text: z.string().trim().max(40000).optional(),
+  text: z.string().trim().max(40000).nullish(),
+  value: z.unknown().optional(),
 });
-const commands = "ticket <issue> · reply #123 <message> · my tickets";
+const commands =
+  "ticket <issue> · reply #123 <message> · my tickets · stop #123";
 async function respond(
   tx: PoolClient,
   user: number,
   conversation: string,
   text: string,
+  event: string,
+  value: unknown,
 ) {
+  if (value != null) return confirmTicket(tx, event, user, value);
+  const stop = /^(?:stop|取消訂閱)\s+#?(\d{1,9})$/i.exec(text);
+  if (stop) return stopAlerts(tx, event, Number(stop[1]));
   const open = /^(?:ticket|開單)\s+([\s\S]+)/i.exec(text);
   if (open) {
     const id = await createTicket(tx, user, {
@@ -102,6 +110,7 @@ async function respond(
     "teams:" + conversation,
     text.slice(0, 2000),
   );
+  await offerTicket(tx, event, user, text);
   const sources = result.sources
     .map((s) => "KB #" + s.id + " · " + s.title)
     .join("\n");
@@ -112,11 +121,22 @@ async function respond(
   );
 }
 const issuer = "https://api.botframework.com";
-async function deliver(db: Pool, opt: Options, event?: string) {
+function validService(service: string, local?: string) {
+  return local
+    ? service === local + "/"
+    : /^https:\/\/smba\.trafficmanager\.net\/(?:[a-z0-9_-]+\/)*$/i.test(
+        service,
+      );
+}
+export async function deliver(db: Pool, opt: Options, event?: string) {
   const item = (
     await db.query(
-      `with next as (select event from teams_inbox i join users u on i.actor=u.id where u.active and exists(select 1 from directory_links d where d.tenant=i.tenant and d.user_id=i.actor and (d.sso or d.managed)) and tenant=$1 and bot=$2 and response is not null and attempts<8
- and (case when $3::text is null then retry_at<=now() else event=$3 and (attempts=0 or retry_at<now()+interval '1 minute') end)
+      `with next as (select event from teams_inbox i join users u on i.actor=u.id where u.active and exists(select 1 from directory_links d where d.tenant=i.tenant and d.user_id=i.actor and (i.external_id is null or d.external_id=i.external_id) and (d.sso or d.managed))
+      and (i.subscription is null or exists(select 1 from teams_subscriptions s
+       join tickets t on t.id=s.ticket join messages m on m.ticket_id=t.id and m.id=i.reply_id
+       where s.id=i.subscription and not m.internal and t.merged_into is null and t.requester_id=i.actor))
+      and tenant=$1 and bot=$2 and response is not null and attempts<8
+ and retry_at<=now() and ($3::text is null or event=$3)
  order by retry_at limit 1 for update of i skip locked)
  update teams_inbox set retry_at=now()+interval '2 minutes',attempts=attempts+1 where event in (select event from next) returning *`,
       [opt.tenant, opt.id, event],
@@ -124,6 +144,8 @@ async function deliver(db: Pool, opt: Options, event?: string) {
   ).rows[0];
   if (!item) return;
   try {
+    if (!validService(item.service, opt.loopback))
+      throw Error("Untrusted Teams route");
     const token = await fetch(
       opt.loopback
         ? opt.loopback + "/token"
@@ -146,12 +168,31 @@ async function deliver(db: Pool, opt: Options, event?: string) {
     const bearer = z
       .object({ access_token: z.string().min(1) })
       .parse(await token.json()).access_token;
+    const card =
+      item.card &&
+      (
+        await db.query(
+          "select 1 from teams_drafts where event=$1 and expires>now()",
+          [item.event],
+        )
+      ).rowCount
+        ? item.card
+        : null;
     const url =
       item.service +
       "v3/conversations/" +
       encodeURIComponent(item.conversation) +
-      "/activities/" +
-      encodeURIComponent(item.activity);
+      "/activities" +
+      (item.activity ? "/" + encodeURIComponent(item.activity) : "");
+    if (
+      item.subscription &&
+      !(
+        await db.query("select 1 from teams_subscriptions where id=$1", [
+          item.subscription,
+        ])
+      ).rowCount
+    )
+      return;
     const sent = await fetch(url, {
       method: "POST",
       headers: {
@@ -164,13 +205,22 @@ async function deliver(db: Pool, opt: Options, event?: string) {
         type: "message",
         text: item.response,
         textFormat: "plain",
-        replyToId: item.activity,
+        replyToId: item.activity || undefined,
+        attachments: card
+          ? [
+              {
+                contentType: "application/vnd.microsoft.card.adaptive",
+                content: card,
+              },
+            ]
+          : undefined,
       }),
     });
     if (!sent.ok) throw Error();
-    await db.query("update teams_inbox set response=null where event=$1", [
-      item.event,
-    ]);
+    await db.query(
+      "update teams_inbox set response=null,card=null where event=$1",
+      [item.event],
+    );
   } catch {
     await db.query(
       "update teams_inbox set retry_at=now()+interval '5 seconds'*power(2,attempts) where event=$1",
@@ -255,11 +305,7 @@ export function teamsRoutes(app: FastifyInstance, db: Pool, opt: Options) {
         a.channelId !== "msteams" ||
         a.channelData.tenant.id !== opt.tenant ||
         a.conversation.conversationType !== "personal" ||
-        !(local
-          ? a.serviceUrl === local + "/"
-          : /^https:\/\/smba\.trafficmanager\.net\/(?:[a-z0-9_-]+\/)*$/i.test(
-              a.serviceUrl,
-            ))
+        !validService(a.serviceUrl, local)
       )
         fail(403, "Personal Teams conversation required");
       if (a.type !== "message") return { ok: true };
@@ -275,7 +321,7 @@ export function teamsRoutes(app: FastifyInstance, db: Pool, opt: Options) {
         ).rows[0]?.id;
         if (!actor) fail(403, "Sign in with Microsoft first");
         const saved = await tx.query(
-          "insert into teams_inbox(event,tenant,bot,actor,service,conversation,activity) values($1,$2,$3,$4,$5,$6,$7) on conflict do nothing returning event",
+          "insert into teams_inbox(event,tenant,bot,actor,service,conversation,activity,external_id) values($1,$2,$3,$4,$5,$6,$7,$8) on conflict do nothing returning event",
           [
             event,
             opt.tenant,
@@ -284,6 +330,7 @@ export function teamsRoutes(app: FastifyInstance, db: Pool, opt: Options) {
             a.serviceUrl,
             a.conversation.id,
             a.id,
+            a.from.aadObjectId,
           ],
         );
         if (!saved.rowCount) return;
@@ -292,6 +339,8 @@ export function teamsRoutes(app: FastifyInstance, db: Pool, opt: Options) {
           actor,
           a.conversation.id,
           a.text ?? "",
+          event,
+          a.value,
         );
         await tx.query("update teams_inbox set response=$2 where event=$1", [
           event,

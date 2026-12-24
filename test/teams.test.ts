@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
+import { deliver } from "../server/teams.js";
 import { desk } from "./desk.js";
 test("signed personal Teams activity, retries, source, custody and requester-only replies", async (t) => {
   const { privateKey, publicKey } = await generateKeyPair("RS256");
@@ -15,6 +16,10 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
     oid = crypto.randomUUID(),
     id = crypto.randomUUID();
   const messages: string[] = [];
+  const cards: {
+    actions: { data: { token: string } }[];
+    body: { id: string; choices?: { value: string }[] }[];
+  }[] = [];
   let reject = true;
   const server = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
@@ -25,12 +30,16 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
       assert.equal(new URLSearchParams(body).get("client_secret"), "simulated");
       return res.end('{"access_token":"test"}');
     }
-    assert.match(req.url!, /^\/v3\/conversations\/c\/activities\//);
+    assert.match(req.url!, /^\/v3\/conversations\/(c|d)\/activities(\/|$)/);
     assert.equal(req.headers.authorization, "Bearer test");
     if (reject) {
       res.writeHead(503);
       reject = false;
-    } else messages.push(JSON.parse(body).text);
+    } else {
+      const data = JSON.parse(body);
+      messages.push(data.text);
+      if (data.attachments?.length) cards.push(data.attachments[0].content);
+    }
     res.end("{}");
   });
   server.listen(0, "127.0.0.1");
@@ -130,6 +139,85 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
   assert.equal((await call("GET", "tickets/" + other.id)).messages.length, 0);
   assert.equal(await send("my tickets", "5"), 200);
   assert.doesNotMatch(messages.at(-1)!, /Other/);
+  const {
+    rows: [device],
+  } = await db.query(
+    "insert into assets(tag,name,assigned_to) values('PC123','Laptop',$1) returning id",
+    [user.id],
+  );
+  assert.equal(await send("VPN setup", "kb"), 200);
+  const card = cards.at(-1)!;
+  assert(card);
+  assert.equal(
+    card.body.find((f) => f.id === "device")?.choices?.[1].value,
+    String(device.id),
+  );
+  const value = {
+    ...card.actions[0].data,
+    subject: "My VPN issue",
+    device: String(device.id),
+    notify: "true",
+  };
+  assert.equal(
+    await send("", "cross", {
+      conversation: { id: "d", conversationType: "personal" },
+      value,
+    }),
+    200,
+  );
+  const otherOid = crypto.randomUUID();
+  await db.query(
+    "insert into directory_links(tenant,external_id,user_id,sso,managed) values($1,$2,$3,true,false)",
+    [tenant, otherOid, (await account()).id],
+  );
+  assert.equal(
+    await send("", "wrong-actor", { from: { aadObjectId: otherOid }, value }),
+    200,
+  );
+  assert.equal((await call("GET", "tickets")).length, 2);
+  assert.equal(
+    await send("", "wrong-device", {
+      value: { ...value, device: "2147483647" },
+    }),
+    200,
+  );
+  assert.match(messages.at(-1)!, /Device no longer available/);
+  assert.deepEqual(
+    await Promise.all([
+      send("", "create", { value }),
+      send("", "replay", { value }),
+    ]),
+    [200, 200],
+  );
+  const after = await call("GET", "tickets");
+  assert.equal(after.length, 3);
+  const ticket = after.find(
+    (row: { subject: string }) => row.subject === "My VPN issue",
+  );
+  assert.equal(ticket.asset_id, device.id);
+  assert.equal(ticket.body, "VPN setup");
+  const sendReply = (body: string, internal = false) =>
+    call("POST", "tickets/" + ticket.id + "/messages", { body, internal });
+  const opt = { id, tenant, secret: "simulated", loopback: origin };
+  const count = messages.length;
+  await sendReply("Private details", true);
+  await deliver(db, opt);
+  assert.equal(messages.length, count);
+  await sendReply("Public update");
+  await deliver(db, opt);
+  assert.match(messages.at(-1)!, /Public update/);
+  await sendReply("Awaiting delivery");
+  assert.equal(await send("stop #" + ticket.id, "mute"), 200);
+  const muted = messages.length;
+  await sendReply("No more pings");
+  await deliver(db, opt);
+  assert.equal(messages.length, muted);
+  assert.equal(await send("VPN setup", "kb-expire"), 200);
+  const expired = { ...value, ...cards.at(-1)!.actions[0].data };
+  await db.query("update teams_drafts set expires=now()-interval '1 minute'");
+  assert.equal(await send("", "late-confirm", { value: expired }), 200);
+  assert.match(messages.at(-1)!, /Card expired/);
+  assert.equal((await call("GET", "tickets")).length, 3);
   await db.query("update users set active=false where id=$1", [user.id]);
   assert.equal(await send("ticket blocked", "6"), 403);
 });

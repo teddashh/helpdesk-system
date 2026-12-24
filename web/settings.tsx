@@ -110,7 +110,58 @@ function Versions({
     </Dialog>
   );
 }
-export function Articles({ id }: { id?: string }) {
+function Citation({
+  row,
+  params,
+}: {
+  row: Knowledge;
+  params: URLSearchParams;
+}) {
+  const start = Number(params.get("start")),
+    end = Number(params.get("end"));
+  if (!params.has("v")) return row.body;
+  if (Number(params.get("v")) !== row.version)
+    return (
+      <>
+        <strong>
+          {t(
+            "This guide has changed since the answer. Review the latest instructions.",
+            "文章已更新，請核對最新指示。",
+          )}
+        </strong>
+        <br />
+        {row.body}
+      </>
+    );
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(end) ||
+    start < 0 ||
+    end > row.body.length ||
+    end <= start
+  )
+    return row.body;
+  return (
+    <>
+      {row.body.slice(0, start)}
+      <mark
+        ref={(element) => {
+          element?.scrollIntoView({ block: "center" });
+        }}
+      >
+        {row.body.slice(start, end)}
+      </mark>
+      {row.body.slice(end)}
+    </>
+  );
+}
+export function Articles({
+  id,
+  params,
+}: {
+  id?: string;
+  params: URLSearchParams;
+}) {
   const staff = useStaff();
   const { value: access } = useData<{ knowledge: boolean }>("portal/access");
   const editable = staff && access?.knowledge;
@@ -188,7 +239,11 @@ export function Articles({ id }: { id?: string }) {
             items={records}
             render={(rows) =>
               rows.map((row) => (
-                <details className="entry" key={row.id}>
+                <details
+                  className="entry"
+                  key={row.id}
+                  open={!!id || undefined}
+                >
                   <summary>
                     {row.title}{" "}
                     <small>
@@ -200,7 +255,9 @@ export function Articles({ id }: { id?: string }) {
                       )}
                     </small>
                   </summary>
-                  <p className="prose">{row.body}</p>
+                  <p className="prose">
+                    {id ? <Citation row={row} params={params} /> : row.body}
+                  </p>
                   <div className="bar">
                     <small>
                       {date(row.updated_at ?? row.created_at)} · v{row.version}

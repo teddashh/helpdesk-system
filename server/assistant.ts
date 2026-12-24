@@ -22,6 +22,44 @@ function terms(input: string) {
     ...new Set(keys.filter((key) => !ignore.has(key) && key.length <= 50)),
   ].slice(0, 16);
 }
+function passage(article: Match, keys: string[], words: string[]) {
+  const text = article.body;
+  const limit = 2200;
+  let start = 0,
+    end = text.length;
+  if (end > limit) {
+    // Overlap lets a complete instruction span a window boundary.
+    let best = -1;
+    for (let i = 0; i < text.length; i += 750) {
+      const section = text.slice(i, i + 1500).toLowerCase();
+      const score = words.reduce(
+        (sum, w) =>
+          sum + (section.includes(w) ? (keys.includes(w) ? 4 : 1) : 0),
+        0,
+      );
+      if (score > best) {
+        start = i;
+        best = score;
+      }
+    }
+    const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+    if (lineStart >= start - 300) start = lineStart;
+    if (start && /[\uDC00-\uDFFF]/.test(text[start])) start--;
+    end = Math.min(start + limit, text.length);
+    if (end < text.length) {
+      const stop = text.lastIndexOf("\n", end - 1);
+      if (stop > start + 1850) end = stop;
+      if (/[\uDC00-\uDFFF]/.test(text[end])) end--;
+    }
+  }
+  return {
+    ...article,
+    body: text.slice(start, end),
+    start,
+    end,
+    line: text.slice(0, start).split("\n").length,
+  };
+}
 const limit = () =>
   z.coerce
     .number()
@@ -73,7 +111,7 @@ export async function answer(
   const matches = words.length
     ? (
         await db.query<Match>(
-          `select id,title,left(body,2200) body,version
+          `select id,title,body,version
  from articles where stage='published' and not internal and
  (to_tsvector('simple',title||' '||category||' '||body) @@ to_tsquery('simple',$1)
  or exists(select 1 from unnest($2::text[]) w where strpos(title||body,w)>0))
@@ -85,9 +123,12 @@ export async function answer(
             words,
           ],
         )
-      ).rows
+      ).rows.map((row) => passage(row, keys, words))
     : [];
-  const sources = matches.map(({ id, title, version }) => ({
+  const sources = matches.map(({ id, title, version, start, end, line }) => ({
+    start,
+    end,
+    line,
     id,
     title,
     version,
@@ -216,6 +257,11 @@ export function assistantRoutes(app: FastifyInstance, db: Pool) {
       defaultDaily: limit(),
       ...policy,
       ...usage,
+      unmatched: (
+        await db.query(
+          "select count(*)::int n from assistant_turns where mode='unmatched' and created_at>=now()-interval '24 hours'",
+        )
+      ).rows[0].n,
       teams: !!process.env.TEAMS_BOT_ID,
       failed: (
         await db.query(

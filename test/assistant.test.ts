@@ -93,3 +93,24 @@ test("knowledge retrieval isolates tickets, private notes and unpublished articl
   assert.equal(fallback.mode, "article");
   assert.equal((await call("GET", path)).calls, 4);
 });
+test("long guides cite the specific matching lines and only summarize unmatched counts", async (t) => {
+  const { call, db } = await desk(t);
+  const body =
+    "Parking instructions.\n".repeat(170) +
+    "\n## Repair\nE77463 requires a port reset.\n" +
+    "Appendix\n".repeat(250);
+  await db.query(
+    "insert into articles(title,body,internal,stage)values('Network manual',$1,false,'published')",
+    [body],
+  );
+  const result = await call("POST", "assistant", { question: "E77463" });
+  assert.match(result.answer, /port reset/);
+  assert.ok(result.answer.length <= 2200);
+  const source = result.sources[0];
+  assert.ok(source.line > 1 && source.line <= 173);
+  assert.equal(body.slice(source.start, source.end), result.answer);
+  await call("POST", "assistant", { question: "zzqqxy" });
+  const usage = await call("GET", "assistant/status");
+  assert.equal(usage.unmatched, 1);
+  assert.doesNotMatch(JSON.stringify(usage), /zzqqxy/);
+});

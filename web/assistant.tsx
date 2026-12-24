@@ -3,7 +3,14 @@ import { Form, api, errorText, t, useData } from "./ui.js";
 type Suggestion = {
   answer: string;
   mode: string;
-  sources: { id: number; title: string; version: number }[];
+  sources: {
+    id: number;
+    title: string;
+    version: number;
+    start: number;
+    end: number;
+    line: number;
+  }[];
 };
 export function Assistant({
   ticket,
@@ -143,11 +150,20 @@ export function Assistant({
                 {reply.sources.map((s) => (
                   <a
                     key={s.id}
-                    href={"#articles/" + s.id}
+                    href={
+                      "#articles/" +
+                      s.id +
+                      "?v=" +
+                      s.version +
+                      "&start=" +
+                      s.start +
+                      "&end=" +
+                      s.end
+                    }
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {s.title} · v{s.version} ↗{" "}
+                    {s.title} · v{s.version} · {t("Line", "行")} {s.line} ↗{" "}
                   </a>
                 ))}
               </details>
@@ -186,11 +202,20 @@ export function Assistant({
           {result.sources.map((s) => (
             <a
               key={s.id}
-              href={"#articles/" + s.id}
+              href={
+                "#articles/" +
+                s.id +
+                "?v=" +
+                s.version +
+                "&start=" +
+                s.start +
+                "&end=" +
+                s.end
+              }
               target="_blank"
               rel="noreferrer"
             >
-              {s.title} · v{s.version} ↗
+              {s.title} · v{s.version} · {t("Line", "行")} {s.line} ↗
             </a>
           ))}
           <div className="row">
@@ -226,6 +251,7 @@ export function AssistantStatus() {
     daily: number | null;
     monthly: number;
     monthCalls: number;
+    unmatched: number;
     version: number;
   }>("assistant/status");
   return (
@@ -253,7 +279,8 @@ export function AssistantStatus() {
           <p>
             {t("All users · model calls (UTC)", "全體使用者模型呼叫數（UTC）")}{" "}
             · {t("Today", "今日")} {value.calls} · {t("This month", "本月")}{" "}
-            {value.monthCalls}
+            {value.monthCalls} · {t("No match (24h)", "24 小時內查無解答")}{" "}
+            {value.unmatched}
           </p>
           <Form
             key={value.version}

@@ -21,7 +21,7 @@ services:
   app:
     restart: unless-stopped
     build: .
-    image: relaydesk-core:0.1.0
+    image: relaydesk-core:0.2.0
     init: true
     ports: ["127.0.0.1:${APP_PORT:-3410}:3410"]
     depends_on:

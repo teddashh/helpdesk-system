@@ -133,16 +133,16 @@ console.log(response.status, await response.json())
 
 [開發與備份指令](README.md#verification)使用獨立測試資料庫。備份檔應存放於版本庫外的加密儲存空間，並在獨立資料庫試還原。
 
-Linux、Node.js 24 和 PostgreSQL 17 的本機測試使用已登入的 HTTP 工作階段，初始各有 500 筆工單及資產。分頁測試各有一萬筆，每頁取 25 筆。公開版通過 53 項自動化測試及瀏覽器流程。每項預熱 10 次後依序測量 100 次，包含 JSON 解析及建立工單時的交易和稽核紀錄，不含外部郵件和廣域網路延遲。
+Linux、Node.js 24 和 PostgreSQL 17 的本機測試使用已登入的 HTTP 工作階段，初始各有 500 筆工單及資產。分頁測試各有一萬筆，每頁取 25 筆。公開版通過 70 項自動化測試及瀏覽器流程。每項預熱 10 次後依序測量 100 次，包含 JSON 解析及建立工單時的交易和稽核紀錄，不含外部郵件和廣域網路延遲。
 
-下表為 v0.2.0 完整測試後的本機結果。測試機同時執行其他建置，數據僅供參考。
+下表為 v0.3.0 完整測試後的本機結果。測試機同時執行其他建置，數據僅供參考。
 
 | 操作 | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 72.95 ms | 124.87 ms |
-| GET /api/assets | 18.10 ms | 59.68 ms |
-| POST /api/tickets | 8.51 ms | 15.79 ms |
-| GET /api/tickets/page?size=25 | 9.77 ms | 16.18 ms |
-| GET /api/assets/page?size=25 | 11.13 ms | 17.94 ms |
+| GET /api/tickets | 33.80 ms | 54.00 ms |
+| GET /api/assets | 25.04 ms | 52.87 ms |
+| POST /api/tickets | 7.35 ms | 18.22 ms |
+| GET /api/tickets/page?size=25 | 11.57 ms | 20.85 ms |
+| GET /api/assets/page?size=25 | 16.41 ms | 30.66 ms |
 
 [MIT 授權](LICENSE)

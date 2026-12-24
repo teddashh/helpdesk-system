@@ -180,16 +180,16 @@ npm run test:site
 npm run benchmark
 ```
 
-The table shows the v0.2.0 local run after the full test suite. The machine was shared with other builds. These figures describe a single run and are not service-level targets.
+The table shows the v0.3.0 local run after the full test suite. The machine was shared with other builds. These figures describe a single run and are not service-level targets.
 
-The core suite passed 53 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
+The core suite passed 70 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
 
 | Endpoint | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 72.95 ms | 124.87 ms |
-| GET /api/assets | 18.10 ms | 59.68 ms |
-| POST /api/tickets | 8.51 ms | 15.79 ms |
-| GET /api/tickets/page?size=25 | 9.77 ms | 16.18 ms |
-| GET /api/assets/page?size=25 | 11.13 ms | 17.94 ms |
+| GET /api/tickets | 33.80 ms | 54.00 ms |
+| GET /api/assets | 25.04 ms | 52.87 ms |
+| POST /api/tickets | 7.35 ms | 18.22 ms |
+| GET /api/tickets/page?size=25 | 11.57 ms | 20.85 ms |
+| GET /api/assets/page?size=25 | 16.41 ms | 30.66 ms |
 
 [MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Relay Desk has its own schema and does not run Snipe-IT plugins.

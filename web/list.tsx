@@ -1,3 +1,4 @@
+import { LinkIncident } from "./coordination.js";
 import { type SearchHit, messageLink, SavedViews } from "./queue-search.js";
 import { Pagination } from "./ui.js";
 import { createContext, useContext, useState, useEffect } from "react";
@@ -336,6 +337,20 @@ export function ListView({ params }: { params: URLSearchParams }) {
           </button>
           {!!selected.length && (
             <>
+              <LinkIncident
+                tickets={selected}
+                done={(id) => {
+                  select([]);
+                  say(
+                    t("Linked to incident #", "已連結事件 #") +
+                      id +
+                      t(
+                        ". Open a linked ticket and select Team to post progress.",
+                        "。請至工單「協作」更新進度。",
+                      ),
+                  );
+                }}
+              />
               <button disabled={busy} onClick={() => assign()}>
                 <UserCheck />
                 {t("Assign to me", "指派給我")}
@@ -373,6 +388,11 @@ export function ListView({ params }: { params: URLSearchParams }) {
                 </>
               )}
             </>
+          )}
+          {!!work?.counts.attention && (
+            <a className="button" href="#tickets?filter=attention">
+              {t("Team updates", "協作更新")} ({work.counts.attention})
+            </a>
           )}
           <button
             className="filter-toggle"
@@ -426,6 +446,8 @@ export function ListView({ params }: { params: URLSearchParams }) {
                 {v}
               </option>
             ))}
+            <option value="attention">{t("Team updates", "協作更新")}</option>
+            <option value="following">{t("Following", "追蹤中")}</option>
             <option value="active">{t("Active tickets", "處理中")}</option>
             <option value="team">
               {t("My teams · all active", "我的團隊 · 處理中")}

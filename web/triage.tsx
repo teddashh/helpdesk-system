@@ -1,3 +1,4 @@
+import { Coordination } from "./coordination.js";
 import { type SearchHit, messageLink } from "./queue-search.js";
 import { Pagination } from "./ui.js";
 import { useContext, useState, type ReactNode } from "react";
@@ -97,6 +98,7 @@ export function Context({ row, inbox }: { row: Conversation; inbox: boolean }) {
         )}
       </div>
       <div className="section-links">
+        {!row.merged_into && <Coordination key={row.id} row={row} />}
         {sections.map(([key, name, count]) => (
           <button
             type="button"
@@ -268,6 +270,8 @@ export function Stream({ id, children }: { id?: string; children: ReactNode }) {
               active: t("Active", "處理中"),
               mine: t("My queue", "我的佇列"),
               unassigned: t("Unassigned", "未分派"),
+              following: t("Following", "追蹤中"),
+              attention: t("Team updates", "協作更新"),
               team: t("My teams", "我的團隊"),
               risk: t("SLA due within 30 min", "30 分鐘內即將逾時"),
               overdue: t("Overdue", "逾期"),

@@ -137,3 +137,27 @@ CREATE TABLE IF NOT EXISTS desk_views (
  queue text NOT NULL, name text NOT NULL, criteria jsonb NOT NULL,
  UNIQUE (owner,queue,name)
 );
+CREATE TABLE IF NOT EXISTS desk_watches (
+ ticket int REFERENCES tickets ON DELETE CASCADE,
+ agent int REFERENCES users ON DELETE CASCADE,
+ seen int NOT NULL,
+ PRIMARY KEY(ticket,agent)
+);
+CREATE INDEX IF NOT EXISTS watches_by_agent ON desk_watches(agent,ticket);
+CREATE TABLE IF NOT EXISTS desk_incidents (
+ id serial PRIMARY KEY, title text NOT NULL, version int NOT NULL DEFAULT 1,
+ impact text NOT NULL DEFAULT '', cause text NOT NULL DEFAULT '', workaround text NOT NULL DEFAULT '',
+ resolved boolean NOT NULL DEFAULT false, creator int NOT NULL REFERENCES users,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS desk_incident_members (
+ incident int REFERENCES desk_incidents, ticket int REFERENCES tickets,
+ released boolean NOT NULL DEFAULT false, PRIMARY KEY(incident,ticket)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_incident ON desk_incident_members(ticket) WHERE NOT released;
+CREATE INDEX IF NOT EXISTS incidents_by_ticket ON desk_incident_members(ticket,incident DESC);
+CREATE TABLE IF NOT EXISTS desk_incident_updates (
+ incident int REFERENCES desk_incidents, revision int NOT NULL,
+ actor int NOT NULL REFERENCES users, created_at timestamptz NOT NULL DEFAULT now(),
+ body text NOT NULL, posted int NOT NULL, PRIMARY KEY(incident,revision)
+);

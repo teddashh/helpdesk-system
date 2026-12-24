@@ -13,6 +13,9 @@ export const views = {
   "my-overdue": "t.assignee_id=$1 and " + overdue,
   group: "t.assignee_id is null and " + team,
   team,
+  attention:
+    "exists(select 1 from desk_watches w where w.ticket=t.id and w.agent=$1 and w.seen<t.activity)",
+  following: "t.id in (select ticket from desk_watches where agent=$1)",
   risk,
   unassigned: "t.assignee_id is null and t.group_id is null",
   unread,

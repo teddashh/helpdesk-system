@@ -1,3 +1,4 @@
+import { coordinationRoutes } from "./coordination.js";
 import { active, views, unread } from "./views.js";
 import { triageRoutes } from "./triage.js";
 import { z } from "zod";
@@ -22,6 +23,8 @@ const criteria = z.strictObject({
       "my-overdue",
       "group",
       "risk",
+      "attention",
+      "following",
       "team",
       "unread",
       "mine",
@@ -64,6 +67,7 @@ const joins =
   " from tickets t join users r on r.id=t.requester_id left join users a on a.id=t.assignee_id left join assets s on s.id=t.asset_id left join desk_teams g on g.id=t.group_id ";
 export function queueRoutes(app: FastifyInstance, db: Pool) {
   triageRoutes(app, db);
+  coordinationRoutes(app, db);
   app.get("/api/tickets/views", async (req) => {
     requireStaff(req);
     const { filter } = criteria.pick({ filter: true }).parse(req.query);
@@ -112,6 +116,8 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
       case "my-overdue":
       case "group":
       case "risk":
+      case "attention":
+      case "following":
       case "team":
       case "unread":
       case "unassigned":

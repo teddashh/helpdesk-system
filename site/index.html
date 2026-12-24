@@ -21,6 +21,7 @@
             /></svg
           >Relay Desk</a
         >
+        <a class="wide" href="#workflow" data-zh="本版更新">What’s new</a>
         <a class="wide" href="#system" data-zh="系統架構">Architecture</a
         ><a class="wide" href="#start" data-zh="安裝方式">Install</a>
         <a href="https://github.com/teddashh/helpdesk-system">GitHub ↗</a
@@ -30,8 +31,8 @@
     <main>
       <section class="hero">
         <div class="intro">
-          <small data-zh="自行部署 · MIT 授權 · v0.2.0"
-            >SELF-HOSTED · MIT LICENSE · v0.2.0</small
+          <small data-zh="自行部署 · MIT 授權 · v0.3.0"
+            >SELF-HOSTED · MIT LICENSE · v0.3.0</small
           >
           <h1>
             <span data-zh="從一張工單">From ticket</span><br /><em
@@ -49,24 +50,39 @@
             >Install Relay Desk ↓</a
           >
         </div>
-        <div class="tour">
-          <div id="steps" role="group" aria-label="Product tour">
-            <button data-key="queue" aria-pressed="true" data-zh="工單佇列">
-              Queue
+        <div class="tour" id="tour">
+          <div class="strip">
+            <button id="previous" aria-label="Previous screen" type="button">
+              ‹
             </button>
-            <button data-key="new" data-zh="新增工單">New ticket</button>
-            <button data-key="inbox" data-zh="收件匣">Inbox</button>
-            <button data-key="conversation" data-zh="對話">Conversation</button>
-            <button data-key="assistant" data-zh="知識建議">Suggestions</button>
-            <button data-key="device" data-zh="設備履歷">Device</button>
-            <button data-key="inventory" data-zh="庫存">Inventory</button>
-            <button data-key="licenses" data-zh="授權">Licenses</button>
-            <button data-key="people" data-zh="人員">People</button>
-            <button data-key="portal" data-zh="服務入口">Portal</button>
-            <button data-key="policy" data-zh="自動化">Automation</button>
-            <button data-key="settings" data-zh="投遞與同步">Delivery</button>
-            <button data-key="limits" data-zh="模型額度">Model limits</button>
-            <button data-key="reports" data-zh="報表">Reports</button>
+            <div id="steps" role="group" aria-label="Product tour">
+              <button data-key="queue" aria-pressed="true" data-zh="工單佇列">
+                Queue
+              </button>
+              <button data-key="incident" data-zh="重大事件">Incidents</button>
+              <button data-key="files" data-zh="多檔回覆">Attachments</button>
+              <button data-key="discrepancies" data-zh="裝置差異">
+                Device review
+              </button>
+              <button data-key="new" data-zh="新增工單">New ticket</button>
+              <button data-key="inbox" data-zh="收件匣">Inbox</button>
+              <button data-key="conversation" data-zh="對話">
+                Conversation
+              </button>
+              <button data-key="assistant" data-zh="知識建議">
+                Suggestions
+              </button>
+              <button data-key="device" data-zh="設備履歷">Device</button>
+              <button data-key="inventory" data-zh="庫存">Inventory</button>
+              <button data-key="licenses" data-zh="授權">Licenses</button>
+              <button data-key="people" data-zh="人員">People</button>
+              <button data-key="portal" data-zh="服務入口">Portal</button>
+              <button data-key="policy" data-zh="自動化">Automation</button>
+              <button data-key="settings" data-zh="投遞與同步">Delivery</button>
+              <button data-key="limits" data-zh="模型額度">Model limits</button>
+              <button data-key="reports" data-zh="報表">Reports</button>
+            </div>
+            <button id="next" aria-label="Next screen" type="button">›</button>
           </div>
           <a id="zoom" href="./queue-en.png" target="_blank" rel="noopener"
             ><img
@@ -77,7 +93,8 @@
               alt="Ticket queue"
           /></a>
           <div class="caption">
-            <span id="caption" aria-live="polite"></span
+            <span id="counter"></span
+            ><span id="caption" aria-live="polite"></span
             ><a
               id="expand"
               target="_blank"
@@ -90,47 +107,116 @@
         </div>
       </section>
       <section id="workflow">
-        <small data-zh="日常操作">DAILY WORK</small>
-        <h2 data-zh="從設備申請到故障處理">From equipment request to repair</h2>
-        <p data-zh="在回覆旁邊核對申請人的設備、授權及歷史工單。連結設備前，系統會再次確認領用關係。員工可從網頁或 SharePoint 快速連結進入同一個服務入口。">
-          Check a requester’s devices, license seats and earlier cases beside your reply. Linking a device rechecks custody. Employees can reach the same service portal from the web or SharePoint Quick Links.
-        </p>
-        <p data-zh="按 Ctrl+K 快速尋找工單、資產、人員和頁面。透過上方頁籤切回處理中的案件，或輸入頁碼直接跳頁。">
-          Press Ctrl+K to find a ticket, device, person or page. Return to open cases in the tab bar or jump directly to a page of results.
-        </p>
-        <p data-zh="客服登入後會看到自己的工單。可切換至個人逾期、群組、未指派及未讀檢視，在格線調整優先度與分類。開啟工單即可回覆，在右側更新狀態及負責人。">
-          Start with your assigned tickets. Check overdue, group, unassigned or unread work. Edit priority and category in the grid. Open a ticket to reply and change the assignee or status beside the conversation.
-        </p>
-        <p
-          data-zh="員工填寫服務表單、申請設備並在核准後簽收。客服從收件匣查看領用紀錄與工單，批次接單、分拆或合併案件、使用巨集並協作。"
-        >
-          Employees submit service forms and sign for approved equipment. Agents
-          can check custody in the inbox, take several tickets at once, split or
-          merge cases and reply with macros.
-        </p>
-        <p
-          data-zh="管理員設定權限、分派、上班時段及逾時升級，檢視滿意度和工作量。資產人員可管理授權席位、維修、文件、保固及折舊，批次盤點並下載 CSV。"
-        >
-          Set permissions, routing, office hours and escalations. Review
-          satisfaction and workload. Track license seats, maintenance,
-          documents, warranties and depreciation. Audit inventory in batches and
-          export CSV.
-        </p>
-        <p
-          data-zh="員工可將知識庫追問轉為工單草稿，客服核對來源後將建議插入草稿。接上 Teams Bot 即可在個人聊天中提問、開單及追蹤回覆。郵件回覆依訊息識別碼併回原單。管理員可重試郵件、檢查同步紀錄及調整每日與每月模型額度。"
-        >
-          Turn follow-up questions into an editable ticket draft. Agents check
-          the source and insert a suggestion into a draft. With a Teams bot
-          connected, employees can ask, file and follow up in personal chat.
-          Email replies join the original ticket by message ID. Administrators can retry mail failures, review connector runs and set shared daily and monthly model limits.
-        </p>
-        <p
-          data-zh="在人員清單點選設備或授權數量，查看保管紀錄。法律保全會凍結設備與相關配發，管理員必須填寫解除原因。"
-        >
-          Open a person’s device or seat count to inspect custody. Legal Hold
-          freezes hardware and related transfers until an administrator records
-          a reason for release.
-        </p>
+        <small data-zh="v0.3.0 新功能">NEW IN v0.3.0</small>
+        <h2 data-zh="同一場斷線，各自的工單">
+          One outage, separate conversations
+        </h2>
+        <div class="stories">
+          <article>
+            <h3 data-zh="一起處理，分別回覆">Coordinate a response</h3>
+            <p
+              data-zh="會議室、接待區和二樓都通報 Wi-Fi 斷線。在佇列選取這三張工單，連結至同一事件。客服可私下記錄原因，核對收件工單後，分別回覆每位申請人。"
+            >
+              Wi-Fi is down in three rooms. Link the reports to one incident,
+              keep the diagnosis private and review the list of active tickets
+              before sending each requester a separate update.
+            </p>
+            <button
+              type="button"
+              data-preview="incident"
+              data-zh="查看事件處理畫面 ↑"
+            >
+              See incident updates ↑
+            </button>
+          </article>
+          <article>
+            <h3 data-zh="找回信件中的附件">Keep files with the reply</h3>
+            <p
+              data-zh="在網頁一次附上連接說明和檢查清單，最多 10 個檔案、合計 5 MiB。依檔名找到原回覆，展開引用文字，並在工單中檢查 SMTP 接受紀錄和已驗證的退信。"
+            >
+              Send a setup guide and checklist in one web reply, up to 10 files
+              totaling 5 MiB. Find the reply by filename, expand quoted text and
+              check the ticket for SMTP acceptance or a verified bounce.
+            </p>
+            <button type="button" data-preview="files" data-zh="查看多檔回覆 ↑">
+              See a reply with files ↑
+            </button>
+          </article>
+          <article>
+            <h3 data-zh="追查裝置差異">Investigate a discrepancy</h3>
+            <p
+              data-zh="已報廢的裝置又簽入了？若外部連接器提供掃描結果，可指派負責人並關聯工單。複核紀錄留在本機，不會寫回 Intune。"
+            >
+              A retired laptop checked in again. With scan results supplied by
+              an external connector, assign a reviewer and link a ticket. Review
+              notes stay local and the desk never writes back to Intune.
+            </p>
+            <button
+              type="button"
+              data-preview="discrepancies"
+              data-zh="查看裝置差異 ↑"
+            >
+              See device review ↑
+            </button>
+          </article>
+        </div>
+        <h2 data-zh="日常服務流程">Daily support</h2>
+        <details open>
+          <summary data-zh="如何提出服務申請？">
+            How do employees get help?
+          </summary>
+          <p
+            data-zh="從網頁或 SharePoint 快速連結進入同一個入口，填寫表單、申請設備並簽收。接上 Teams Bot 後，在個人聊天中提問，即可編輯開單卡片的主旨、選擇名下設備，並選擇是否接收公開回覆通知。"
+          >
+            Use the web or a SharePoint Quick Link to reach the same portal.
+            Submit a service form, request equipment and sign for it. With a
+            Teams bot connected, ask a question in personal chat, edit the
+            suggested ticket subject, choose an assigned device and opt in to
+            public reply alerts.
+          </p>
+        </details>
+        <details>
+          <summary data-zh="客服如何追蹤工單？">
+            How do agents follow a case?
+          </summary>
+          <p
+            data-zh="儲存常用的工單篩選條件，按 Ctrl+K 搜尋工單、人員或資產。回覆時核對領用紀錄、授權與歷史工單，檢查知識庫引用段落後再插入建議。交接時附上內部備註，新負責人會自動追蹤工單。"
+          >
+            Save frequently used filters and press Ctrl+K to find tickets,
+            people or assets. Check custody, license seats and earlier cases
+            beside a reply. Read the cited knowledge base passage before
+            inserting a suggestion. Hand off a ticket with a private note and
+            the new owner follows it automatically.
+          </p>
+        </details>
+        <details>
+          <summary data-zh="如何管理時限與資產？">
+            How do administrators manage deadlines and equipment?
+          </summary>
+          <p
+            data-zh="預覽規則與團隊分派，設定上班時段及優先度回覆時限，查看工作量和滿意度。可啟用授權續約工單、追蹤維修與保固、批次盤點及匯出 CSV。法律保全中的設備需由管理員記錄解除原因才可移轉。"
+          >
+            Preview routing rules and team assignments. Set working hours and
+            response targets by priority. Review workload and satisfaction.
+            Enable license renewal tickets, track repairs and warranties, audit
+            inventory and export CSV. Equipment on legal hold stays in place
+            until an administrator records a reason for release.
+          </p>
+        </details>
+        <details>
+          <summary data-zh="郵件與知識建議如何運作？">
+            How do email and knowledge suggestions work?
+          </summary>
+          <p
+            data-zh="由受信任的轉送器驗證寄件者。系統依訊息識別碼及引用關係將回信歸入原工單。管理員可以重試失敗的投遞，並設定 Teams 與網頁共用的每日及每月模型額度。"
+          >
+            A trusted relay verifies the sender. Message IDs and references
+            route replies to the original ticket. Administrators can retry
+            failed deliveries and set shared daily and monthly model limits for
+            Teams and the web.
+          </p>
+        </details>
+        <h3 data-zh="本機實測">Local measurements</h3>
         <p
           data-zh="一萬筆資料取 25 筆的本機 HTTP 中位數為工單 9.77 毫秒、資產 11.13 毫秒。每項預熱 10 次後測量 100 次。"
         >
@@ -200,7 +286,7 @@
         </div>
         <div class="terminal">
           <div>Shell<button id="copy" data-zh="複製">Copy</button></div>
-          <pre><code>git clone -b v0.2.0 https://github.com/teddashh/helpdesk-system.git
+          <pre><code>git clone -b v0.3.0 https://github.com/teddashh/helpdesk-system.git
 cd helpdesk-system
 ./scripts/setup.sh</code></pre>
           <span>http://127.0.0.1:3410</span>
@@ -211,9 +297,9 @@ cd helpdesk-system
       <span data-zh="畫面來自隔離測試環境，資料為操作範例。"
         >Screens captured using test records in an isolated installation.</span
       ><a
-        href="https://github.com/teddashh/helpdesk-system/releases/tag/v0.2.0"
-        data-zh="v0.2.0 正式版 ↗"
-        >Release v0.2.0 ↗</a
+        href="https://github.com/teddashh/helpdesk-system/releases/tag/v0.3.0"
+        data-zh="v0.3.0 正式版 ↗"
+        >Release v0.3.0 ↗</a
       >
     </footer>
   </body>

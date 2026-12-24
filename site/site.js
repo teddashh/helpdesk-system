@@ -1,7 +1,20 @@
 const find = (selector) => document.querySelector(selector);
 let zh = false;
-const steps = document.querySelectorAll("[data-key]");
+const steps = [...document.querySelectorAll("[data-key]")];
+const rail = find("#steps");
 const captions = {
+  incident: [
+    "Three reports share a private diagnosis. Each requester receives a separate update.",
+    "三張工單共用內部診斷紀錄，每位申請人分別收到進度通知。",
+  ],
+  files: [
+    "Both the connection guide and checklist belong to this reply.",
+    "連接說明與檢查清單都保留在這則回覆下。",
+  ],
+  discrepancies: [
+    "Assign an owner and link an investigation ticket without editing the source device.",
+    "指派負責人並連結調查工單，保留來源裝置資料。",
+  ],
   settings: [
     "Copy a web or SharePoint link and check service configuration and inventory mappings.",
     "複製網頁或 SharePoint 入口，檢查服務設定與資產對應。",
@@ -43,8 +56,8 @@ const captions = {
     "選擇申請人，確認名下設備並附上截圖後送出。",
   ],
   queue: [
-    "Switch between five views, assign selected tickets or edit priority and category in the grid.",
-    "切換五種檢視，批次指派或在格線編輯優先度與分類。",
+    "Switch queue views, assign selected tickets or edit priority and category in the grid.",
+    "切換工單檢視，批次指派或在格線編輯優先度與分類。",
   ],
   conversation: [
     "Check current custody and link the device while keeping your draft.",
@@ -63,6 +76,13 @@ function select(step) {
   for (const item of steps)
     item.setAttribute("aria-pressed", String(item === step));
   const key = step.dataset.key;
+  find("#counter").textContent = steps.indexOf(step) + 1 + " / " + steps.length;
+  const bounds = rail.getBoundingClientRect();
+  const active = step.getBoundingClientRect();
+  if (active.left < bounds.left || active.right > bounds.right) {
+    rail.scrollLeft +=
+      active.left - bounds.left - (bounds.width - active.width) / 2;
+  }
   const src = "./" + key + "-" + (zh ? "zh-TW" : "en") + ".png";
   find("#screen").src = src;
   find("#screen").alt = find("#caption").textContent =
@@ -70,13 +90,73 @@ function select(step) {
   find("#zoom").href = find("#expand").href = src;
 }
 for (const step of steps) step.onclick = () => select(step);
+const current = () => find("#steps [aria-pressed=true]");
+function move(offset) {
+  select(
+    steps[(steps.indexOf(current()) + offset + steps.length) % steps.length],
+  );
+}
+find("#previous").onclick = () => move(-1);
+find("#next").onclick = () => move(1);
+rail.onkeydown = (event) => {
+  if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  if (event.key === "Home") select(steps[0]);
+  else if (event.key === "End") select(steps.at(-1));
+  else move(event.key === "ArrowRight" ? 1 : -1);
+  current().focus({ preventScroll: true });
+};
+for (const button of document.querySelectorAll("[data-preview]")) {
+  button.onclick = () => {
+    const step = steps.find(
+      (item) => item.dataset.key === button.dataset.preview,
+    );
+    select(step);
+    step.focus({ preventScroll: true });
+    find("#tour").scrollIntoView({ block: "center" });
+  };
+}
+window.addEventListener("resize", () => select(current()));
 for (const item of document.querySelectorAll("[data-zh]"))
   item.dataset.en = item.textContent;
 function language() {
   document.documentElement.lang = zh ? "zh-TW" : "en";
+  const current = () => find("#steps [aria-pressed=true]");
+  function move(offset) {
+    select(
+      steps[(steps.indexOf(current()) + offset + steps.length) % steps.length],
+    );
+  }
+  find("#previous").onclick = () => move(-1);
+  find("#next").onclick = () => move(1);
+  rail.onkeydown = (event) => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === "Home") select(steps[0]);
+    else if (event.key === "End") select(steps.at(-1));
+    else move(event.key === "ArrowRight" ? 1 : -1);
+    current().focus({ preventScroll: true });
+  };
+  for (const button of document.querySelectorAll("[data-preview]")) {
+    button.onclick = () => {
+      const step = steps.find(
+        (item) => item.dataset.key === button.dataset.preview,
+      );
+      select(step);
+      step.focus({ preventScroll: true });
+      find("#tour").scrollIntoView({ block: "center" });
+    };
+  }
+  window.addEventListener("resize", () => select(current()));
   for (const item of document.querySelectorAll("[data-zh]"))
     item.textContent = item.dataset[zh ? "zh" : "en"];
-  select(find("[aria-pressed=true]"));
+  find("#previous").setAttribute(
+    "aria-label",
+    zh ? "上一張" : "Previous screen",
+  );
+  find("#next").setAttribute("aria-label", zh ? "下一張" : "Next screen");
+  rail.setAttribute("aria-label", zh ? "產品導覽" : "Product tour");
+  select(current());
 }
 find("#lang").onclick = () => {
   zh = !zh;

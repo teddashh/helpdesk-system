@@ -136,15 +136,90 @@ p {
 .tour {
   min-width: 0;
 }
+.strip {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.strip > button {
+  height: 44px;
+  font-size: 25px;
+  line-height: 1;
+  padding: 0;
+  color: var(--blue);
+}
 #steps {
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 16px;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
   font-size: 14px;
 }
 #steps button {
   border: none;
   color: var(--muted);
+  flex-shrink: 0;
+  min-height: 44px;
+  outline-offset: -3px;
+}
+#counter {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-weight: 650;
+}
+#caption {
+  flex: 1;
+}
+.stories {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4%;
+  margin: 32px 0 58px;
+}
+.stories article {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  border-top: 2px solid var(--line);
+}
+.stories button {
+  color: var(--blue);
+  margin-top: auto;
+  min-height: 44px;
+}
+h3 {
+  font-size: 22px;
+  margin: 20px 0 12px;
+  line-height: 1.3;
+}
+details {
+  border-top: 1px solid var(--line);
+}
+details:last-of-type {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 38px;
+}
+details p {
+  max-width: 90ch;
+}
+summary {
+  font-size: 18px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 15px 0;
+}
+summary::marker {
+  color: var(--blue);
+}
+.stories p,
+details p {
+  font-size: 17px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
 }
 #steps button[aria-pressed="true"] {
   background: #deefff;
@@ -264,6 +339,10 @@ footer {
   .wide {
     display: none;
   }
+  .stories {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
   .hero {
     padding: 44px 0;
   }
@@ -285,14 +364,14 @@ footer {
     min-height: 44px;
     padding: 6px 10px;
   }
-  #steps {
+  .caption {
     display: grid;
-    grid-template-columns: auto auto;
-    text-align: center;
-    gap: 3px;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
   }
-  #steps button {
-    background: var(--soft);
+  #caption {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .diagram,
   footer {

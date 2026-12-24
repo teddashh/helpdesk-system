@@ -154,3 +154,9 @@ CREATE TABLE IF NOT EXISTS license_renewals(
  ticket_id int UNIQUE NOT NULL REFERENCES tickets,urgent boolean NOT NULL,
  PRIMARY KEY(asset_id,deadline)
 );
+ CREATE TABLE IF NOT EXISTS intune_conflicts(
+ id serial PRIMARY KEY,tenant text NOT NULL,device_id text NOT NULL,kind text NOT NULL,detail text NOT NULL,
+ first_seen timestamptz NOT NULL DEFAULT now(),last_seen timestamptz NOT NULL DEFAULT now(),resolved_at timestamptz,
+ assignee_id int REFERENCES users,ticket_id int REFERENCES tickets,reason text,version int NOT NULL DEFAULT 1,
+ UNIQUE(tenant,device_id,kind));
+ CREATE INDEX IF NOT EXISTS intune_conflicts_open ON intune_conflicts(tenant,id) WHERE resolved_at IS NULL;

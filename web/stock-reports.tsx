@@ -225,7 +225,11 @@ export function StockReport() {
   const r = report.value;
   return (
     <>
-      <Heading back="assets" title={t("Inventory report", "資產報表")} />
+      <Heading back="assets" title={t("Inventory report", "資產報表")}>
+        <a className="button" href="#assets?view=reconcile">
+          {t("Device discrepancies", "裝置差異")}
+        </a>
+      </Heading>
       <div className="stack">
         {admin && <RenewalSettings />}
         <section className="panel">

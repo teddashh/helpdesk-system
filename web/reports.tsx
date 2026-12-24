@@ -327,8 +327,8 @@ export function Reports() {
         )}
         <small>
           {t(
-            "Tickets opened in the selected UTC period. SLA percentages count met and missed targets.",
-            "統計所選 UTC 期間建立的工單。達標率僅計入已達標及逾期項目。",
+            "Tickets opened in the selected UTC period. Imports need a known opening date and are excluded from SLA rates. Duration requires both timestamps.",
+            "統計所選 UTC 期間建立的工單。匯入工單須有原始開單時間，不列入 SLA 達標率。處理時長須有完整起訖時間。",
           )}
         </small>
       </section>

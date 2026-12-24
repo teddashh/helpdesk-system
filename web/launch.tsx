@@ -38,12 +38,17 @@ export function Launch() {
             : t("Local articles", "本機文章")}
         </span>
         {value.bridge !== null && (
-          <span>
-            {t("Worker", "背景服務")} ·{" "}
-            {value.bridge
-              ? t("Online", "線上")
-              : t("No heartbeat for 5 minutes", "已超過五分鐘未回報")}
-          </span>
+          <>
+            <a href="#assets?view=reconcile">
+              {t("Device discrepancies", "裝置差異")}
+            </a>
+            <span>
+              {t("Worker", "背景服務")} ·{" "}
+              {value.bridge
+                ? t("Online", "線上")
+                : t("No heartbeat for 5 minutes", "已超過五分鐘未回報")}
+            </span>
+          </>
         )}
       </div>
       <div className="stack">

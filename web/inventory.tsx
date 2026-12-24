@@ -1,3 +1,4 @@
+import { Reconciliation } from "./reconciliation.js";
 import { Pagination } from "./ui.js";
 import { Person } from "./person.js";
 import {
@@ -1501,6 +1502,7 @@ export function Inventory({
       </>
     );
   if (id) return <Detail id={Number(id)} params={params} />;
+  if (staff && params.get("view") === "reconcile") return <Reconciliation />;
   if (staff && params.get("view") === "reports") return <StockReport />;
   if (staff && params.get("view") === "catalog")
     return (

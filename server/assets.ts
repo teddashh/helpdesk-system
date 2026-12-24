@@ -1,3 +1,4 @@
+import { conflictRoutes } from "./reconciliation.js";
 import { bulkRoutes } from "./stock-bulk.js";
 import {
   licenseRoutes,
@@ -293,6 +294,7 @@ export function assetRoutes(app: FastifyInstance, db: Pool) {
   bulkRoutes(app, db);
   licenseRoutes(app, db);
   reportRoutes(app, db);
+  conflictRoutes(app, db);
   catalogRoutes(app, db);
   fileRoutes(app, db);
   maintenanceRoutes(app, db);

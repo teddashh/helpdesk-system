@@ -17,23 +17,23 @@ const incident = z.strictObject({
   failure: z.boolean().nullable(),
 });
 const today = "(now() at time zone 'UTC')::date";
-const filterSql = `t.created_at>=((${today}-($1::integer-1))::timestamp at time zone 'UTC')
+const filterSql = `(t.imported_at is null or t.source_created_at is not null) and t.created_at>=((${today}-($1::integer-1))::timestamp at time zone 'UTC')
  and t.created_at<=now() and ($2::text is null or t.priority=$2)
  and ($3::int is null or coalesce(t.assignee_id,0)=$3)`;
 const measures = `count(*)::int total,count(*) filter(where solved)::int solved,
  count(*) filter(where late)::int breached,
- count(*) filter(where late or solved)::int assessed,
+ count(*) filter(where late or (solved and late is not null))::int assessed,
  count(*) filter(where reply_ok)::int first_met,count(reply_ok)::int first_assessed,
  count(*) filter(where not solved and paused)::int paused,
  round(avg(hours)::numeric,1)::float AS hours,
  count(*) filter(where failure)::int failures, count(score)::int ratings, round(avg(score),2)::float average`;
 const summarySql = `with cohort as materialized (
  select t.id,t.assignee_id,t.asset_id,(t.created_at at time zone 'UTC')::date AS day,
- t.resolved_at is not null solved, t.paused_at is not null paused,
- coalesce(t.resolved_at,t.paused_at,now())>t.due_at late,
- case when t.reply_due is not null and (t.first_reply is not null or coalesce(t.resolved_at,t.paused_at,now())>t.reply_due)
+ t.status in ('Resolved','Closed') solved, t.paused_at is not null paused,
+ case when t.imported_at is null then coalesce(t.resolved_at,t.paused_at,now())>t.due_at end late,
+ case when t.imported_at is null and t.reply_due is not null and (t.first_reply is not null or coalesce(t.resolved_at,t.paused_at,now())>t.reply_due)
  then coalesce(t.first_reply<=t.reply_due,false) end reply_ok,
- extract(epoch from t.resolved_at-t.created_at)/3600 AS hours,
+ case when t.resolved_at>=t.created_at and (t.imported_at is null or t.source_resolved_at is not null) then extract(epoch from t.resolved_at-t.created_at)/3600 end AS hours,
  case when $4 then r.score end score,f.failure
  from tickets t left join ticket_ratings r on r.ticket_id=t.id
  left join equipment_incidents f on f.ticket_id=t.id and f.asset_id=t.asset_id where ${filterSql}

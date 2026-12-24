@@ -1,3 +1,4 @@
+import { type SearchHit, messageLink } from "./queue-search.js";
 import { useContext, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
@@ -17,7 +18,7 @@ import {
 } from "lucide-react";
 import { Dialog, Session, t, useData } from "./ui.js";
 import { Work } from "./list.js";
-import type { Asset, Ticket, User } from "./models.js";
+import type { Asset, User } from "./models.js";
 
 type Destination = readonly [string, string, LucideIcon];
 function destinations(role: User["role"]) {
@@ -123,7 +124,7 @@ export function Finder({ close }: { close: () => void }) {
   }, [value]);
   const q = encodeURIComponent(term),
     enabled = !!term && term === value.trim();
-  const tickets = useData<{ items: Ticket[] }>(
+  const tickets = useData<{ items: SearchHit[] }>(
     enabled ? "tickets/page?size=5&q=" + q : "",
   );
   const assets = useData<{ items: Asset[] }>(
@@ -143,8 +144,12 @@ export function Finder({ close }: { close: () => void }) {
     ...(tickets.value?.items ?? []).map(
       (r) =>
         [
-          "tickets/" + r.id,
-          "#" + (r.external_number || r.id) + " · " + r.subject,
+          messageLink(r),
+          "#" +
+            (r.external_number || r.id) +
+            " · " +
+            r.subject +
+            (r.snippet ? " — " + r.snippet : ""),
           TicketIcon,
         ] as const,
     ),

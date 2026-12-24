@@ -1,3 +1,4 @@
+import { type SearchHit, messageLink, SavedViews } from "./queue-search.js";
 import { Pagination } from "./ui.js";
 import { createContext, useContext, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
@@ -52,7 +53,7 @@ export function ticketState(row: Ticket) {
       : t("New", "新單");
   return row.status === "Resolved" ? t("Solved", "已解決") : label(row.status);
 }
-type Row = Ticket & { activity: number; unread: boolean };
+type Row = SearchHit & { activity: number; unread: boolean };
 const headings = [
   ["id", t("Ticket ID", "工單編號")],
   ["status", t("Status", "狀態")],
@@ -106,12 +107,14 @@ export function ListView({ params }: { params: URLSearchParams }) {
     [sort, order] = useSessionValue(prefix + "order", "updated"),
     [asc, setAsc] = useSessionValue(prefix + "asc", "0"),
     [category, setCategory] = useSessionValue(prefix + "category"),
+    [from, setFrom] = useSessionValue(prefix + "from"),
+    [to, setTo] = useSessionValue(prefix + "to"),
     [page, go] = useSessionValue(prefix + "page", "1"),
     [size, resize] = useSessionValue(prefix + "size", "25");
   const [term, settle] = useState(q);
   const [selected, select] = useState<Row[]>([]);
   const [draft, edit] = useState<Edit[]>();
-  const [panel, toggle] = useState(Boolean(priority || category));
+  const [panel, toggle] = useState(Boolean(priority || category || from || to));
   const [busy, lock] = useState(false),
     [feedback, say] = useState(""),
     [error, report] = useState("");
@@ -131,6 +134,8 @@ export function ListView({ params }: { params: URLSearchParams }) {
     filter,
     priority,
     q: term,
+    from,
+    to,
     sort,
     asc,
     category,
@@ -254,6 +259,10 @@ export function ListView({ params }: { params: URLSearchParams }) {
         type="search"
         aria-label={t("Search tickets", "搜尋工單")}
         placeholder={t("Search tickets", "搜尋工單")}
+        title={t(
+          "Search ticket text, messages, notes and filenames",
+          "搜尋工單、訊息、內部備註與檔名",
+        )}
         value={q}
         maxLength={240}
         disabled={locked}
@@ -372,7 +381,7 @@ export function ListView({ params }: { params: URLSearchParams }) {
           >
             <Filter />
             {t("Filters", "篩選")}
-            {priority || category ? " •" : ""}
+            {priority || category || from || to ? " •" : ""}
           </button>
         </>
       )}
@@ -427,11 +436,50 @@ export function ListView({ params }: { params: URLSearchParams }) {
             <option value="overdue">{t("Overdue", "逾期")}</option>
             <Options values={statuses} />
           </select>
+          <label>
+            {t("Created from (UTC)", "建立日期起 (UTC)")}
+            <input
+              disabled={locked}
+              type="date"
+              value={from}
+              max={to || "9999-12-31"}
+              onChange={(e) => change(setFrom)(e.target.value)}
+            />
+          </label>
+          <label>
+            {t("Through (UTC)", "建立日期迄 (UTC)")}
+            <input
+              disabled={locked}
+              type="date"
+              value={to}
+              min={from}
+              max="9999-12-31"
+              onChange={(e) => change(setTo)(e.target.value)}
+            />
+          </label>
+          <SavedViews
+            disabled={locked}
+            filter={filter}
+            criteria={{ q, priority, category, from, to, asc, sort }}
+            apply={(c) => {
+              setFrom(c.from);
+              setTo(c.to);
+              setPriority(c.priority);
+              setCategory(c.category);
+              search(c.q);
+              settle(c.q);
+              order(c.sort);
+              setAsc(c.asc || "0");
+              reset();
+            }}
+          />
           <button
             disabled={locked}
             onClick={() => {
               setPriority("");
               setCategory("");
+              setFrom("");
+              setTo("");
               search("");
               reset();
             }}
@@ -542,7 +590,7 @@ export function ListView({ params }: { params: URLSearchParams }) {
           <tbody>
             {rows.map((r) => {
               const picked = selected.some((v) => v.id === r.id),
-                link = "#tickets/" + r.id,
+                link = "#" + messageLink(r),
                 entry = draft?.find((e) => e.id === r.id);
               return (
                 <tr
@@ -585,9 +633,21 @@ export function ListView({ params }: { params: URLSearchParams }) {
                     </span>
                   </td>
                   <td>
-                    <a href={link} title={r.subject}>
+                    <a href={link} title={r.snippet || r.subject}>
                       {r.subject}
                     </a>
+                    {r.snippet && (
+                      <small
+                        title={r.snippet}
+                        style={{
+                          display: "block",
+                          textOverflow: "ellipsis",
+                          overflow: "hidden",
+                        }}
+                      >
+                        {r.snippet}
+                      </small>
+                    )}
                   </td>
                   <td>
                     {draft ? (
@@ -646,7 +706,7 @@ export function ListView({ params }: { params: URLSearchParams }) {
       </div>
       {value && total === 0 && (
         <p className="no-records">
-          {q || priority || category
+          {q || priority || category || from || to
             ? t("No matching tickets.", "沒有符合條件的工單。")
             : t(
                 "There are no tickets in this view.",

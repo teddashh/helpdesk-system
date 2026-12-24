@@ -131,3 +131,9 @@ BEGIN
  RETURN NULL;
 END $$;
 CREATE OR REPLACE TRIGGER message_activity AFTER INSERT OR UPDATE OR DELETE ON messages FOR EACH ROW EXECUTE FUNCTION message_activity();
+
+CREATE TABLE IF NOT EXISTS desk_views (
+ id serial PRIMARY KEY, owner int NOT NULL REFERENCES users ON DELETE CASCADE,
+ queue text NOT NULL, name text NOT NULL, criteria jsonb NOT NULL,
+ UNIQUE (owner,queue,name)
+);

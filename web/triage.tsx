@@ -1,3 +1,4 @@
+import { type SearchHit, messageLink } from "./queue-search.js";
 import { Pagination } from "./ui.js";
 import { useContext, useState, type ReactNode } from "react";
 import { ListChecks } from "lucide-react";
@@ -240,7 +241,7 @@ export function Stream({ id, children }: { id?: string; children: ReactNode }) {
   const [batch, select] = useState<Ticket[]>([]);
   const [message, status] = useState("");
   const page = Number(index);
-  const { value, notice } = useData<{ items: Ticket[]; total: number }>(
+  const { value, notice } = useData<{ items: SearchHit[]; total: number }>(
     "tickets/page?" +
       new URLSearchParams({ filter: f, q, page: index, size: "20" }),
   );
@@ -342,7 +343,7 @@ export function Stream({ id, children }: { id?: string; children: ReactNode }) {
                 );
               }}
             />
-            <a href={"#inbox/" + x.id}>
+            <a href={"#" + messageLink(x, "inbox")}>
               <div className="bar">
                 <small>
                   #{x.id} · {x.requester}
@@ -350,6 +351,7 @@ export function Stream({ id, children }: { id?: string; children: ReactNode }) {
                 <Badge value={x.priority} />
               </div>
               <strong>{x.subject}</strong>
+              {x.snippet && <small>{x.snippet}</small>}
               <small>
                 {x.assignee ?? t("Unassigned", "未指派")} · {date(x.updated_at)}
               </small>

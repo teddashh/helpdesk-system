@@ -237,12 +237,19 @@ try {
         .click();
       assert.equal(await input("body").inputValue(), "Staff only");
       await page.getByRole("button", { name: "Reply", exact: true }).click();
-      await input("body").fill("Please check the dock.");
-      await input("file").setInputFiles({
-        name: "status.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("Checked"),
-      });
+      await input("body").fill("Please check the dock.\n> Previous issue");
+      await input("file").setInputFiles([
+        {
+          name: "status.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("Checked"),
+        },
+        {
+          name: "log.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("Diagnostics"),
+        },
+      ]);
       const posted = page.waitForResponse(
         (result) =>
           result.url().endsWith("/messages") &&
@@ -262,6 +269,18 @@ try {
         .first()
         .waitFor();
       assert.equal(await input("body").inputValue(), "");
+      const log = page.getByRole("link", { name: "log.txt", exact: true });
+      await log.waitFor();
+      const logDownload = await page.request.get(
+        new URL((await log.getAttribute("href"))!, host).href,
+      );
+      assert.equal((await logDownload.body()).toString(), "Diagnostics");
+      await page.getByText("Show quoted text", { exact: true }).click();
+      await page.getByText("> Previous issue", { exact: true }).waitFor();
+      await page.getByText("Email delivery history", { exact: true }).click();
+      await page
+        .getByText("No email notifications for this ticket.", { exact: true })
+        .waitFor();
       await shot(page, "ticket-" + width);
       await navigate("assets/" + assetId);
       await page

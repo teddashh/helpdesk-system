@@ -26,7 +26,7 @@ export async function dispatch(db: Pool) {
           `select m.*,u.email,u.active,u.role,t.subject,t.requester_id,t.assignee_id,t.merged_into,r.body,r.filename,r.attachment,
  (select message_id from mail_ids where sender=m.recipient and ticket_id=m.ticket_id order by received_at desc limit 1) parent
  from mail_queue m join users u on u.id=m.recipient join tickets t on t.id=m.ticket_id
- left join messages r on r.id=m.reply_id and r.ticket_id=t.id and not r.internal where m.next_try<=now() and m.attempts<8 and m.sent_at is null order by m.next_try limit 1 for update of m skip locked for share of u,t skip locked`,
+ left join messages r on r.id=m.reply_id and r.ticket_id=t.id and not r.internal where m.next_try<=now() and m.attempts<8 and m.sent_at is null and m.cancelled_at is null order by m.next_try limit 1 for update of m skip locked for share of u,t skip locked`,
         );
         if (!job) return true;
         const subject =
@@ -35,37 +35,57 @@ export async function dispatch(db: Pool) {
           job.ticket_id +
           " · " +
           job.subject.replace(/[\r\n]/g, " ");
-        const deliver =
-          job.active &&
-          !job.merged_into &&
-          (!job.reply_id || job.body != null) &&
-          (job.recipient === job.requester_id ||
-            (job.recipient === job.assignee_id && job.role !== "requester"));
+        const cancelled = !job.active
+          ? "inactive"
+          : job.merged_into
+            ? "merged"
+            : job.reply_id && job.body == null
+              ? "unavailable"
+              : job.recipient !== job.requester_id &&
+                  (job.recipient !== job.assignee_id ||
+                    job.role === "requester")
+                ? "reassigned"
+                : null;
+        if (cancelled) {
+          await tx.query(
+            "update mail_queue set cancelled_at=now(),cancelled_reason=$2,next_try='infinity' where id=$1",
+            [job.id, cancelled],
+          );
+          return false;
+        }
         const messageId = "<" + job.delivery_id + "@relay.invalid>";
+        const attachments = job.filename
+          ? [
+              { filename: job.filename, content: job.attachment },
+              ...(
+                await tx.query<{ filename: string; content: Buffer }>(
+                  "select filename,attachment as content from message_files where message_id=$1 order by position",
+                  [job.reply_id],
+                )
+              ).rows,
+            ]
+          : [];
         try {
-          if (deliver)
-            await transport.sendMail({
-              from: env.SMTP_FROM,
-              messageId,
-              inReplyTo: job.parent || undefined,
-              references: job.parent || undefined,
-              headers: {
-                "Auto-Submitted": "auto-generated",
-                "X-Auto-Response-Suppress": "All",
-              },
-              attachments: job.filename
-                ? [{ filename: job.filename, content: job.attachment }]
-                : [],
-              replyTo: env.INBOUND_ADDRESS || undefined,
-              to: job.email,
-              subject,
-              text:
-                subject +
-                (job.body ? "\n\n" + job.body : "") +
-                (env.PUBLIC_URL
-                  ? "\n" + env.PUBLIC_URL + "/#tickets/" + job.ticket_id
-                  : ""),
-            });
+          await transport.sendMail({
+            from: env.SMTP_FROM,
+            messageId,
+            inReplyTo: job.parent || undefined,
+            references: job.parent || undefined,
+            headers: {
+              "Auto-Submitted": "auto-generated",
+              "X-Auto-Response-Suppress": "All",
+            },
+            attachments,
+            replyTo: env.INBOUND_ADDRESS || undefined,
+            to: job.email,
+            subject,
+            text:
+              subject +
+              (job.body ? "\n\n" + job.body : "") +
+              (env.PUBLIC_URL
+                ? "\n" + env.PUBLIC_URL + "/#tickets/" + job.ticket_id
+                : ""),
+          });
         } catch {
           await tx.query(
             "update mail_queue set attempts=attempts+1,next_try=now()+interval '30 seconds'*power(2,attempts) where id=$1",
@@ -73,14 +93,14 @@ export async function dispatch(db: Pool) {
           );
           return false;
         }
-        if (deliver)
-          await tx.query(
-            "insert into mail_ids(message_id,ticket_id) values ($1,$2) on conflict do nothing",
-            [messageId, job.ticket_id],
-          );
-        await tx.query("update mail_queue set sent_at=now() where id=$1", [
-          job.id,
-        ]);
+        await tx.query(
+          "insert into mail_ids(message_id,ticket_id) values ($1,$2) on conflict do nothing",
+          [messageId, job.ticket_id],
+        );
+        await tx.query(
+          "update mail_queue set sent_at=now(),accepted_recipient=lower($2) where id=$1",
+          [job.id, job.email],
+        );
         return false;
       });
       if (done) break;

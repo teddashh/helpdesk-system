@@ -1,4 +1,5 @@
-import type { FastifyInstance } from "fastify";
+import { addMessage } from "./attachments.js";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { timingSafeEqual } from "node:crypto";
 import { simpleParser } from "mailparser";
 import type { Pool } from "pg";
@@ -21,20 +22,52 @@ export function mailRoutes(app: FastifyInstance, db: Pool) {
     { parseAs: "buffer", bodyLimit: 10 * 1024 * 1024 },
     (_req, body, done) => done(null, body),
   );
+  const verified = async (req: FastifyRequest) => {
+    const value = Buffer.from(req.headers.authorization || "");
+    if (value.length !== expected.length || !timingSafeEqual(expected, value))
+      fail(401, "Unverified relay");
+  };
+  // Only the trusted relay may report a verified permanent delivery failure.
+  // Inbound messages, including quoted DSNs, never set delivery state.
+  app.post(
+    "/hooks/mail/bounce",
+    { bodyLimit: 4096, onRequest: verified },
+    async (req) => {
+      const { messageId, recipient, status } = z
+        .strictObject({
+          messageId: z
+            .string()
+            .regex(/^<[a-f0-9-]{36}@relay\.invalid>$/)
+            .refine((s) => z.uuid().safeParse(s.slice(1, 37)).success),
+          recipient: z.email().toLowerCase(),
+          status: z.string().regex(/^5\.\d{1,3}\.\d{1,3}$/),
+        })
+        .parse(req.body);
+      const result = await db.query(
+        `update mail_queue set bounce_status=coalesce(bounce_status,$3),bounced_at=coalesce(bounced_at,now())
+      where delivery_id=$1 and accepted_recipient=$2 and sent_at is not null`,
+        [messageId.slice(1, 37), recipient, status],
+      );
+      if (!result.rowCount) fail(404, "Unrecognized delivery");
+      return { ok: true };
+    },
+  );
   app.post(
     "/hooks/mail",
     {
       bodyLimit: 10 * 1024 * 1024,
-      onRequest: async (req) => {
-        const value = Buffer.from(req.headers.authorization || "");
-        if (
-          value.length !== expected.length ||
-          !timingSafeEqual(expected, value)
-        )
-          fail(401, "Unverified relay");
-      },
+      onRequest: verified,
     },
     async (req) => {
+      // Ignore the sender-controlled Date header. The relay timestamps receipt.
+      const timestamp = z.iso
+        .datetime({ offset: true })
+        .optional()
+        .parse(req.headers["x-verified-received-at"]);
+      const receivedMs = timestamp ? Date.parse(timestamp) : Date.now();
+      if (!Number.isFinite(receivedMs) || receivedMs > Date.now() + 300000)
+        fail(400, "Invalid receipt time");
+      const received = new Date(Math.min(receivedMs, Date.now()));
       const from = z
         .email()
         .toLowerCase()
@@ -118,34 +151,31 @@ where id=$1 and merged_into is null and (requester_id=$2 or ($3::boolean and ass
             .parse(mail.subject || files[0]?.filename);
           id = (
             await tx.query(
-              "insert into tickets(requester_id,subject,body,category) values($1,$2,$3,'Email') returning id",
-              [user.id, subject, body],
+              "insert into tickets(requester_id,subject,body,category,created_at) values($1,$2,$3,'Email',$4) returning id",
+              [user.id, subject, body, received],
             )
           ).rows[0].id;
         }
-        let firstReply: number | undefined;
-        for (let i = 0; i < Math.max(reply ? 1 : 0, files.length); i++) {
-          const file = files[i];
-          const filename = file
-            ? (file.filename || "attachment")
-                .replace(/[\p{Cc}/\\]/gu, "_")
-                .slice(0, 240)
-            : null;
-          const part = await tx.query(
-            "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values($1,$2,$3,false,$4,$5) returning id",
-            [
-              id,
-              user.id,
-              i === 0 && reply ? body : "",
-              filename,
-              file?.content,
-            ],
-          );
-          if (reply && i === 0) firstReply = part.rows[0].id;
-        }
+        const entry =
+          reply || files.length
+            ? await addMessage(
+                tx,
+                id,
+                user.id,
+                reply ? body : "",
+                false,
+                files.map((file) => ({
+                  filename: (file.filename || "attachment")
+                    .replace(/[\p{Cc}/\\]/gu, "_")
+                    .slice(0, 240),
+                  content: file.content,
+                })),
+                received,
+              )
+            : undefined;
         await tx.query(
-          "insert into mail_ids(message_id,ticket_id,sender) values ($1,$2,$3)",
-          [message, id, user.id],
+          "insert into mail_ids(message_id,ticket_id,sender,received_at) values ($1,$2,$3,$4)",
+          [message, id, user.id, received],
         );
         await audit(
           tx,
@@ -162,7 +192,7 @@ where id=$1 and merged_into is null and (requester_id=$2 or ($3::boolean and ass
         if (process.env.SMTP_HOST)
           await tx.query(
             "insert into mail_queue(recipient,ticket_id,reason,reply_id) select id,$1,$2,$4 from users where id<>$3 and active and id in(select unnest(array[requester_id,assignee_id]) from tickets where id=$1)",
-            [id, reply ? "New reply" : "New ticket", user.id, firstReply],
+            [id, reply ? "New reply" : "New ticket", user.id, entry?.id],
           );
         return { id };
       });

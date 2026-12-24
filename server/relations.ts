@@ -91,8 +91,11 @@ export function relationRoutes(app: FastifyInstance, db: Pool) {
         );
         if (msg.attachment)
           await tx.query(
-            "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,'',false,$3,$4)",
-            [b, msg.author_id, msg.filename, msg.attachment],
+            `with copy as (
+              insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,'',false,$3,$4) returning id
+            ) insert into message_files(message_id,position,filename,attachment)
+              select copy.id,f.position,f.filename,f.attachment from copy cross join message_files f where f.message_id=$5`,
+            [b, msg.author_id, msg.filename, msg.attachment, msg.id],
           );
       }
       if (!b) fail(400, "Missing destination");

@@ -42,7 +42,12 @@ type Snapshot = {
       error?: string;
     };
   }[];
-  failed: { id: number; ticket_id: number; reason: string }[];
+  failed: {
+    id: number;
+    ticket_id: number;
+    reason: string;
+    bounce_status: string | null;
+  }[];
 };
 export function Controls({
   integrations,
@@ -116,6 +121,8 @@ export function Controls({
             <div key={job.id} className="bar">
               <a href={"#tickets/" + job.ticket_id}>
                 {job.reason} #{job.ticket_id}
+                {job.bounce_status &&
+                  " · " + t("Bounced", "退信") + " " + job.bounce_status}
               </a>
               <Form
                 onSave={async () => {

@@ -1,3 +1,4 @@
+import { uploads, webFiles, addMessage } from "./attachments.js";
 import type { Pool, PoolClient } from "pg";
 import type { FastifyInstance } from "fastify";
 import { transaction, fail } from "./db.js";
@@ -29,16 +30,7 @@ const message = z.strictObject({
   internal: z.boolean().default(false),
   status: status.optional(),
   version: id.optional(),
-  file: z
-    .strictObject({
-      name: z
-        .string()
-        .min(1)
-        .max(240)
-        .refine((s) => !/[\r\n/\\]/.test(s)),
-      base64: z.base64().min(1).max(6990508),
-    })
-    .optional(),
+  ...uploads,
 });
 const select = `select t.*,r.name requester,a.name assignee,s.tag asset_tag,g.name group_name from tickets t left join desk_teams g on g.id=t.group_id join users r on r.id=t.requester_id
  left join users a on t.assignee_id=a.id left join assets s on t.asset_id=s.id where ($1::int is null or t.requester_id=$1)`;
@@ -77,7 +69,8 @@ export async function createTicket(
   actor: number,
   input: unknown,
 ) {
-  const data = ticket.extend({ file: message.shape.file }).parse(input);
+  const data = ticket.extend(uploads).parse(input);
+  const files = webFiles(data);
   const {
     rows: [user],
   } = await tx.query<User>("select id,role from users where id=$1 and active", [
@@ -114,16 +107,11 @@ export async function createTicket(
       data.assignee_id,
     ],
   );
-  if (data.file) {
-    const bytes = Buffer.from(data.file.base64, "base64");
-    if (bytes.length > 5242880) fail(413, "File exceeds 5 MiB");
-    await tx.query(
-      "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,'',false,$3,$4)",
-      [saved.id, actor, data.file.name, bytes],
-    );
-  }
+  const opening = files.length
+    ? await addMessage(tx, saved.id, actor, "", false, files)
+    : undefined;
   await audit(tx, "ticket", saved.id, actor, "Created");
-  await queue(tx, saved.id, actor, "New ticket");
+  await queue(tx, saved.id, actor, "New ticket", opening?.id);
   return saved.id;
 }
 export function ticketRoutes(app: FastifyInstance, db: Pool) {
@@ -146,7 +134,10 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
       .rows[0];
     if (!item) fail(404, "Ticket not found");
     const messages = await db.query(
-      `select m.id,u.name author,m.body,m.internal,m.created_at,m.filename from messages m join users u on u.id=m.author_id where m.ticket_id=$1 and ($2::boolean or not internal) order by m.created_at,m.id`,
+      `select m.id,u.name author,m.body,m.internal,m.created_at,m.filename,
+      (case when m.filename is not null then jsonb_build_array(jsonb_build_object('position',1,'filename',m.filename)) else '[]'::jsonb end ||
+       coalesce((select jsonb_agg(jsonb_build_object('position',f.position,'filename',f.filename) order by f.position) from message_files f where f.message_id=m.id),'[]'::jsonb)) files
+      from messages m join users u on u.id=m.author_id where m.ticket_id=$1 and ($2::boolean or not internal) order by m.created_at,m.id`,
       [tid, !scope],
     );
     const history = scope
@@ -226,13 +217,15 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
         body,
         internal,
         file,
+        files,
         status: target,
         version,
       } = message.parse(req.body);
     if (target && scope) fail(403, "Staff only");
     if (target && (!version || internal))
       fail(400, "Send a public reply with a current version");
-    if (!file && !body) fail(400, "Enter a reply or attach a file");
+    if (!file && !files?.length && !body)
+      fail(400, "Enter a reply or attach a file");
     if (internal && scope) fail(403, "Staff only");
 
     return transaction(db, (tx) =>
@@ -240,16 +233,27 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
         body,
         internal,
         file,
+        files,
         status: target,
         version,
       }),
     );
   });
   app.get("/api/files/:id", async (req, reply) => {
+    const { position } = z
+      .strictObject({
+        position: z.coerce.number().int().min(1).max(10).default(1),
+      })
+      .parse(req.query);
     const row = (
       await db.query(
-        `select filename,attachment from messages m join tickets t on t.id=m.ticket_id where m.id=$1 and filename is not null and ($2::int is null or (not internal and t.requester_id=$2))`,
-        [idParam(req), scoped(req.user)],
+        `select case when $3=1 then m.filename else f.filename end filename,
+        case when $3=1 then m.attachment else f.attachment end attachment
+        from messages m join tickets t on t.id=m.ticket_id
+        left join message_files f on f.message_id=m.id and f.position=$3
+        where m.id=$1 and m.filename is not null and ($3=1 or f.message_id is not null)
+        and ($2::int is null or (not m.internal and t.requester_id=$2))`,
+        [idParam(req), scoped(req.user), position],
       )
     ).rows[0];
     if (!row) fail(404, "File not found");
@@ -269,10 +273,16 @@ export async function appendReply(
   tid: number,
   actor: number,
   scope: number | null,
-  { body, internal, file, status: target, version }: z.infer<typeof message>,
+  {
+    body,
+    internal,
+    file,
+    files,
+    status: target,
+    version,
+  }: z.infer<typeof message>,
 ) {
-  const bytes = file && Buffer.from(file.base64, "base64");
-  if (bytes && bytes.length > 5242880) fail(413, "File exceeds 5 MiB");
+  const attachments = webFiles({ file, files });
   if (target) {
     const r = await tx.query(
       "select version from tickets where id=$1 for update",
@@ -301,14 +311,11 @@ export async function appendReply(
       fail(409, "Use the merged ticket");
     fail(404, "Ticket not found");
   }
-  const saved = await tx.query(
-    "insert into messages(ticket_id,author_id,body,internal,filename,attachment) values ($1,$2,$3,$4,$5,$6) returning id",
-    [tid, actor, body, internal, file?.name, bytes],
-  );
+  const saved = await addMessage(tx, tid, actor, body, internal, attachments);
   if (target)
     await audit(tx, "ticket", tid, actor, "Replied and updated status", {
       status: target,
     });
-  if (!internal) await queue(tx, tid, actor, "New reply", saved.rows[0].id);
-  return saved.rows[0];
+  if (!internal) await queue(tx, tid, actor, "New reply", saved.id);
+  return saved;
 }

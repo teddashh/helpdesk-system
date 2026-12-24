@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { transaction, fail } from "./db.js";
-import { admin, audit } from "./auth.js";
+import { admin, audit, staff, idParam } from "./auth.js";
 const action = z.strictObject({
   name: z.enum(["SharePoint", "Intune", "Directory", "Mailbox"]),
   action: z.enum(["run", "pause", "resume"]),
@@ -100,6 +100,29 @@ export function controlRoutes(
       return { id };
     });
   });
+  app.get("/api/tickets/:id/delivery", async (req) => {
+    staff(req);
+    const id = idParam(req);
+    const { page } = z
+      .strictObject({
+        page: z.coerce.number().int().positive().max(10000000).default(1),
+      })
+      .parse(req.query);
+    const { rows } = await db.query(
+      `select m.id,m.reason,m.attempts,m.cancelled_reason,m.bounce_status,m.bounced_at,m.sent_at,m.cancelled_at,
+       case when m.cancelled_at is not null then 'cancelled'
+            when m.bounced_at is not null then 'bounced'
+            when m.accepted_recipient is not null then 'accepted'
+            when m.sent_at is not null then 'legacy'
+            when m.attempts>=8 then 'failed'
+            when m.attempts>0 then 'retrying' else 'queued' end as state,
+       u.name recipient,count(*) over()::int total
+       from mail_queue m join users u on u.id=m.recipient where m.ticket_id=$1
+       order by m.id desc limit 10 offset $2`,
+      [id, (page - 1) * 10],
+    );
+    return { rows, total: rows[0]?.total ?? 0 };
+  });
   app.get("/api/admin/sync", async (req) => {
     admin(req);
     const page = z.coerce.number().int().positive().max(10000000).default(1);
@@ -113,7 +136,9 @@ export function controlRoutes(
       .parse(req.query);
     const issues =
       "from mailbox_jobs where state in ('failed','rejected') or (state='waiting' and attempts>0)";
-    const failures = "from mail_queue where sent_at is null and attempts>=8";
+    const failures = `from mail_queue m where
+      (m.sent_at is null and m.attempts>=8 and m.cancelled_at is null)
+      or (m.bounced_at is not null and not exists(select 1 from mail_queue retry where retry.retry_of=m.id))`;
     return {
       totals: (
         await db.query(
@@ -140,7 +165,7 @@ export function controlRoutes(
       ).rows,
       failed: (
         await db.query(
-          `select id,ticket_id,reason,attempts ${failures} order by id desc limit $1 offset $2`,
+          `select id,ticket_id,reason,attempts,bounce_status ${failures} order by id desc limit $1 offset $2`,
           [size, (outgoing - 1) * size],
         )
       ).rows,
@@ -190,15 +215,20 @@ export function controlRoutes(
       .strictObject({ id: z.number().int().positive().max(2147483647) })
       .parse(req.body);
     return transaction(db, async (tx) => {
-      if (
-        !(
-          await tx.query(
-            "update mail_queue set attempts=0,next_try=now() where id=$1 and sent_at is null and attempts>=8",
-            [id],
-          )
-        ).rowCount
-      )
-        fail(409, "Refresh mail status");
+      const reset = await tx.query(
+        "update mail_queue set attempts=0,next_try=now() where id=$1 and sent_at is null and cancelled_at is null and attempts>=8",
+        [id],
+      );
+      if (!reset.rowCount) {
+        // A permanent bounce keeps its original delivery receipt and message ID.
+        const fresh = await tx.query(
+          `insert into mail_queue(recipient,ticket_id,reason,reply_id,retry_of)
+           select recipient,ticket_id,reason,reply_id,id from mail_queue
+           where id=$1 and bounced_at is not null on conflict do nothing`,
+          [id],
+        );
+        if (!fresh.rowCount) fail(409, "Refresh mail status");
+      }
       await audit(tx, "mail", id, req.user.id, "Requeued");
       return { id };
     });

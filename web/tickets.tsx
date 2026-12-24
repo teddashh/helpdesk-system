@@ -1,3 +1,4 @@
+import { Delivery } from "./delivery.js";
 import { Pagination } from "./ui.js";
 import { CaseTools, Properties, Category } from "./case.js";
 import { ListView, Work, ticketState } from "./list.js";
@@ -439,7 +440,7 @@ function TicketForm({
           } else {
             const { id } = await api<{ id: number }>("tickets", "POST", {
               ...fields,
-              file: await attachment(data.get("initialFile")),
+              files: await attachments(data.getAll("initialFile")),
               body: text(data, "body"),
               ...(staff ? { requester_id: requester } : {}),
             });
@@ -479,8 +480,11 @@ function TicketForm({
           {!record && <Assistant opening />}
           {!record && (
             <label>
-              {t("Screenshot or file · up to 5 MiB", "截圖或附件 · 上限 5 MiB")}
-              <input name="initialFile" type="file" />
+              {t(
+                "Screenshots or files · up to 10, 5 MiB total",
+                "截圖或附件 · 最多 10 個，合計 5 MiB",
+              )}
+              <input name="initialFile" type="file" multiple />
             </label>
           )}
         </div>
@@ -598,22 +602,33 @@ function TicketForm({
   );
 }
 
-async function attachment(input: FormDataEntryValue | null) {
-  if (!(input instanceof File) || !input.name) return undefined;
-  if (input.size > 5 * 1024 ** 2 || input.size === 0)
+async function attachments(entries: FormDataEntryValue[]) {
+  const files = entries.filter(
+    (file): file is File => file instanceof File && !!file.name,
+  );
+  if (!files.length) return undefined;
+  if (
+    files.length > 10 ||
+    files.some((file) => !file.size) ||
+    files.reduce((size, file) => size + file.size, 0) > 5 * 1024 ** 2
+  )
     throw new Error(
       t(
-        "Attach a nonempty file up to 5 MiB.",
-        "請附上 5 MiB 以下的非空白檔案。",
+        "Attach up to 10 nonempty files, 5 MiB total.",
+        "最多附加 10 個非空白檔案，合計上限 5 MiB。",
       ),
     );
-  const base64 = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1]);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(input);
-  });
-  return { name: input.name, base64 };
+  return Promise.all(
+    files.map(async (input) => {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(input);
+      });
+      return { name: input.name, base64 };
+    }),
+  );
 }
 function Composer({ row }: { row: Ticket }) {
   const id = row.id;
@@ -648,14 +663,14 @@ function Composer({ row }: { row: Ticket }) {
       )}
       <Form
         onSave={async (data, form) => {
-          const file = await attachment(data.get("file"));
+          const files = await attachments(data.getAll("file"));
           await api("tickets/" + id + "/messages", "POST", {
             body: text(data, "body"),
             internal,
             ...(!internal && data.get("after")
               ? { status: text(data, "after"), version: row.version }
               : {}),
-            file,
+            files,
           });
           setFile("");
           write("");
@@ -732,12 +747,21 @@ function Composer({ row }: { row: Ticket }) {
         <div className="bar">
           <label className="file">
             <Paperclip />
-            {file || t("Attach file · 5 MiB", "附加檔案 · 5 MiB")}
+            {file ||
+              t(
+                "Attach up to 10 files · 5 MiB total",
+                "最多 10 個附件 · 合計 5 MiB",
+              )}
             <input
               type="file"
               key={String(internal)}
               name="file"
-              onChange={(e) => setFile(e.target.files?.[0]?.name ?? "")}
+              multiple
+              onChange={(e) =>
+                setFile(
+                  Array.from(e.target.files ?? [], (f) => f.name).join(", "),
+                )
+              }
             />
           </label>
           {staff && !internal && (
@@ -759,6 +783,21 @@ function Composer({ row }: { row: Ticket }) {
         </div>
       </Form>
     </section>
+  );
+}
+function MessageText({ text }: { text: string }) {
+  const quote = text.search(
+    /\n(?:On [^\n]{2,250} wrote:|-----Original Message-----|From: [^\n]+\r?\nSent: |寄件者[：:][^\n]+\r?\n(?:傳送時間|寄件日期)[：:]|> )/i,
+  );
+  if (quote < 1) return <p className="prose">{text}</p>;
+  return (
+    <>
+      <p className="prose">{text.slice(0, quote)}</p>
+      <details>
+        <summary>{t("Show quoted text", "查看引用內容")}</summary>
+        <p className="prose">{text.slice(quote + 1)}</p>
+      </details>
+    </>
   );
 }
 function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
@@ -786,6 +825,16 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
   }, []);
   const actor = useContext(Session)!;
   useTab(row);
+  const message = new URLSearchParams(location.hash.split("?")[1]).get(
+    "message",
+  );
+  useEffect(() => {
+    if (message && row?.id) {
+      const target = document.getElementById("message-" + message);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "center" });
+    }
+  }, [message, row?.id]);
   const desk = staff && !inbox;
   if (!row) return notice;
   const opening = (
@@ -795,7 +844,7 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
         <strong>{row.requester}</strong>
         <small>{date(row.created_at)}</small>
       </div>
-      <p className="prose">{row.body}</p>
+      <MessageText text={row.body} />
     </article>
   );
   const reply = row.merged_into ? (
@@ -829,6 +878,8 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
             {(desk ? [...row.messages].reverse() : row.messages).map((m) => (
               <article
                 key={m.id}
+                id={"message-" + m.id}
+                tabIndex={-1}
                 className={"entry " + (m.internal ? "note" : "")}
               >
                 <div className="bar">
@@ -844,13 +895,22 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
                   </span>
                   <small>{date(m.created_at)}</small>
                 </div>
-                <p className="prose">{m.body}</p>
-                {m.filename && (
-                  <a className="row" download href={"/api/files/" + m.id}>
+                <MessageText text={m.body} />
+                {m.files.map((file) => (
+                  <a
+                    key={file.position}
+                    className="row"
+                    download
+                    href={
+                      "/api/files/" +
+                      m.id +
+                      (file.position === 1 ? "" : "?position=" + file.position)
+                    }
+                  >
                     <FileDown />
-                    {m.filename}
+                    {file.filename}
                   </a>
-                )}
+                ))}
               </article>
             ))}
             {desk && opening}{" "}
@@ -878,6 +938,7 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
               <Relations row={row} />
             </details>
           )}
+          {staff && <Delivery key={row.id} id={row.id} />}
           {!staff && !open(row) && !row.merged_into && (
             <a className="button" href="#portal/feedback">
               {t("Rate support", "服務評分")}

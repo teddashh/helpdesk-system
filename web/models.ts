@@ -73,6 +73,7 @@ export interface Conversation extends Ticket {
     internal: boolean;
     created_at: string;
     filename: string | null;
+    files: { position: number; filename: string }[];
   }[];
   history: HistoryEntry[];
 }

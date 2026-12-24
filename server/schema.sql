@@ -82,3 +82,22 @@ CREATE TABLE IF NOT EXISTS support_identity_reviews(
 );
 CREATE INDEX IF NOT EXISTS mailbox_exceptions ON mailbox_jobs(received_at DESC,id DESC) WHERE state IN ('failed','rejected') OR (state='waiting' AND attempts>0);
 CREATE INDEX IF NOT EXISTS failed_notifications ON mail_queue(id DESC) WHERE sent_at IS NULL AND attempts>=8;
+
+-- Keep the first file on messages so existing ticket links and earlier imports still work.
+CREATE TABLE IF NOT EXISTS message_files(
+ message_id int REFERENCES messages ON DELETE CASCADE,
+ position smallint CHECK(position BETWEEN 2 AND 10),
+ filename text NOT NULL, attachment bytea NOT NULL CHECK(octet_length(attachment)<=5242880),
+ PRIMARY KEY(message_id,position)
+);
+ALTER TABLE mail_queue
+ ADD COLUMN IF NOT EXISTS cancelled_at timestamptz,
+ ADD COLUMN IF NOT EXISTS cancelled_reason text,
+ ADD COLUMN IF NOT EXISTS accepted_recipient text,
+ ADD COLUMN IF NOT EXISTS bounced_at timestamptz,
+ ADD COLUMN IF NOT EXISTS bounce_status text,
+ ADD COLUMN IF NOT EXISTS retry_of int REFERENCES mail_queue;
+CREATE UNIQUE INDEX IF NOT EXISTS mail_retry_once ON mail_queue(retry_of) WHERE retry_of IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS mail_delivery_id ON mail_queue(delivery_id);
+CREATE INDEX IF NOT EXISTS ticket_delivery_history ON mail_queue(ticket_id,id DESC);
+CREATE INDEX IF NOT EXISTS mail_bounces ON mail_queue(id DESC) WHERE bounced_at IS NOT NULL;

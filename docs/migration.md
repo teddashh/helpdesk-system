@@ -2,7 +2,7 @@
 
 [繁體中文](#從-snipe-it-匯入資產)
 
-Use a restored copy of your MySQL or MariaDB database. Give the importer a dedicated read-only account with SELECT on the source schema. Use one source per PostgreSQL installation. Schedule a maintenance window for both preview and apply. Both runs lock inventory writes on the target. Neither run changes the source.
+Use a restored copy of your MySQL or MariaDB database. Give the importer a dedicated read-only account with SELECT on the source schema. Use one source per PostgreSQL installation. Schedule a maintenance window for both preview and apply. Both runs temporarily lock writes to target users, inventory, checkouts, seat positions, catalog, organization memberships and source mappings. Neither run changes the source.
 
 ## Before importing
 
@@ -22,14 +22,15 @@ docker compose run --rm --no-deps -e SNIPE_MYSQL_URL -e SNIPE_PREFIX -e SNIPE_CU
 
 The preview runs the same queries as an import, then rolls back the target transaction. PostgreSQL sequences can advance. Review the JSON counts for users, inventory items, allocations, unavailable seats, historical events, skipped rows, orphan history and accepted custom fields. Compare them with the source. Resolve missing tables, ambiguous emails, duplicate tags or unresolved assignments on the restored copy.
 
-Run the next command only after verifying the preview and backup.
+Review the preview and backup first. Copy the 64 lowercase hexadecimal characters in the JSON `preview` field to `SNIPE_PREVIEW` below. Apply re-reads the source in a consistent snapshot and repeats the target transaction. It rejects a missing or stale fingerprint and rolls back on failure. Run a new preview if the selected source rows, source location, prefix, custom field list or target inventory and account state change. Skipped sensitive columns are outside this check. The fingerprint checks input consistency only. It grants no permissions.
 
 ```sh
-docker compose run --rm --no-deps -e SNIPE_MYSQL_URL -e SNIPE_PREFIX -e SNIPE_CUSTOM_FIELDS app npm run migrate -- --apply
-unset SNIPE_MYSQL_URL
+read -r SNIPE_PREVIEW
+docker compose run --rm --no-deps -e SNIPE_MYSQL_URL -e SNIPE_PREFIX -e SNIPE_CUSTOM_FIELDS app npm run migrate -- --apply "$SNIPE_PREVIEW"
+unset SNIPE_MYSQL_URL SNIPE_PREVIEW
 ```
 
-For a local Node installation, build first and supply `DATABASE_URL` plus the source variables to `npm run migrate` or `npm run migrate -- --apply`.
+For a local Node installation, build first and supply `DATABASE_URL` plus the source variables to `npm run migrate` or `npm run migrate -- --apply "$SNIPE_PREVIEW"`.
 
 ## What the importer keeps
 
@@ -72,10 +73,10 @@ GROUP BY a.kind;
 ## 從 Snipe-IT 匯入資產
 
 1. 先在隔離環境還原 Snipe-IT 的 MySQL 或 MariaDB 備份。使用唯讀帳號，確認來源時區為 UTC，並核對上表列出的欄位與關聯。每個目標資料庫只能對應一個來源。
-2. 啟動應用程式建立資料表後，備份 PostgreSQL 並驗證還原。暫停 Intune 等會新增資產的服務。預演和正式匯入都會鎖住目標資產寫入，請安排維護時段。
+2. 啟動應用程式建立資料表後，備份 PostgreSQL 並驗證還原。暫停 Intune 等會新增資產的服務。預演和正式匯入都會暫停目標人員、資產、配發、組織及對應表的寫入，請安排維護時段。
 3. 透過安全的環境變數設定 `SNIPE_MYSQL_URL`。遠端連線使用 `?ssl=true`。如有資料表前綴，設定 `SNIPE_PREFIX`。只將已審核的自訂欄位名稱加入 `SNIPE_CUSTOM_FIELDS`，使用逗號分隔。
 4. 執行上方第一個 Docker 指令預演。工具會回滾 PostgreSQL 交易，但序號可能前進。核對各類資產、借用數量、停用授權席次及歷史筆數。修正重複資產標籤、重複電子郵件或找不到的配發對象。
-5. 核對備份和結果後，才執行包含 `--apply` 的指令。使用上方查詢比對庫存，再到介面確認使用者、設備、地點、組件、授權與盤點紀錄。
+5. 核對備份和結果後，將預演輸出 `preview` 欄位中的 64 個十六進位字元貼到上方 `read` 指令的輸入提示，再執行 `--apply "$SNIPE_PREVIEW"`。正式匯入會重新計算指紋，來源設定、讀取的來源資料或目標庫存及帳號狀態有異動時會停止並回滾，請重新預演。未讀取的敏感欄位不在比對範圍內。使用上方查詢比對庫存，再到介面確認使用者、設備、地點、組件、授權與盤點紀錄。
 6. 同一份快照重跑時，工具以 `snipe_map` 略過已建立的對應，保留本地修改。來源後續異動和刪除需另行核對。若需撤銷已完成的匯入，先在隔離環境還原 PostgreSQL 備份，再切換服務。
 
 製造商、供應商、型號會建立可維護的目錄。公司、部門與地點按階層匯入，沒有公司的根節點歸入 Snipe-IT，循環關係會中止。保留既有人員歸屬，請核對 unmatchedCatalog、unmatchedNodes、unmatchedMemberships。預計與實際維修完成日分別儲存。

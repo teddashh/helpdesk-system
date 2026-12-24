@@ -4,6 +4,7 @@ import {
   type RowDataPacket,
 } from "mysql2/promise";
 import { Pool, type PoolClient } from "pg";
+import { createHash, type Hash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
@@ -11,6 +12,7 @@ interface Options {
   sourceUrl: string;
   prefix?: string;
   apply: boolean;
+  preview?: string;
   customFields?: string[];
 }
 type Row = Record<string, string | number | null>;
@@ -88,7 +90,7 @@ async function openSource(raw: string) {
   });
 }
 
-async function readSchema(conn: Connection, prefix: string) {
+async function readSchema(conn: Connection, prefix: string, plan: Hash) {
   if (prefix) identifier.parse(prefix);
   const [meta] = await conn.query<RowDataPacket[]>(
     "select TABLE_NAME as tbl,COLUMN_NAME as col from information_schema.columns where table_schema=database()",
@@ -135,6 +137,7 @@ async function readSchema(conn: Connection, prefix: string) {
       !allowDeleted && available.has("deleted_at")
         ? " and deleted_at is null"
         : "";
+    plan.update(JSON.stringify([table, projection, active]));
     let cursor = 0;
     for (;;) {
       const [batch] = await conn.query<RowDataPacket[]>(
@@ -154,6 +157,7 @@ async function readSchema(conn: Connection, prefix: string) {
       );
       for (const row of batch) {
         cursor = sourceId.parse(row.id);
+        plan.update(JSON.stringify(row));
         yield row as Row;
       }
       if (batch.length < 1000) break;
@@ -163,7 +167,17 @@ async function readSchema(conn: Connection, prefix: string) {
 }
 
 async function copy(conn: Connection, tx: PoolClient, options: Options) {
-  const { columns, rows } = await readSchema(conn, options.prefix ?? "");
+  const source = new URL(options.sourceUrl);
+  const plan = createHash("sha256").update(
+    JSON.stringify([
+      "inventory-v2",
+      source.host,
+      source.pathname,
+      options.prefix ?? "",
+      options.customFields ?? [],
+    ]),
+  );
+  const { columns, rows } = await readSchema(conn, options.prefix ?? "", plan);
   const report = {
     applied: options.apply,
     users: 0,
@@ -182,7 +196,28 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     customFields: [] as string[],
   };
   await tx.query("select pg_advisory_xact_lock(739402)");
-  await tx.query("lock table assets, allocations in share row exclusive mode");
+  await tx.query("select pg_advisory_xact_lock(739411)");
+  await tx.query(
+    "lock table users,assets,allocations,license_positions,snipe_map,stock_catalog,organization_nodes,organization_members in share row exclusive mode",
+  );
+  // Hash only the stable pre-import state. Preview rolls back rows but advances sequences.
+  await tx.query(`declare inventory_plan no scroll cursor for
+    select 'database' as kind, current_database() as key, current_schema()::text as state
+    union all select 'users',id::text,json_build_array(email,active,role,inventory_profile,inventory_person)::text from users
+    union all select 'assets',id::text,json_build_array(tag,kind,version,quantity,unavailable,assigned_to,legal_hold,service_state)::text from assets
+    union all select 'allocations',id::text,row_to_json(a)::text from allocations a
+    union all select 'seats',asset_id||':'||seat,row_to_json(p)::text from license_positions p
+    union all select 'mapping',source_table||':'||source_id,target_id::text from snipe_map
+    union all select 'catalog',id::text,json_build_array(kind,name,maker,archived,version)::text from stock_catalog
+    union all select 'nodes',id::text,row_to_json(n)::text from organization_nodes n
+    union all select 'members',user_id::text,row_to_json(m)::text from organization_members m
+    order by 1,2`);
+  for (;;) {
+    const page = await tx.query("fetch forward 1000 from inventory_plan");
+    for (const record of page.rows) plan.update(JSON.stringify(record));
+    if (page.rows.length < 1000) break;
+  }
+  await tx.query("close inventory_plan");
   const mapped = new Map<string, number>();
   for (const row of (
     await tx.query("select source_table,source_id,target_id from snipe_map")
@@ -281,7 +316,6 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
       if (created.rowCount) report.catalog++;
     }
   }
-  await tx.query("select pg_advisory_xact_lock(739411)");
   const nodeTypes = new Map([
     ["companies", "Company"],
     ["departments", "Department"],
@@ -741,10 +775,17 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     report.events++;
   }
   await tx.query("select initialize_inventory_state()");
-  return report;
+  const preview = plan.digest("hex");
+  if (options.apply && options.preview !== preview)
+    throw new ImportError(
+      "Inventory preview changed. Preview and review the current inputs again.",
+    );
+  return { ...report, preview };
 }
 
 export async function migrateSnipe(db: Pool, options: Options) {
+  if (options.apply && !/^[a-f0-9]{64}$/.test(options.preview ?? ""))
+    throw new ImportError("An apply requires the preview fingerprint.");
   const source = await openSource(options.sourceUrl);
   try {
     await source.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
@@ -775,10 +816,11 @@ async function main() {
   if (
     !DATABASE_URL ||
     !SNIPE_MYSQL_URL ||
-    process.argv.slice(2).some((x) => x !== "--apply")
+    (process.argv.length !== 2 &&
+      (process.argv.length !== 4 || process.argv[2] !== "--apply"))
   )
     throw new ImportError(
-      "Set DATABASE_URL and SNIPE_MYSQL_URL. Run migrate with no flags for preview, or --apply to commit.",
+      "Set DATABASE_URL and SNIPE_MYSQL_URL. Run migrate with no flags for preview, or --apply <preview> to commit.",
     );
   const db = new Pool({
     connectionString: DATABASE_URL,
@@ -787,7 +829,8 @@ async function main() {
   try {
     const summary = await migrateSnipe(db, {
       sourceUrl: SNIPE_MYSQL_URL,
-      apply: process.argv.includes("--apply"),
+      apply: process.argv[2] === "--apply",
+      preview: process.argv[3],
       prefix: SNIPE_PREFIX,
       customFields: SNIPE_CUSTOM_FIELDS?.split(",").map((x) => x.trim()),
     });

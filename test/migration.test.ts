@@ -1,4 +1,6 @@
 import test from "node:test";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -133,8 +135,50 @@ test(
     assert.equal(dry.events, 2);
     assert.equal(dry.allocations, 7);
     assert.equal((await db.query("select * from assets")).rowCount, 0);
-    const commit = { ...options, apply: true };
-    assert.equal((await migrateSnipe(db, commit)).assets, 7);
+    const pg = new URL(process.env.TEST_DATABASE_URL);
+    pg.searchParams.set("options", "-c search_path=" + prefix);
+    const cli = (...args: string[]) =>
+      promisify(execFile)(
+        process.execPath,
+        ["--import", "tsx", "server/migrate.ts", ...args],
+        {
+          env: {
+            ...process.env,
+            DATABASE_URL: pg.href,
+            SNIPE_MYSQL_URL: sourceUrl,
+            SNIPE_PREFIX: prefix,
+            SNIPE_CUSTOM_FIELDS: options.customFields.join(","),
+          },
+        },
+      );
+    assert.match(dry.preview, /^[a-f0-9]{64}$/);
+    assert.equal(JSON.parse((await cli()).stdout).preview, dry.preview);
+    await assert.rejects(cli("--apply"), /preview/);
+    await source.query(
+      "update " + prefix + "assets set assigned_to=51 where id=90",
+    );
+    await assert.rejects(cli("--apply", dry.preview), /preview changed/);
+    await source.query(
+      "update " + prefix + "assets set assigned_to=49 where id=90",
+    );
+    await db.query(
+      "insert into users(name,email,role) values ('Pat','pat@example.org','agent')",
+    );
+    await assert.rejects(cli("--apply", dry.preview), /preview changed/);
+    assert.equal((await db.query("select * from assets")).rowCount, 0);
+    assert.equal((await db.query("select * from snipe_map")).rowCount, 0);
+    await db.query("delete from users");
+    const commit = { ...options, apply: true, preview: dry.preview };
+    const replay = async () =>
+      migrateSnipe(db, {
+        ...commit,
+        preview: (await migrateSnipe(db, options)).preview,
+      });
+    const applied = JSON.parse((await cli("--apply", dry.preview)).stdout);
+    assert.equal(applied.assets, 7);
+    assert.equal(applied.applied, true);
+    assert.equal(applied.preview, dry.preview);
+    await assert.rejects(migrateSnipe(db, commit), /preview changed/);
     assert.equal(
       (await db.query("select maker from stock_catalog where kind='Model'"))
         .rows[0].maker,
@@ -166,7 +210,7 @@ test(
       "asset_id int, completion_date date",
       "(2,70,'2027-02-01')",
     );
-    await migrateSnipe(db, commit);
+    await replay();
     const legacy = (
       await db.query(
         "select data from history where action='Maintenance' order by id desc limit 1",
@@ -203,7 +247,7 @@ test(
       "update organization_members set location_id=null,version=2",
     );
     await db.query("update assets set name='Local name' where tag='HW-7'");
-    const again = await migrateSnipe(db, commit);
+    const again = await replay();
     assert.equal(again.assets, 0);
     assert.equal(again.catalog, 0);
     assert.equal(again.nodes, 0);
@@ -224,7 +268,7 @@ test(
     await source.query(
       "insert into " + prefix + "locations values (52,'Self',3,52)",
     );
-    await assert.rejects(migrateSnipe(db, commit), /cycle/);
+    await assert.rejects(replay(), /cycle/);
     await source.query("delete from " + prefix + "locations where id=52");
     await source.query(
       "update " + prefix + "locations set parent_id=NULL where id=51",
@@ -250,7 +294,7 @@ test(
     await source.query(
       "insert into " + prefix + "components_assets values (11,4,99,70)",
     );
-    await assert.rejects(migrateSnipe(db, commit), /stock/);
+    await assert.rejects(replay(), /stock/);
     assert.equal((await db.query("select * from assets")).rowCount, 7);
   },
 );

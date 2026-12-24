@@ -21,12 +21,16 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
     body: { id: string; choices?: { value: string }[] }[];
   }[] = [];
   let reject = true;
+  let duringAuth: (() => Promise<void>) | undefined;
   const server = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
     if (req.url === "/keys") return res.end(JSON.stringify({ keys: [key] }));
     let body = "";
     for await (const chunk of req) body += chunk;
     if (req.url === "/token") {
+      const hook = duringAuth;
+      duringAuth = undefined;
+      await hook?.();
       assert.equal(new URLSearchParams(body).get("client_secret"), "simulated");
       return res.end('{"access_token":"test"}');
     }
@@ -206,6 +210,40 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
   await sendReply("Public update");
   await deliver(db, opt);
   assert.match(messages.at(-1)!, /Public update/);
+  reject = true;
+  const toEdit = await sendReply("Obsolete reply body");
+  await deliver(db, opt);
+  const queued = await db.query(
+    "select response from teams_inbox where reply_id=$1",
+    [toEdit.id],
+  );
+  assert.doesNotMatch(queued.rows[0].response, /Obsolete/);
+  await db.query("update messages set body='Redacted' where id=$1", [
+    toEdit.id,
+  ]);
+  await db.query("update teams_inbox set retry_at=now() where reply_id=$1", [
+    toEdit.id,
+  ]);
+  await deliver(db, opt);
+  assert.match(messages.at(-1)!, /Redacted/);
+  assert.doesNotMatch(messages.at(-1)!, /Obsolete/);
+  const madePrivate = await sendReply("Changed to private");
+  duringAuth = async () => {
+    await db.query("update messages set internal=true where id=$1", [
+      madePrivate.id,
+    ]);
+  };
+  const delivered = messages.length;
+  await deliver(db, opt);
+  assert.equal(messages.length, delivered);
+  assert.equal(
+    (
+      await db.query("select response from teams_inbox where reply_id=$1", [
+        madePrivate.id,
+      ])
+    ).rows[0].response,
+    null,
+  );
   await sendReply("Awaiting delivery");
   assert.equal(await send("stop #" + ticket.id, "mute"), 200);
   const muted = messages.length;

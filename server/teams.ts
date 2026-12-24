@@ -132,9 +132,6 @@ export async function deliver(db: Pool, opt: Options, event?: string) {
   const item = (
     await db.query(
       `with next as (select event from teams_inbox i join users u on i.actor=u.id where u.active and exists(select 1 from directory_links d where d.tenant=i.tenant and d.user_id=i.actor and (i.external_id is null or d.external_id=i.external_id) and (d.sso or d.managed))
-      and (i.subscription is null or exists(select 1 from teams_subscriptions s
-       join tickets t on t.id=s.ticket join messages m on m.ticket_id=t.id and m.id=i.reply_id
-       where s.id=i.subscription and not m.internal and t.merged_into is null and t.requester_id=i.actor))
       and tenant=$1 and bot=$2 and response is not null and attempts<8
  and retry_at<=now() and ($3::text is null or event=$3)
  order by retry_at limit 1 for update of i skip locked)
@@ -184,15 +181,51 @@ export async function deliver(db: Pool, opt: Options, event?: string) {
       encodeURIComponent(item.conversation) +
       "/activities" +
       (item.activity ? "/" + encodeURIComponent(item.activity) : "");
-    if (
-      item.subscription &&
-      !(
-        await db.query("select 1 from teams_subscriptions where id=$1", [
+    let text = item.response;
+    if (item.subscription) {
+      // Connector token acquisition and retries can outlive edits, account
+      // changes or a transfer. Read the current public text at dispatch.
+      const {
+        rows: [reply],
+      } = await db.query(
+        `select s.ticket,coalesce(nullif(left(m.body,1000),''),'Attachment · 附件') as excerpt
+          from teams_inbox i join teams_subscriptions s on s.id=i.subscription
+          join tickets t on t.id=s.ticket and t.requester_id=s.actor and t.merged_into is null
+          join messages m on m.id=i.reply_id and m.ticket_id=t.id and not m.internal
+          join users author on author.id=m.author_id and author.active and author.role in ('admin','agent')
+          join users recipient on recipient.id=s.actor and recipient.active
+          join directory_links d on d.tenant=s.tenant and d.user_id=s.actor and d.external_id=s.external_id and (d.sso or d.managed)
+          where i.event=$1 and i.response='public-reply' and i.actor=s.actor and s.actor<>m.author_id
+           and i.reply_author=m.author_id and i.external_id=s.external_id
+           and s.tenant=$2 and s.bot=$3 and s.service=$4 and s.conversation=$5
+           and s.id=$6 and m.id=$7 and s.actor=$8 and s.external_id=$9`,
+        [
+          item.event,
+          opt.tenant,
+          opt.id,
+          item.service,
+          item.conversation,
           item.subscription,
-        ])
-      ).rowCount
-    )
-      return;
+          item.reply_id,
+          item.actor,
+          item.external_id,
+        ],
+      );
+      if (!reply) {
+        await db.query("update teams_inbox set response=null where event=$1", [
+          item.event,
+        ]);
+        return;
+      }
+      text =
+        "#" +
+        reply.ticket +
+        " · " +
+        reply.excerpt +
+        "\nstop #" +
+        reply.ticket +
+        " · 取消訂閱";
+    }
     const sent = await fetch(url, {
       method: "POST",
       headers: {
@@ -203,7 +236,7 @@ export async function deliver(db: Pool, opt: Options, event?: string) {
       signal: AbortSignal.timeout(3000),
       body: JSON.stringify({
         type: "message",
-        text: item.response,
+        text,
         textFormat: "plain",
         replyToId: item.activity || undefined,
         attachments: card

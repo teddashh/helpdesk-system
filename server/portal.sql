@@ -147,14 +147,17 @@ CREATE TABLE IF NOT EXISTS teams_subscriptions (
 CREATE INDEX IF NOT EXISTS teams_by_ticket ON teams_subscriptions(ticket);
 ALTER TABLE teams_inbox
  ADD COLUMN IF NOT EXISTS subscription int REFERENCES teams_subscriptions ON DELETE CASCADE,
- ADD COLUMN IF NOT EXISTS reply_id int REFERENCES messages ON DELETE CASCADE;
+ ADD COLUMN IF NOT EXISTS reply_id int REFERENCES messages ON DELETE CASCADE,
+ ADD COLUMN IF NOT EXISTS reply_author int REFERENCES users;
+-- Remove any pre-upgrade queued excerpts. Alerts without a recorded author
+-- cannot establish custody at delivery time.
+UPDATE teams_inbox SET response=NULL WHERE subscription IS NOT NULL AND reply_author IS NULL AND response IS NOT NULL;
 CREATE INDEX IF NOT EXISTS teams_by_subscription ON teams_inbox(subscription) WHERE subscription IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION notify_personal_teams() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
- INSERT INTO teams_inbox(event,tenant,bot,actor,service,conversation,activity,external_id,subscription,reply_id,response)
- SELECT 'reply:' || s.id || ':' || NEW.id, s.tenant,s.bot,s.actor,s.service,s.conversation,'',s.external_id,s.id,NEW.id,
-   '#' || s.ticket || ' · ' || coalesce(nullif(left(NEW.body,1000),''),'Attachment · 附件') || E'\nstop #' || s.ticket || ' · 取消訂閱'
+ INSERT INTO teams_inbox(event,tenant,bot,actor,service,conversation,activity,external_id,subscription,reply_id,reply_author,response)
+ SELECT 'reply:' || s.id || ':' || NEW.id, s.tenant,s.bot,s.actor,s.service,s.conversation,'',s.external_id,s.id,NEW.id,NEW.author_id,'public-reply'
  FROM teams_subscriptions s JOIN tickets t ON t.id=s.ticket
  JOIN users u ON u.id=NEW.author_id AND u.role<>'requester'
  WHERE s.ticket=NEW.ticket_id AND s.actor=t.requester_id AND s.actor<>NEW.author_id AND t.merged_into IS NULL;

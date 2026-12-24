@@ -1,6 +1,6 @@
 {
   "name": "helpdesk-system",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "",
   "directories": {
     "test": "test"
@@ -19,7 +19,9 @@
     "build:site": "mkdir -p dist/site && cp site/*.png site/index.html site/site.js site/site.css dist/site/",
     "test:site": "npm run build:site && tsx test/site.ts",
     "browser:portal": "tsx test/portal-browser.ts",
-    "browser:stock": "tsx test/stock.browser.ts"
+    "browser:stock": "tsx test/stock.browser.ts",
+    "pilot": "node dist/server/pilot.js",
+    "browser:coordination": "tsx test/coordination.browser.ts"
   },
   "keywords": [],
   "author": "teddashh",

@@ -14,7 +14,7 @@ fi
 if docker buildx version >/dev/null 2>&1; then
   docker compose build
 else
-  DOCKER_BUILDKIT=0 docker build -t relaydesk-core:0.2.0 .
+  DOCKER_BUILDKIT=0 docker build -t relaydesk-core:0.3.0 .
 fi
 docker compose up --no-build --wait --wait-timeout 180
 docker compose port app 3410

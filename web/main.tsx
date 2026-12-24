@@ -1,3 +1,4 @@
+import { entries } from "./launch.js";
 import { Reports } from "./reports.js";
 import { Portal } from "./portal.js";
 import { Finder, RailLinks, findLabel } from "./navigation.js";
@@ -71,13 +72,9 @@ function Brand() {
     </a>
   );
 }
-const launchTargets = new Map([
-  ["new", "tickets/new"],
-  ["tickets", "tickets"],
-  ["services", "portal"],
-  ["knowledge", "articles"],
-  ["equipment", "assets"],
-]);
+const launchTargets = new Map<string, string>(
+  entries.map(([key, route]) => [key, route]),
+);
 const requested = launchTargets.get(
   new URLSearchParams(location.search).get("launch") ?? "",
 );

@@ -7,7 +7,27 @@ const action = z.strictObject({
   name: z.enum(["SharePoint", "Intune", "Directory", "Mailbox"]),
   action: z.enum(["run", "pause", "resume"]),
 });
-export function controlRoutes(app: FastifyInstance, db: Pool) {
+export function controlRoutes(
+  app: FastifyInstance,
+  db: Pool,
+  services: { sso: boolean; teams: boolean },
+) {
+  app.get("/api/admin/readiness", async (req) => {
+    admin(req);
+    const { rows } = await db.query(`select
+     (select updated_at>clock_timestamp()-interval '5 minutes' from integrations where name='Bridge') bridge,
+     count(*) filter(where source_table='assets')::int hardware,
+     count(*) filter(where source_table='licenses')::int licenses,
+     count(*) filter(where source_table='users')::int people
+     from snipe_map where source_table in ('assets','licenses','users')`);
+    const { bridge, ...mapped } = rows[0];
+    return {
+      ...services,
+      bridge,
+      mapped,
+      model: Boolean(process.env.AI_BASE_URL),
+    };
+  });
   const reviews = "/api/admin/requester-reviews";
   app.get(reviews, async (req) => {
     admin(req);

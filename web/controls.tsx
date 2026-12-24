@@ -1,3 +1,4 @@
+import { Launch } from "./launch.js";
 import { useState } from "react";
 import type { Settings } from "./models.js";
 import { text, Pagination, Form, api, date, t, useData } from "./ui.js";
@@ -30,6 +31,12 @@ type Snapshot = {
       created: number;
       updated: number;
       exported: number;
+      intune?: {
+        newPending: number;
+        serialMatches: number;
+        linked: number;
+        skipped: number;
+      };
       conflicts: string[];
       totalConflicts: number;
       error?: string;
@@ -67,6 +74,7 @@ export function Controls({
           {t("Undelivered messages", "未投遞訊息")} · {value.totals.outgoing}
         </span>
       </div>
+      <Launch />
       <RequesterReviews />
       {(value.totals.incoming > 0 || incoming > 1) && (
         <details open className="mail-issues">
@@ -138,51 +146,64 @@ export function Controls({
           )}
         </p>
       )}
-      {integrations.map((i) => {
-        const c = value.controls.find((entry) => entry.name === i.name);
-        return (
-          <div key={i.name} className="bar">
-            <div>
-              <strong>{i.name}</strong> ·{" "}
-              {c?.paused
-                ? t("Paused", "暫停")
-                : c?.pending
-                  ? t("Queued", "排隊中")
-                  : i.state}
-              <p>{i.message}</p>
-              <small>{date(i.updated_at)}</small>
-            </div>
-            {c && c.state !== "disabled" && (
-              <div className="row">
-                <Form
-                  onSave={async () => {
-                    await api("admin/sync", "POST", {
-                      name: c.name,
-                      action: c.paused ? "resume" : "pause",
-                    });
-                  }}
-                >
-                  <button type="submit">
-                    {c.paused ? t("Resume", "繼續") : t("Pause", "暫停")}
-                  </button>
-                </Form>
-                <Form
-                  onSave={async () => {
-                    await api("admin/sync", "POST", {
-                      name: c.name,
-                      action: "run",
-                    });
-                  }}
-                >
-                  <button type="submit" disabled={c.paused || c.pending}>
-                    {t("Run now", "立即執行")}
-                  </button>
-                </Form>
+      {integrations
+        .filter((i) => i.name !== "Bridge")
+        .map((i) => {
+          const c = value.controls.find((entry) => entry.name === i.name);
+          return (
+            <div key={i.name} className="bar">
+              <div>
+                <strong>{i.name}</strong> ·{" "}
+                {c?.paused
+                  ? t("Paused", "暫停")
+                  : c?.pending
+                    ? t("Queued", "排隊中")
+                    : i.state}
+                {i.state === "ok" ? null : (
+                  <p>
+                    {i.state === "disabled"
+                      ? t("Disabled by configuration", "尚未啟用")
+                      : i.state === "conflict"
+                        ? t(
+                            "Review conflicts in sync history.",
+                            "請在同步紀錄核對衝突。",
+                          )
+                        : i.message}
+                  </p>
+                )}
+                <small>{date(i.updated_at)}</small>
               </div>
-            )}
-          </div>
-        );
-      })}
+              {c && c.state !== "disabled" && (
+                <div className="row">
+                  <Form
+                    onSave={async () => {
+                      await api("admin/sync", "POST", {
+                        name: c.name,
+                        action: c.paused ? "resume" : "pause",
+                      });
+                    }}
+                  >
+                    <button type="submit">
+                      {c.paused ? t("Resume", "繼續") : t("Pause", "暫停")}
+                    </button>
+                  </Form>
+                  <Form
+                    onSave={async () => {
+                      await api("admin/sync", "POST", {
+                        name: c.name,
+                        action: "run",
+                      });
+                    }}
+                  >
+                    <button type="submit" disabled={c.paused || c.pending}>
+                      {t("Run now", "立即執行")}
+                    </button>
+                  </Form>
+                </div>
+              )}
+            </div>
+          );
+        })}
       {(value.totals.reports > 0 || reports > 1) && (
         <section>
           <h3>{t("Sync history", "同步紀錄")}</h3>
@@ -203,7 +224,29 @@ export function Controls({
               <tbody>
                 {value.runs.map((r) => (
                   <tr key={r.id}>
-                    <td>{r.name}</td>
+                    <td>
+                      {r.name}
+                      {r.summary.intune && (
+                        <details>
+                          <summary>{t("Device matches", "裝置比對")}</summary>
+                          <p>
+                            {t("New pending", "新增待核對")} ·{" "}
+                            {r.summary.intune.newPending}
+                          </p>
+                          <p>
+                            {t("Serial matches", "序號相符")} ·{" "}
+                            {r.summary.intune.serialMatches}
+                          </p>
+                          <p>
+                            {t("Linked", "已連結")} · {r.summary.intune.linked}
+                          </p>
+                          <p>
+                            {t("Withheld", "已保留")} ·{" "}
+                            {r.summary.intune.skipped}
+                          </p>
+                        </details>
+                      )}
+                    </td>
                     <td>{date(r.created_at)}</td>
                     <td>{r.mode}</td>
                     <td>

@@ -76,3 +76,23 @@ test("operators can reach older intake failures, deliveries and connector report
   });
   await call("GET", "admin/sync?reports=0", undefined, 400);
 });
+test("launch checks separate SSO, portal links, mail, inventory mappings and a stalled bridge without leaking credentials", async (t) => {
+  const { call, db, account } = await desk(t);
+  const path = "admin/readiness";
+  await call("GET", path, undefined, 403, (await account()).sid);
+  const fresh = await call("GET", path);
+  assert.equal(fresh.bridge, null);
+  assert.equal(fresh.mapped.hardware, 0);
+  await db.query(
+    "insert into integrations(name,state,message,updated_at) values('Bridge','ok','done',now()-interval '8 minutes');insert into snipe_map values ('assets',20,2),('licenses',5,4),('users',6,7),('initial_state',20,2)",
+  );
+  const stalled = await call("GET", path);
+  assert.equal(stalled.bridge, false);
+  assert.deepEqual(stalled.mapped, { hardware: 1, licenses: 1, people: 1 });
+  assert.equal(typeof stalled.sso, "boolean");
+  assert.equal(JSON.stringify(stalled).includes("secret"), false);
+  await db.query(
+    "update integrations set updated_at=now() where name='Bridge'",
+  );
+  assert.equal((await call("GET", path)).bridge, true);
+});

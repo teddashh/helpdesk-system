@@ -403,6 +403,25 @@ try {
       assert.equal(await page.locator(".case-context").count(), 1);
       await shot(page, "inbox-" + width);
       await navigate("settings");
+      const destination = page.getByRole("combobox", { name: "Destination" });
+      const entry = page.getByLabel("Entry URL");
+      for (const key of [
+        "new",
+        "services",
+        "tickets",
+        "equipment",
+        "knowledge",
+      ]) {
+        await destination.selectOption(key);
+        assert.equal(await entry.inputValue(), host + "/?launch=" + key);
+      }
+      const popup = page.waitForEvent("popup");
+      await page.getByRole("link", { name: /Open in new tab/ }).click();
+      const knowledge = await popup;
+      await knowledge.waitForURL(host + "/#articles");
+      await knowledge.locator("nav.desk-rail").waitFor({ state: "attached" });
+      await knowledge.close();
+      await shot(page, "launch-" + width);
       if (width === 1440) {
         await db.query(
           "insert into " +

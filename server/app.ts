@@ -70,7 +70,7 @@ export async function buildApp(
   assistantRoutes(app, db);
   if (teams) teamsRoutes(app, db, teams);
   mailRoutes(app, db);
-  controlRoutes(app, db);
+  controlRoutes(app, db, { sso: !!entra, teams: !!teams });
   queueRoutes(app, db);
   relationRoutes(app, db);
   policyRoutes(app, db);

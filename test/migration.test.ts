@@ -70,7 +70,7 @@ test(
     await table(
       "status_labels",
       "name text,deployable int",
-      "(8,'Ready to Deploy',1)",
+      "(8,'Ready to Deploy',1),(9,'Legal Hold',0)",
     );
     await table(
       "custom_fields",
@@ -80,7 +80,7 @@ test(
     await table(
       "assets",
       "name text,asset_tag text,assigned_to int,assigned_type text,model_id int,status_id int,location_id int,_snipeit_cost_center_1 text,_snipeit_private_2 text",
-      "(70,'PC','HW-7',6,'User',9,8,49,'Lab','sensitive'),(80,'Display','HW-8',70,'Asset',9,8,49,NULL,NULL),(90,'Phone','HW-9',49,'Location',9,8,49,NULL,NULL)",
+      "(70,'PC','HW-7',6,'User',9,8,49,'Lab','sensitive'),(80,'Display','HW-8',70,'Asset',9,9,49,NULL,NULL),(90,'Phone','HW-9',49,'Location',9,8,49,NULL,NULL)",
     );
     await table("accessories", "name text,qty int", "(5,'Monitor arm',9)");
     await table(
@@ -128,6 +128,18 @@ test(
     };
     const dry = await migrateSnipe(db, options);
     assert.equal(dry.assets, 7);
+    assert.deepEqual(dry.reconciliation.source, {
+      people: 1,
+      hardware: 3,
+      held: 1,
+      licenses: 1,
+      seats: 5,
+      assignedSeats: 1,
+      unavailableSeats: 1,
+    });
+    assert.deepEqual(dry.reconciliation.source, dry.reconciliation.target);
+    assert.equal(dry.reconciliation.differences, 0);
+    assert(!JSON.stringify(dry).includes("pat@example.org"));
     assert.equal(dry.catalog, 3);
     assert.equal(dry.nodes, 4);
     assert.equal(dry.memberships, 1);
@@ -194,6 +206,51 @@ test(
     assert(!JSON.stringify(result.rows).includes("sensitive"));
     const device = result.rows.find((row) => row.tag === "HW-7");
     assert.equal(device.model, "Tower");
+    assert.equal(
+      result.rows.find((row) => row.tag === "HW-8").legal_hold,
+      true,
+    );
+    await source.query(
+      "update " + prefix + "license_seats set asset_id=90 where id=11",
+    );
+    const drift = await migrateSnipe(db, options);
+    assert.equal(drift.reconciliation.differences, 1);
+    assert.deepEqual(drift.reconciliation.examples, [
+      { table: "licenses", id: "4", fields: ["custody"] },
+    ]);
+    await assert.rejects(
+      migrateSnipe(db, { ...commit, preview: drift.preview }),
+      /Reconciliation/,
+    );
+    await source.query(
+      "update " + prefix + "license_seats set asset_id=70 where id=11",
+    );
+    await source.query(
+      "update " + prefix + "assets set status_id=8888 where id=80",
+    );
+    await assert.rejects(migrateSnipe(db, options), /Unresolved status/);
+    await source.query(
+      "update " + prefix + "assets set status_id=9 where id=80",
+    );
+    await source.query(
+      "update " + prefix + "status_labels set name='Spare' where id=9",
+    );
+    const holdDrift = await migrateSnipe(db, options);
+    assert.equal(holdDrift.reconciliation.differences, 1);
+    assert.equal(holdDrift.reconciliation.target.held, 1);
+    await source.query(
+      "update " + prefix + "status_labels set name='Legal Hold' where id=9",
+    );
+    await source.query("delete from " + prefix + "assets where id=90");
+    const missing = await migrateSnipe(db, options);
+    assert.deepEqual(missing.reconciliation.examples, [
+      { table: "assets", id: "90", fields: ["missingSource"] },
+    ]);
+    await source.query(
+      "insert into " +
+        prefix +
+        "assets values (90,'Phone','HW-9',49,'Location',9,8,49,NULL,NULL)",
+    );
     assert.equal(
       result.rows.find((row) => row.kind === "License").unavailable,
       1,

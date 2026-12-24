@@ -1,4 +1,8 @@
 import {
+  reconcileInventory,
+  type Snapshot,
+} from "./migration-reconciliation.js";
+import {
   createConnection,
   type Connection,
   type RowDataPacket,
@@ -219,6 +223,15 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
   }
   await tx.query("close inventory_plan");
   const mapped = new Map<string, number>();
+  const expected = new Map<string, Snapshot>();
+  function expectIdentity(
+    key: string,
+    identity: string,
+    hold = false,
+    seats = 0,
+  ) {
+    expected.set(key, { identity, hold, seats, unavailable: 0, custody: [] });
+  }
   for (const row of (
     await tx.query("select source_table,source_id,target_id from snipe_map")
   ).rows)
@@ -468,6 +481,11 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
       );
       await remember("custodian", row.id, user);
     };
+    const valid = z.email().safeParse(text(row.email)?.toLowerCase());
+    const email = valid.success
+      ? valid.data
+      : "snipe-" + row.id + "@migration.invalid";
+    expectIdentity("users:" + row.id, email);
     const existing = lookup("users", row.id);
     if (existing) {
       report.skipped++;
@@ -475,10 +493,6 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
       await assignMembership(row, existing);
       continue;
     }
-    const valid = z.email().safeParse(text(row.email)?.toLowerCase());
-    const email = valid.success
-      ? valid.data
-      : "snipe-" + row.id + "@migration.invalid";
     const label =
       [row.first_name, row.last_name].filter(Boolean).join(" ") ||
       text(row.username) ||
@@ -520,7 +534,6 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     if (table !== "licenses") fields.push("serial");
     if (table === "assets") fields.push(...report.customFields);
     for await (const row of rows(table, fields)) {
-      if (done(table, row.id)) continue;
       const model = get("models", row.model_id);
       const label = get("status_labels", row.status_id);
       const status =
@@ -533,6 +546,23 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
               : "Ready";
       const tag =
         text(row.asset_tag) ?? "SNIPE-" + kind.toUpperCase() + "-" + row.id;
+      if (table === "assets") {
+        if (row.status_id && !label)
+          throw new ImportError("Unresolved status at assets id " + row.id);
+        expectIdentity(
+          "assets:" + row.id,
+          tag,
+          text(label?.name)?.toLowerCase() === "legal hold",
+        );
+      }
+      if (table === "licenses")
+        expectIdentity(
+          "licenses:" + row.id,
+          text(row.name) ?? text(model?.name) ?? text(row.model_number) ?? tag,
+          false,
+          Number(row.qty ?? row.seats),
+        );
+      if (done(table, row.id)) continue;
       const category = name(
         "categories",
         row.category_id ?? model?.category_id,
@@ -612,7 +642,9 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     ];
     if (foreign !== "id") fields.push(foreign);
     for await (const row of rows(pivot, fields)) {
-      if (done(key, row.id)) continue;
+      const known = done(key, row.id);
+      const plan = expected.get(table + ":" + row[foreign]);
+      if (known && !plan) continue;
       const item = lookup(table, row[foreign]);
       if (!item) {
         report.skipped++;
@@ -620,6 +652,8 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
       }
       if (!row.assigned_to && !row.asset_id) {
         if (table === "licenses" && Number(row.unreassignable_seat)) {
+          if (plan) plan.unavailable++;
+          if (known) continue;
           const held = await tx.query(
             "update assets set unavailable=unavailable+1,version=version+1,updated_at=now() where id=$1 and quantity > unavailable + (select coalesce(sum(quantity),0) from allocations where asset_id=$1)",
             [item],
@@ -652,6 +686,14 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
           "Unresolved assignment at " + pivot + " id " + row.id,
         );
       const qty = sourceId.parse(row.assigned_qty ?? 1);
+      if (plan) {
+        if (qty !== 1)
+          throw new ImportError(
+            "Expected individual custody at " + pivot + " id " + row.id,
+          );
+        plan.custody.push(JSON.stringify([user, target, office]));
+      }
+      if (known) continue;
       const updated = await tx.query(
         `update assets set assigned_to=case when kind='Hardware' then $2::int else null end,
    status=case when status='Ready' then 'Deployed' else status end,version=version+1,updated_at=now()
@@ -775,12 +817,17 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
     report.events++;
   }
   await tx.query("select initialize_inventory_state()");
+  const reconciliation = await reconcileInventory(tx, expected);
   const preview = plan.digest("hex");
   if (options.apply && options.preview !== preview)
     throw new ImportError(
       "Inventory preview changed. Preview and review the current inputs again.",
     );
-  return { ...report, preview };
+  if (options.apply && reconciliation.differences)
+    throw new ImportError(
+      "Reconciliation found conflicting identities, stock or custody. Review the preview and correct the snapshot.",
+    );
+  return { ...report, preview, reconciliation };
 }
 
 export async function migrateSnipe(db: Pool, options: Options) {

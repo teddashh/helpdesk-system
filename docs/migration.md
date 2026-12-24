@@ -22,6 +22,8 @@ docker compose run --rm --no-deps -e SNIPE_MYSQL_URL -e SNIPE_PREFIX -e SNIPE_CU
 
 The preview runs the same queries as an import, then rolls back the target transaction. PostgreSQL sequences can advance. Review the JSON counts for users, inventory items, allocations, unavailable seats, historical events, skipped rows, orphan history and accepted custom fields. Compare them with the source. Resolve missing tables, ambiguous emails, duplicate tags or unresolved assignments on the restored copy.
 
+Check `reconciliation.source` against `reconciliation.target`. The target totals cover mapped records after the proposed transaction. The preview counts people, hardware, held devices, licenses, seat capacity, assigned seats and unavailable seats. It checks each source ID, including the person and device assigned to each license, even when the totals agree. A nonzero `differences` count blocks apply. Up to 25 examples identify the source table, row ID and mismatched fields. Resolve differences against the original snapshot. Keep local custody and hold decisions intact. A missing status label blocks preview so hardware cannot silently lose a hold.
+
 Review the preview and backup first. Copy the 64 lowercase hexadecimal characters in the JSON `preview` field to `SNIPE_PREVIEW` below. Apply re-reads the source in a consistent snapshot and repeats the target transaction. It rejects a missing or stale fingerprint and rolls back on failure. Run a new preview if the selected source rows, source location, prefix, custom field list or target inventory and account state change. Skipped sensitive columns are outside this check. The fingerprint checks input consistency only. It grants no permissions.
 
 ```sh
@@ -76,6 +78,7 @@ GROUP BY a.kind;
 2. 啟動應用程式建立資料表後，備份 PostgreSQL 並驗證還原。暫停 Intune 等會新增資產的服務。預演和正式匯入都會暫停目標人員、資產、配發、組織及對應表的寫入，請安排維護時段。
 3. 透過安全的環境變數設定 `SNIPE_MYSQL_URL`。遠端連線使用 `?ssl=true`。如有資料表前綴，設定 `SNIPE_PREFIX`。只將已審核的自訂欄位名稱加入 `SNIPE_CUSTOM_FIELDS`，使用逗號分隔。
 4. 執行上方第一個 Docker 指令預演。工具會回滾 PostgreSQL 交易，但序號可能前進。核對各類資產、借用數量、停用授權席次及歷史筆數。修正重複資產標籤、重複電子郵件或找不到的配發對象。
+   核對 `reconciliation.source` 與 `reconciliation.target` 的人員、設備、保留設備、授權與席次統計。系統會按來源 ID 比對人員、設備、授權、保留狀態和配發對象。即使總量一致，配發對象不同也會阻擋匯入。`differences` 列出差異筆數，`examples` 最多提供 25 筆來源資料表、編號及欄位。查無硬體狀態標籤時會中止預演。請依原始快照核對，保留本地 Legal Hold 和配發決定。
 5. 核對備份和結果後，將預演輸出 `preview` 欄位中的 64 個十六進位字元貼到上方 `read` 指令的輸入提示，再執行 `--apply "$SNIPE_PREVIEW"`。正式匯入會重新計算指紋，來源設定、讀取的來源資料或目標庫存及帳號狀態有異動時會停止並回滾，請重新預演。未讀取的敏感欄位不在比對範圍內。使用上方查詢比對庫存，再到介面確認使用者、設備、地點、組件、授權與盤點紀錄。
 6. 同一份快照重跑時，工具以 `snipe_map` 略過已建立的對應，保留本地修改。來源後續異動和刪除需另行核對。若需撤銷已完成的匯入，先在隔離環境還原 PostgreSQL 備份，再切換服務。
 

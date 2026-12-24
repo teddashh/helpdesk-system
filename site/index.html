@@ -30,8 +30,8 @@
     <main>
       <section class="hero">
         <div class="intro">
-          <small data-zh="自行部署 · MIT 授權 · main"
-            >SELF-HOSTED · MIT LICENSE · main</small
+          <small data-zh="自行部署 · MIT 授權 · v0.2.0"
+            >SELF-HOSTED · MIT LICENSE · v0.2.0</small
           >
           <h1>
             <span data-zh="從一張工單">From ticket</span><br /><em
@@ -92,6 +92,9 @@
       <section id="workflow">
         <small data-zh="日常操作">DAILY WORK</small>
         <h2 data-zh="從設備申請到故障處理">From equipment request to repair</h2>
+        <p data-zh="在回覆旁邊核對申請人的設備、授權及歷史工單。連結設備前，系統會再次確認領用關係。員工可從網頁或 SharePoint 快速連結進入同一個服務入口。">
+          Check a requester’s devices, license seats and earlier cases beside your reply. Linking a device rechecks custody. Employees can reach the same service portal from the web or SharePoint Quick Links.
+        </p>
         <p data-zh="按 Ctrl+K 快速尋找工單、資產、人員和頁面。透過上方頁籤切回處理中的案件，或輸入頁碼直接跳頁。">
           Press Ctrl+K to find a ticket, device, person or page. Return to open cases in the tab bar or jump directly to a page of results.
         </p>
@@ -129,10 +132,10 @@
           a reason for release.
         </p>
         <p
-          data-zh="一萬筆資料取 25 筆的本機 HTTP 中位數為工單 5.75 毫秒、資產 6.66 毫秒。每項預熱 10 次後測量 100 次。"
+          data-zh="一萬筆資料取 25 筆的本機 HTTP 中位數為工單 9.77 毫秒、資產 11.13 毫秒。每項預熱 10 次後測量 100 次。"
         >
-          With 10,000 rows and 25 per page, median local HTTP time was 5.75 ms
-          for tickets and 6.66 ms for assets. Each endpoint ran 100 times after
+          With 10,000 rows and 25 per page, median local HTTP time was 9.77 ms
+          for tickets and 11.13 ms for assets. Each endpoint ran 100 times after
           ten warm-ups.
         </p>
         <a
@@ -197,7 +200,7 @@
         </div>
         <div class="terminal">
           <div>Shell<button id="copy" data-zh="複製">Copy</button></div>
-          <pre><code>git clone -b main https://github.com/teddashh/helpdesk-system.git
+          <pre><code>git clone -b v0.2.0 https://github.com/teddashh/helpdesk-system.git
 cd helpdesk-system
 ./scripts/setup.sh</code></pre>
           <span>http://127.0.0.1:3410</span>
@@ -208,9 +211,9 @@ cd helpdesk-system
       <span data-zh="畫面來自隔離測試環境，資料為操作範例。"
         >Screens captured using test records in an isolated installation.</span
       ><a
-        href="https://github.com/teddashh/helpdesk-system/releases/tag/v0.1.0"
-        data-zh="v0.1.0 歷史版本 ↗"
-        >Earlier release v0.1.0 ↗</a
+        href="https://github.com/teddashh/helpdesk-system/releases/tag/v0.2.0"
+        data-zh="v0.2.0 正式版 ↗"
+        >Release v0.2.0 ↗</a
       >
     </footer>
   </body>

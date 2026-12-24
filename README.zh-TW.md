@@ -6,12 +6,20 @@ Relay Desk 讓同一個組織的員工與 IT 人員共用工單和設備履歷�
 
 ![工單佇列與對應資產](site/inbox-zh-TW.png)
 
+## v0.2.0 · 從申請人到設備
+
+在工單或收件匣開啟「設備」、「授權」或「申請人紀錄」，回覆草稿會留在同一頁。客服可查閱設備服役狀態、保全標記及已同步的管理紀錄。連結設備時會再次核對工單版本、設備版本和領用關係，遇到衝突請重新讀取。
+
+從「設定 → 投遞與同步」複製入口網址，可直接使用或放在 SharePoint 快速連結。登入後會回到指定功能。開新工單用 `/?launch=new`，查工單用 `/?launch=tickets`，另外還有 `services`、`equipment` 和 `knowledge`。使用同一組權限和資料庫。管理頁會顯示已設定的登入方式、整合狀態和 Snipe-IT 來源對應數。
+
+**升級提醒**。備份資料庫後再升級。舊版匯入指令已改為先預演再附上該次指紋，請參閱[遷移指南](docs/migration.md)。若來源、目標或領用關係不一致，系統會阻擋套用。
+
 ## 三步啟動
 
 1. 在 Linux 或 macOS 安裝 Git、OpenSSL、Docker 和 Docker Compose。
 
    ```sh
-   git clone --branch main https://github.com/teddashh/helpdesk-system.git
+   git clone --branch v0.2.0 https://github.com/teddashh/helpdesk-system.git
    cd helpdesk-system
    ```
 
@@ -105,16 +113,16 @@ console.log(response.status, await response.json())
 
 [開發與備份指令](README.md#verification)使用獨立測試資料庫。備份檔應存放於版本庫外的加密儲存空間，並在獨立資料庫試還原。
 
-Linux、Node.js 24 和 PostgreSQL 17 的本機測試使用已登入的 HTTP 工作階段，初始各有 500 筆工單及資產。分頁測試各有一萬筆，每頁取 25 筆。公開版通過 49 項自動化測試及瀏覽器流程。每項預熱 10 次後依序測量 100 次，包含 JSON 解析及建立工單時的交易和稽核紀錄，不含外部郵件和廣域網路延遲。
+Linux、Node.js 24 和 PostgreSQL 17 的本機測試使用已登入的 HTTP 工作階段，初始各有 500 筆工單及資產。分頁測試各有一萬筆，每頁取 25 筆。公開版通過 53 項自動化測試及瀏覽器流程。每項預熱 10 次後依序測量 100 次，包含 JSON 解析及建立工單時的交易和稽核紀錄，不含外部郵件和廣域網路延遲。
 
-下表列出單獨重測的結果。另一次完整測試後取得的工單及資產分頁中位數分別為 9.67 和 10.48 毫秒。
+下表為 v0.2.0 完整測試後的本機結果。測試機同時執行其他建置，數據僅供參考。
 
 | 操作 | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 16.70 ms | 22.92 ms |
-| GET /api/assets | 11.11 ms | 17.27 ms |
-| POST /api/tickets | 4.33 ms | 6.85 ms |
-| GET /api/tickets/page?size=25 | 5.75 ms | 8.22 ms |
-| GET /api/assets/page?size=25 | 6.66 ms | 8.25 ms |
+| GET /api/tickets | 72.95 ms | 124.87 ms |
+| GET /api/assets | 18.10 ms | 59.68 ms |
+| POST /api/tickets | 8.51 ms | 15.79 ms |
+| GET /api/tickets/page?size=25 | 9.77 ms | 16.18 ms |
+| GET /api/assets/page?size=25 | 11.13 ms | 17.94 ms |
 
 [MIT 授權](LICENSE)

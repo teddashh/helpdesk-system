@@ -4,14 +4,22 @@
 
 Relay Desk is a self-hosted helpdesk and IT inventory for one organization. Open a ticket from an assigned laptop, reply to its owner and find the conversation again in the asset history. The application and documentation support English and Traditional Chinese.
 
-![The ticket queue links each request to its asset](site/inbox-en.png)
+![License assignments alongside the conversation](site/inbox-en.png)
+
+## v0.2.0 · Work from the ticket
+
+Open **Devices**, **Licenses** or **Requester history** beside a draft in a ticket or the inbox. Check custody, service status, holds and any imported management observations. Linking a device rechecks the ticket revision, device revision and current custody. Refresh on a conflict.
+
+Administrators can copy direct URLs from **Settings → Delivery & sync** for the web or SharePoint Quick Links. Use `/?launch=new` for a request and `/?launch=tickets` for the queue. The other destinations are `services`, `equipment` and `knowledge`. Microsoft sign-in returns to the selected destination. Both entry points use the same database and permissions. The settings view shows the configured services, worker heartbeat when present and source mapping counts.
+
+**Upgrade note.** Back up the database first. The [Snipe-IT importer](docs/migration.md) now requires a reviewed preview fingerprint on apply. Changed source data, target drift and unresolved reconciliation differences block the import.
 
 ## Start with Docker Compose
 
-1. Install Git, OpenSSL, Docker and Docker Compose. Check out the main branch on Linux or macOS.
+1. Install Git, OpenSSL, Docker and Docker Compose. Check out the release on Linux or macOS.
 
    ```sh
-   git clone --branch main https://github.com/teddashh/helpdesk-system.git
+   git clone --branch v0.2.0 https://github.com/teddashh/helpdesk-system.git
    cd helpdesk-system
    ```
 
@@ -143,16 +151,16 @@ npm run test:site
 npm run benchmark
 ```
 
-The table shows the isolated repeat run. In the run immediately after the full suite, page medians were 9.67 ms for tickets and 10.48 ms for assets.
+The table shows the v0.2.0 local run after the full test suite. The machine was shared with other builds. These figures describe a single run and are not service-level targets.
 
-The core suite passed 49 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
+The core suite passed 53 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
 
 | Endpoint | p50 | p95 |
 | --- | ---: | ---: |
-| GET /api/tickets | 16.70 ms | 22.92 ms |
-| GET /api/assets | 11.11 ms | 17.27 ms |
-| POST /api/tickets | 4.33 ms | 6.85 ms |
-| GET /api/tickets/page?size=25 | 5.75 ms | 8.22 ms |
-| GET /api/assets/page?size=25 | 6.66 ms | 8.25 ms |
+| GET /api/tickets | 72.95 ms | 124.87 ms |
+| GET /api/assets | 18.10 ms | 59.68 ms |
+| POST /api/tickets | 8.51 ms | 15.79 ms |
+| GET /api/tickets/page?size=25 | 9.77 ms | 16.18 ms |
+| GET /api/assets/page?size=25 | 11.13 ms | 17.94 ms |
 
 [MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Relay Desk has its own schema and does not run Snipe-IT plugins.

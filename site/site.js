@@ -3,8 +3,8 @@ let zh = false;
 const steps = document.querySelectorAll("[data-key]");
 const captions = {
   settings: [
-    "Review incoming mail, retry failed notifications and check connector history.",
-    "檢查收信狀態、重試寄送失敗的通知及查看同步紀錄。",
+    "Copy a web or SharePoint link and check service configuration and inventory mappings.",
+    "複製網頁或 SharePoint 入口，檢查服務設定與資產對應。",
   ],
   limits: [
     "Manage daily and monthly model usage across Teams and the web.",
@@ -23,8 +23,8 @@ const captions = {
     "從保管人查看名下設備與授權席位。",
   ],
   inbox: [
-    "Read the thread and check the requester’s other equipment without leaving the queue.",
-    "在收件匣同時查看對話、申請人歷史與配發設備。",
+    "Check the requester’s license seats and previous cases from the inbox.",
+    "在收件匣核對申請人的授權席次及歷史工單。",
   ],
   portal: [
     "Publish request forms and review equipment approvals and receipts.",
@@ -47,8 +47,8 @@ const captions = {
     "切換五種檢視，批次指派或在格線編輯優先度與分類。",
   ],
   conversation: [
-    "Keep troubleshooting notes separate from public replies.",
-    "將內部排查紀錄和公開回覆分開。",
+    "Check current custody and link the device while keeping your draft.",
+    "在回覆旁核對領用紀錄並關聯設備，保留草稿。",
   ],
   device: [
     "Follow IT-2406 back to its assignee and earlier requests.",

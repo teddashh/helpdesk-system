@@ -202,8 +202,15 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
   await tx.query("select pg_advisory_xact_lock(739402)");
   await tx.query("select pg_advisory_xact_lock(739411)");
   await tx.query(
-    "lock table users,assets,allocations,license_positions,snipe_map,stock_catalog,organization_nodes,organization_members in share row exclusive mode",
+    "lock table users,assets,allocations,license_positions,snipe_map,inventory_pilot,stock_catalog,organization_nodes,organization_members in share row exclusive mode",
   );
+  const pilot = (
+    await tx.query(
+      "select source_id,target_id from inventory_pilot where promoted_at is null",
+    )
+  ).rows[0];
+  let promoted = false;
+  plan.update(JSON.stringify(pilot ?? null));
   // Hash only the stable pre-import state. Preview rolls back rows but advances sequences.
   await tx.query(`declare inventory_plan no scroll cursor for
     select 'database' as kind, current_database() as key, current_schema()::text as state
@@ -562,7 +569,11 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
           false,
           Number(row.qty ?? row.seats),
         );
-      if (done(table, row.id)) continue;
+      const promote =
+        table === "assets" &&
+        pilot &&
+        String(row.id) === String(pilot.source_id);
+      if (!promote && done(table, row.id)) continue;
       const category = name(
         "categories",
         row.category_id ?? model?.category_id,
@@ -593,28 +604,51 @@ async function copy(conn: Connection, tx: PoolClient, options: Options) {
               .int()
               .nonnegative()
               .parse(row.qty ?? row.seats);
-      const item = await tx.query(
-        `insert into assets(tag,name,serial,model,category,location,status,kind,details,quantity,last_audit,next_audit)
-    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
-        [
-          tag,
-          text(row.name) ?? modelName ?? tag,
-          text(row.serial),
-          modelName,
-          category,
-          name("locations", row.location_id),
-          status,
-          kind,
-          details,
-          count,
-          at(row.last_audit_date),
-          at(row.next_audit_date),
-        ],
-      );
-      await remember(table, row.id, item.rows[0].id);
+      const values = [
+        tag,
+        text(row.name) ?? modelName ?? tag,
+        text(row.serial),
+        modelName,
+        category,
+        name("locations", row.location_id),
+        status,
+        kind,
+        details,
+        count,
+        at(row.last_audit_date),
+        at(row.next_audit_date),
+      ];
+      if (promote) {
+        const updated = await tx.query(
+          `update assets set name=$2,model=$4,category=$5,location=$6,status=$7,details=$9,quantity=$10,last_audit=$11,next_audit=$12,version=version+1,updated_at=now()
+        where id=$13 and tag=$1 and serial=$3 and kind=$8 and version=1 and not legal_hold and assigned_to is null and status='Ready'
+        and not exists(select from allocations where asset_id=$13 or target_asset_id=$13)
+        and exists(select from snipe_map where source_table='assets' and source_id=$14 and target_id=$13)`,
+          [...values, pilot.target_id, row.id],
+        );
+        if (!updated.rowCount)
+          throw new ImportError(
+            "Changed pilot identity, local edits or occupancy. Reconcile the snapshot first.",
+          );
+        await tx.query(
+          "delete from snipe_map where source_table='initial_state' and source_id=$1 and target_id=$2",
+          [row.id, pilot.target_id],
+        );
+        await tx.query("update inventory_pilot set promoted_at=now()");
+        promoted = true;
+      } else {
+        const item = await tx.query(
+          `insert into assets(tag,name,serial,model,category,location,status,kind,details,quantity,last_audit,next_audit)
+        values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
+          values,
+        );
+        await remember(table, row.id, item.rows[0].id);
+      }
       report.assets++;
     }
   }
+  if (pilot && !promoted)
+    throw new ImportError("Missing pilot identity in source snapshot");
   const links = [
     ["assets", "assets", "id"],
     [

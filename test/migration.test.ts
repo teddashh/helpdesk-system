@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { createConnection, type RowDataPacket } from "mysql2/promise";
+import { pilot } from "../server/pilot.js";
 import { migrateSnipe } from "../server/migrate.js";
 
 const sourceUrl = process.env.TEST_MYSQL_URL;
@@ -126,6 +127,49 @@ test(
       apply: false,
       customFields: ["_snipeit_cost_center_1", "_snipeit_private_2"],
     };
+    const isolated = prefix + "pilot";
+    const target = new Pool({
+      connectionString: process.env.TEST_DATABASE_URL,
+      options: "-c search_path=" + isolated,
+    });
+    await target.query("create schema " + isolated);
+    try {
+      for (const file of ["schema", "policy", "inventory", "portal"])
+        await target.query(await readFile("server/" + file + ".sql", "utf8"));
+      const device = {
+        id: 70,
+        asset_tag: "HW-7",
+        serial: "S-70",
+        model: { name: "PC" },
+        assigned_to: null,
+        deleted_at: null,
+        status_label: { name: "Ready to Deploy", status_meta: "deployable" },
+      };
+      const { digest } = await pilot(target, device, ["preview"]);
+      const imported = await pilot(target, device, ["apply", digest]);
+      await source.query(
+        "alter table " + prefix + "assets add column serial text",
+      );
+      await source.query(
+        "update " + prefix + "assets set serial='NEW' where id=70",
+      );
+      await assert.rejects(migrateSnipe(target, options), /pilot identity/);
+      await source.query(
+        "update " + prefix + "assets set serial='S-70' where id=70",
+      );
+      const preview = (await migrateSnipe(target, options)).preview;
+      await migrateSnipe(target, { ...options, apply: true, preview });
+      const row = (await target.query("select * from assets where tag='HW-7'"))
+        .rows;
+      assert.equal(row.length, 1);
+      assert.equal(row[0].id, imported.target);
+      assert.equal(row[0].details._snipeit_cost_center_1, "Lab");
+      assert.ok(row[0].assigned_to);
+      await source.query("alter table " + prefix + "assets drop column serial");
+    } finally {
+      await target.query("drop schema " + isolated + " cascade");
+      await target.end();
+    }
     const dry = await migrateSnipe(db, options);
     assert.equal(dry.assets, 7);
     assert.deepEqual(dry.reconciliation.source, {

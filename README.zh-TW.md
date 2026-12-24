@@ -115,6 +115,7 @@ PostgreSQL 保存帳號、對話、附件、資產及稽核紀錄。Redis 只廣
 - 收信需受信任的郵件轉送器驗證寄件者並覆寫驗證標頭。設定 `INBOUND_ADDRESS` 與至少 32 字元的隨機 `INBOUND_TOKEN`，透過 HTTPS 將原始 MIME 傳給 `/hooks/mail`。每封上限 10 MiB，最多 10 個附件，每個上限 5 MiB。依 Message-ID 去重及串接回覆。可信轉送器可在 `X-Verified-Received-At` 填入含時區的 ISO 8601 收件時間。未提供時採用系統時間，忽略寄件者的 Date 標頭。
 - 轉送器確認永久退信後，可使用相同的 Bearer Token 將 JSON 傳至 `/hooks/mail/bounce`，提供原始寄件識別碼 `messageId`（保留角括號）、實際接受的收件地址 `recipient` 與 `status`（例如 `5.1.1`）。若識別碼與地址無法配對，系統會回傳 HTTP 404。重送時會保留首次退信紀錄。[收信與退信範例](README.md#email-intake)
 - 寄信功能可選用。填入 `SMTP_HOST`、`SMTP_PORT`、`SMTP_FROM`、`SMTP_USER` 和 `SMTP_PASSWORD`。遠端伺服器須支援 TLS。累計八次失敗的工作會顯示在設定頁。
+- [單筆硬體試匯](docs/migration.md#單筆硬體試匯)使用離線資料，先預覽再以摘要套用，資料庫限制一筆，保留舊資料。
 - 先備份，再依[遷移指南](docs/migration.md)對資料庫副本執行預演。僅匯入程序需要 `SNIPE_MYSQL_URL`、`SNIPE_PREFIX` 和 `SNIPE_CUSTOM_FIELDS`。來源密碼、密鑰及檔案不會自動搬移。系統使用獨立資料模型，無法直接執行 Snipe-IT 外掛。
 
 登入後在同源瀏覽器執行下列程式會建立一張真實工單。

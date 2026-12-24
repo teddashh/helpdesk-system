@@ -85,3 +85,18 @@ GROUP BY a.kind;
 製造商、供應商、型號會建立可維護的目錄。公司、部門與地點按階層匯入，沒有公司的根節點歸入 Snipe-IT，循環關係會中止。保留既有人員歸屬，請核對 unmatchedCatalog、unmatchedNodes、unmatchedMemberships。預計與實際維修完成日分別儲存。
 
 新帳號預設無密碼，由管理員設定。原有帳號依電子郵件比對，權限不變。已刪除的資產、密碼、產品金鑰、加密欄位、附件、自由文字備註、權限及系統設定均不會複製。請保留原始備份。
+
+## Single hardware pilot
+
+Use an approved offline Snipe-IT hardware export in a protected location. Supply one unwrapped JSON object from a trusted source. Do not put it in this repository. Only one unassigned deployable spare with a source ID, tag, serial, model, explicit null assignment and deletion marker is eligible. Review the original record and custody fields first. The pilot excludes other records, attachments, credentials and custom metadata. It makes no network calls to the inventory service.
+
+```sh
+docker compose exec -T app node dist/server/pilot.js preview < "$HARDWARE_EXPORT"
+docker compose exec -T app node dist/server/pilot.js apply "$REVIEWED_DIGEST" < "$HARDWARE_EXPORT"
+```
+
+The second command takes the exact digest returned by the first. A database lock serializes concurrent applications. Replaying the same plan returns the previous ID. Another pilot is refused. For a later full snapshot, preview again. The importer completes the same local asset in place only if identity, custody and the original version are intact. Missing records, modified serials and local edits block promotion. Reconcile those differences before cutover. Test the restore procedure before either import.
+
+## 單筆硬體試匯
+
+以受保護的離線匯出檔設定 `HARDWARE_EXPORT`，內容為一筆 Snipe-IT 硬體 JSON 物件。先核對來源編號、標籤、序號、型號、可配發狀態及保全欄位。僅允許未借出的備機，領用人及刪除時間必須明確為空值。用上方指令預覽，將核准的摘要設為 `REVIEWED_DIGEST` 後才執行。試匯不寫回來源、不帶入密碼或自訂欄位。相同摘要可安全重送，第二台設備會被拒絕。未來完整匯入會在原紀錄補登其餘欄位與領用資料。來源遺失、身分、序號、領用或本機版本變動時會中止，須先核對差異。

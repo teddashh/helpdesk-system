@@ -160,3 +160,10 @@ CREATE TABLE IF NOT EXISTS license_renewals(
  assignee_id int REFERENCES users,ticket_id int REFERENCES tickets,reason text,version int NOT NULL DEFAULT 1,
  UNIQUE(tenant,device_id,kind));
  CREATE INDEX IF NOT EXISTS intune_conflicts_open ON intune_conflicts(tenant,id) WHERE resolved_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS inventory_pilot (
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+ source_id bigint NOT NULL, target_id int REFERENCES assets NOT NULL,
+ digest text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE inventory_pilot ADD COLUMN IF NOT EXISTS promoted_at timestamptz;

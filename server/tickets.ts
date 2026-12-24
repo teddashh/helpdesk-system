@@ -19,7 +19,11 @@ const patch = ticket
   .omit({ body: true, requester_id: true })
   .extend({ status, priority, category: ticket.shape.category.removeDefault() })
   .partial()
-  .extend({ version: id });
+  .extend({ version: id, asset_version: id.optional() })
+  .refine(
+    (data) => !data.asset_version || !!data.asset_id,
+    "Select a device first",
+  );
 const message = z.strictObject({
   body: z.string().trim().max(40000),
   internal: z.boolean().default(false),
@@ -184,6 +188,17 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
       if (old.version !== input.version)
         fail(409, "Ticket changed. Reload before editing.");
       await checkStaff(tx, input.assignee_id);
+      if (input.asset_version) {
+        // Quick linking must recheck the displayed device after any custody change.
+        const valid = await tx.query(
+          `select 1 from assets a where a.id=$1 and a.version=$2 and a.kind='Hardware'
+        and (a.assigned_to=$3 or exists(select 1 from allocations x where x.asset_id=a.id and x.user_id=$3))
+        for share of a`,
+          [input.asset_id, input.asset_version, old.requester_id],
+        );
+        if (!valid.rowCount)
+          fail(409, "Device or assignment changed. Refresh the ticket.");
+      }
       const next = { ...old, ...input };
       await tx.query(
         `update tickets set subject=$2,category=$3,priority=$4,status=$5,assignee_id=$6,asset_id=$7,updated_at=now(),version=version+1,

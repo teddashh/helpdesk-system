@@ -126,23 +126,50 @@ export function triageRoutes(app: FastifyInstance, db: Pool) {
   app.get("/api/tickets/:id/context", async (req) => {
     staff(req);
     const ticket = idParam(req);
-    const requester = (
-      await db.query(
-        "select u.id,u.email,d.path department,l.path location from tickets t join users u on u.id=t.requester_id left join organization_members m on m.user_id=u.id left join organization_tree d on d.id=m.department_id left join organization_tree l on l.id=m.location_id where t.id=$1",
-        [ticket],
+    const page = z.coerce.number().int().min(1).max(10000000).default(1);
+    const { devices, seats, history } = z
+      .strictObject({ devices: page, seats: page, history: page })
+      .parse(req.query);
+    // Return a consistent snapshot. A seat may be assigned directly or through
+    // a device. Alias only the devices currently in this requester's custody.
+    const { rows } = await db.query(
+      `with person as (
+      select u.id,u.email,d.path department,l.path location,t.asset_id
+      from tickets t join users u on u.id=t.requester_id
+      left join organization_members m on m.user_id=u.id
+      left join organization_tree d on d.id=m.department_id
+      left join organization_tree l on l.id=m.location_id where t.id=$1
+    ), hardware as (
+      select a.id,a.tag,a.name,a.version,a.model,a.status,a.service_state,a.legal_hold,
+        coalesce(h.presence,a.details->>'intune.presence') as managed,
+        h.observed_at,case when not a.legal_hold then a.details->>'intune.lastSyncDateTime' end as synced
+      from assets a left join held_observations h on a.legal_hold and h.asset_id=a.id and h.version=a.version
+      where a.kind='Hardware' and a.id in (
+        select a.id from assets a join person p on p.id=a.assigned_to
+        union all select x.asset_id from allocations x join person p on p.id=x.user_id
       )
-    ).rows[0];
-    if (!requester) fail(404, "Ticket not found");
-    const [recent, equipment] = await Promise.all([
-      db.query(
-        "select id,subject,status from tickets where requester_id=$1 and id<>$2 order by updated_at desc,id desc limit 5",
-        [requester.id, ticket],
-      ),
-      db.query(
-        "select tag,id,name from assets where kind='Hardware' and (assigned_to=$1 or id in (select asset_id from allocations where user_id=$1)) order by tag limit 10",
-        [requester.id],
-      ),
-    ]);
-    return { ...requester, recent: recent.rows, equipment: equipment.rows };
+    ), licenses as (
+      select a.id,a.name,a.tag,x.id allocation,x.quantity,p.seat,h.tag device,a.details->>'expiration_date' as expiry
+      from allocations x join assets a on a.id=x.asset_id
+      left join license_positions p on p.allocation_id=x.id and p.asset_id=x.asset_id
+      left join hardware h on h.id=x.target_asset_id
+      where a.kind='License' and x.id in (
+        select x.id from allocations x join person r on r.id=x.user_id
+        union all select x.id from allocations x join hardware d on d.id=x.target_asset_id where x.user_id is null
+      )
+    )
+    select r.id,r.email,r.department,r.location,
+     (select count(*)::int from hardware) as "hardwareCount",
+     (select count(*)::int from licenses) as "licenseCount",
+     (select count(*)::int from tickets where requester_id=r.id and id<>$1) as "recentCount",
+     array(select row_to_json(h) from hardware h order by (h.id=r.asset_id) desc nulls last,h.tag,h.id limit 5 offset $2) as equipment,
+     array(select row_to_json(l) from licenses l order by tag,seat,allocation limit 5 offset $3) as licenses,
+     array(select json_build_object('id',id,'subject',subject,'status',status) from tickets
+       where requester_id=r.id and id<>$1 order by updated_at desc,id desc limit 5 offset $4) as recent
+    from person r`,
+      [ticket, (devices - 1) * 5, (seats - 1) * 5, (history - 1) * 5],
+    );
+    if (!rows[0]) fail(404, "Ticket not found");
+    return rows[0];
   });
 }

@@ -1,9 +1,10 @@
 import { Pagination } from "./ui.js";
 import { useContext, useState, type ReactNode } from "react";
 import { ListChecks } from "lucide-react";
-import { priorities, type Ticket } from "./models.js";
+import { priorities, type Ticket, type Conversation } from "./models.js";
 import {
   api,
+  label,
   Badge,
   date,
   Empty,
@@ -17,48 +18,218 @@ import {
   useSessionValue,
 } from "./ui.js";
 
-export function Context({ id }: { id: number }) {
-  const { value, notice } = useData<{
-    recent: Ticket[];
-    equipment: { id: number; tag: string; name: string }[];
-    department?: string;
-    location?: string;
-    email: string;
-  }>("tickets/" + id + "/context");
+type RequesterSnapshot = {
+  id: number;
+  email: string;
+  department?: string;
+  location?: string;
+  hardwareCount: number;
+  licenseCount: number;
+  recentCount: number;
+  equipment: {
+    id: number;
+    tag: string;
+    name: string;
+    model: string | null;
+    version: number;
+    status: string;
+    service_state: string;
+    legal_hold: boolean;
+    managed: string | null;
+    observed_at: string | null;
+    synced: string | null;
+  }[];
+  licenses: {
+    id: number;
+    tag: string;
+    name: string;
+    device: string | null;
+    allocation: number;
+    quantity: number;
+    seat: number | null;
+    expiry: string | null;
+  }[];
+  recent: Pick<Ticket, "id" | "subject" | "status">[];
+};
+function service(state: string) {
+  switch (state) {
+    case "In service":
+      return t(state, "服役中");
+    case "Spare":
+      return t(state, "備用");
+    case "Out of service":
+      return t(state, "停用");
+    case "Archived":
+      return t(state, "已封存");
+    default:
+      return t(state, "未分類");
+  }
+}
+export function Context({ row, inbox }: { row: Conversation; inbox: boolean }) {
+  const [view, show] = useState<"devices" | "seats" | "history" | null>(null);
+  const [page, go] = useState(1);
+  const path = "tickets/" + row.id + "/context";
+  const { value, notice } = useData<RequesterSnapshot>(
+    view && page > 1 ? path + "?" + view + "=" + page : path,
+  );
+  if (!value) return notice;
+  const sections = [
+    ["devices", t("Devices", "設備"), value.hardwareCount],
+    ["seats", t("Licenses", "授權"), value.licenseCount],
+    ["history", t("Requester history", "申請人紀錄"), value.recentCount],
+  ] as const;
+  const total = sections.find(([key]) => key === view)?.[2] ?? 0;
   return (
-    <details className="pad" open>
-      <summary>{t("Requester history", "申請人紀錄")}</summary>
+    <section
+      className="case-context"
+      aria-label={t("Requester workspace", "申請人工作區")}
+    >
       {notice}
-      {value && (
-        <div className="stack">
-          <div>
-            <a href={"mailto:" + value.email}>{value.email}</a>
-            <small>
-              {[value.department, value.location].filter(Boolean).join(" · ")}
-            </small>
-          </div>
-          {!!value.equipment.length && (
-            <div className="row">
-              {value.equipment.map((a) => (
-                <a
-                  className="badge"
-                  key={a.id}
-                  href={"#assets/" + a.id}
-                  title={a.name}
-                >
-                  {a.tag}
-                </a>
-              ))}
-            </div>
+      <div className="row requester-line">
+        <a href={"#people/" + value.id}>{row.requester}</a>
+        <a href={"mailto:" + value.email}>{value.email}</a>
+        <span>
+          {[value.department, value.location].filter(Boolean).join(" · ")}
+        </span>
+        {row.asset_id && (
+          <a href={"#assets/" + row.asset_id}>{row.asset_tag}</a>
+        )}
+      </div>
+      <div className="section-links">
+        {sections.map(([key, name, count]) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={view === key}
+            aria-expanded={view === key}
+            onClick={() => {
+              show(view === key ? null : key);
+              go(1);
+            }}
+          >
+            <span>{name}</span> <span>({count})</span>
+          </button>
+        ))}
+      </div>
+      {view && (
+        <div className="requester-rows">
+          {!total && (
+            <p>
+              {view === "history"
+                ? t("No other tickets.", "沒有其他工單。")
+                : view === "devices"
+                  ? t("No assigned devices.", "名下沒有設備。")
+                  : t("No assigned licenses.", "名下沒有授權。")}
+            </p>
           )}
-          {value.recent.map((r) => (
-            <a key={r.id} href={"#inbox/" + r.id}>
-              #{r.id} {r.subject}
-            </a>
-          ))}
+          {view === "devices" &&
+            value.equipment.map((a) => {
+              const seen = a.observed_at || a.synced;
+              return (
+                <div className="requester-record" key={a.id}>
+                  <div>
+                    <a href={"#assets/" + a.id}>
+                      {a.tag} · {a.name}
+                    </a>
+                    <small>
+                      {[a.model, label(a.status), service(a.service_state)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </div>
+                  <div>
+                    {a.legal_hold && (
+                      <strong className="hold">
+                        {t("Legal Hold", "法律保全")} ·{" "}
+                      </strong>
+                    )}
+                    {a.managed && (
+                      <>
+                        Intune ·{" "}
+                        {a.managed === "Managed"
+                          ? t("Managed", "納管中")
+                          : t("Missing", "未找到")}
+                      </>
+                    )}
+                    {seen && Number.isFinite(Date.parse(seen)) && (
+                      <small>
+                        {a.observed_at
+                          ? t("Observed", "觀測時間")
+                          : t("Last sync", "上次同步")}{" "}
+                        · {date(seen)}
+                      </small>
+                    )}
+                  </div>
+                  {row.asset_id === a.id ? (
+                    <strong>{t("Linked", "已關聯")}</strong>
+                  ) : (
+                    !row.merged_into && (
+                      <Form
+                        onSave={async () => {
+                          await api("tickets/" + row.id, "PATCH", {
+                            version: row.version,
+                            asset_id: a.id,
+                            asset_version: a.version,
+                          });
+                          go(1);
+                        }}
+                      >
+                        <button
+                          type="submit"
+                          aria-label={t("Link device ", "關聯設備 ") + a.tag}
+                        >
+                          {row.asset_id
+                            ? t("Replace link", "改為關聯此設備")
+                            : t("Link device", "關聯設備")}
+                        </button>
+                      </Form>
+                    )
+                  )}
+                </div>
+              );
+            })}
+          {view === "seats" &&
+            value.licenses.map((a) => (
+              <div
+                className="requester-record"
+                key={a.allocation + "-" + a.seat}
+              >
+                <div>
+                  <a href={"#assets/" + a.id + "?tab=seats"}>
+                    {a.tag} · {a.name}
+                  </a>
+                  <small>
+                    {a.device || t("Assigned to requester", "配發給申請人")}
+                  </small>
+                </div>
+                {a.expiry && (
+                  <span>
+                    {t("Expires ", "到期日 ")}
+                    {a.expiry}
+                  </span>
+                )}
+                <strong>
+                  {a.seat
+                    ? t("Seat ", "席位 ") + a.seat
+                    : t("Quantity ", "數量 ") + a.quantity}
+                </strong>
+              </div>
+            ))}
+          {view === "history" &&
+            value.recent.map((r) => (
+              <div className="requester-record" key={r.id}>
+                <a href={(inbox ? "#inbox/" : "#tickets/") + r.id}>
+                  #{r.id} {r.subject}
+                </a>
+                <Badge value={r.status} />
+              </div>
+            ))}
+          {total > 5 && (
+            <Pagination compact page={page} size={5} total={total} go={go} />
+          )}
         </div>
       )}
-    </details>
+    </section>
   );
 }
 export function Stream({ id, children }: { id?: string; children: ReactNode }) {

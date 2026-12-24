@@ -8,8 +8,11 @@ import { mkdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 const url = new URL(process.env.TEST_DATABASE_URL || "");
 assert.ok(url.pathname.endsWith("_test"));
-const db = new Pool({ connectionString: url.href });
 const schema = "ui_" + randomUUID().replaceAll("-", "");
+const db = new Pool({
+  connectionString: url.href,
+  options: "-c search_path=" + schema,
+});
 const port = Number(process.env.TEST_PORT || 3467);
 const host = "http://127.0.0.1:" + port;
 const password = randomUUID();
@@ -60,7 +63,9 @@ try {
       ".tickets(subject,requester_id,assignee_id) select 'Queue item '||i,1,1 from generate_series(1,56)i",
   );
   for (const width of [1440, 768, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const page = await browser.newPage({
+      viewport: { width, height: width === 390 ? 844 : 900 },
+    });
     page.setDefaultTimeout(30000);
     page.on("pageerror", (err) => errors.push(err.message));
     page.on("response", (res) => {
@@ -166,12 +171,22 @@ try {
         .first()
         .waitFor();
       await shot(page, "issued-" + width);
+      await db.query(
+        "update assets set details=details || jsonb_build_object('intune.presence','Managed') where id=$1",
+        [assetId],
+      );
+      await db.query(
+        `with license as (insert into assets(tag,name,kind) values ($1,'Editor','License') returning id), issue as (insert into allocations(asset_id,user_id,quantity) select id,1,1 from license returning id,asset_id)
+         insert into license_positions(asset_id,seat,allocation_id) select asset_id,1,id from issue`,
+        ["SW-" + width],
+      );
       await navigate("tickets/new?asset=" + assetId);
       await input("subject").fill("Display fails to wake " + width);
       await input("body").fill("After undocking and reconnecting.");
       await page.getByRole("button", { name: "Ask knowledge base" }).click();
       await page.getByText("Check cable and power.", { exact: true }).waitFor();
       await input("asset_id").selectOption(assetId);
+      if (width !== 768) await input("asset_id").selectOption("");
       await input("priority").selectOption("High");
       await submit();
       await page.waitForURL(/#tickets\/\d+$/);
@@ -180,6 +195,29 @@ try {
       await page.getByRole("button", { name: "Insert into draft" }).click();
       assert.equal(await input("body").inputValue(), "Check cable and power.");
       await input("body").fill("Keep my draft");
+      const context = page.locator(".case-context");
+      const devices = context.getByRole("button", { name: /Devices/ });
+      await devices.click();
+      await context
+        .getByText(/Intune · Managed/)
+        .first()
+        .waitFor();
+      if (width !== 768)
+        await context
+          .getByRole("button", { name: "Link device IT-" + width, exact: true })
+          .click();
+      await context.getByText("Linked", { exact: true }).waitFor();
+      await shot(page, "devices-" + width);
+      await context.getByRole("button", { name: /Licenses/ }).click();
+      await context.getByText("Seat 1", { exact: true }).first().waitFor();
+      await context
+        .getByText("SW-" + width + " · Editor", { exact: true })
+        .waitFor();
+      await shot(page, "seats-" + width);
+      await context.getByRole("button", { name: /Requester history/ }).click();
+      await context.locator("a[href^='#tickets/']").first().waitFor();
+      assert.equal(await input("body").inputValue(), "Keep my draft");
+      await context.getByRole("button", { name: /Requester history/ }).click();
       await page
         .getByRole("button", { name: "Internal note", exact: true })
         .click();
@@ -322,6 +360,9 @@ try {
         .getByText("Display fails to wake " + width, { exact: true })
         .click();
       const properties = page.locator(".properties");
+      await properties
+        .locator('select[name=assignee_id] option[value="1"]')
+        .waitFor({ state: "attached" });
       await properties.locator("select[name=status]").selectOption("Pending");
       const saved = page.waitForResponse(
         (r) =>
@@ -350,6 +391,16 @@ try {
       await page.locator(".triage-item a").first().click();
       await input("body").waitFor();
       await page.getByText("Requester history").waitFor();
+      await page
+        .locator(".case-context")
+        .getByRole("button", { name: /Licenses/ })
+        .click();
+      await page
+        .locator(".case-context")
+        .getByText("Seat 1", { exact: true })
+        .first()
+        .waitFor();
+      assert.equal(await page.locator(".case-context").count(), 1);
       await shot(page, "inbox-" + width);
       await navigate("settings");
       if (width === 1440) {

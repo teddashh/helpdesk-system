@@ -820,9 +820,10 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
             <>
               <CaseTools key={row.id} row={row} />
               <h1>{title}</h1>
-              {reply}
             </>
           )}
+          {staff && <Context row={row} inbox={inbox} />}
+          {desk && reply}
           <section className="panel timeline">
             {!desk && opening}
             {(desk ? [...row.messages].reverse() : row.messages).map((m) => (
@@ -970,7 +971,7 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
               </>
             )}
           </dl>
-          {staff && <Context id={id} />}
+
           {staff && !row.merged_into && <Macros row={row} />}
           {!staff && !row.merged_into && (
             <div className="pad">
@@ -1033,7 +1034,7 @@ export function Tickets({
         </section>
       </>
     );
-  if (id) return <TicketDetail id={Number(id)} />;
+  if (id) return <TicketDetail key={id} id={Number(id)} />;
   return staff ? <ListView params={params} /> : <TicketList params={params} />;
 }
 

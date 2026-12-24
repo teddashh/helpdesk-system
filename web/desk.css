@@ -1288,3 +1288,83 @@ fieldset.case-new {
     flex-shrink: 0;
   }
 }
+.case-context {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.requester-line {
+  font-size: var(--small);
+  color: var(--muted);
+  gap: 4px 12px;
+}
+.requester-line a:first-child {
+  font-size: var(--body);
+  font-weight: 600;
+}
+.requester-line a[href^="mailto:"] {
+  color: var(--muted);
+}
+.requester-line a[href^="#assets"] {
+  margin-left: auto;
+}
+.requester-rows {
+  max-height: 19rem;
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+}
+.requester-rows > p {
+  padding: 8px 0;
+  color: var(--muted);
+}
+.requester-record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 4px;
+}
+.requester-record + .requester-record {
+  border-top: 1px solid var(--border);
+}
+.requester-record > div:first-child {
+  flex: 1 1 180px;
+}
+.requester-record small {
+  display: block;
+}
+.requester-record .hold {
+  color: var(--warning);
+}
+.triage-grid .case-context {
+  padding: 12px 12px 0;
+  background: var(--surface);
+}
+@media (max-width: 960px) {
+  .case-context .requester-record button,
+  .case-context a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .case-context .requester-line {
+    gap: 0 12px;
+  }
+  .case-context .section-links button {
+    white-space: normal;
+    gap: 4px;
+  }
+  .case-context .section-links button > span:last-child {
+    white-space: nowrap;
+  }
+  .case-view .editor .bar button[type="button"],
+  .case-view .editor > .stack > .row > button {
+    min-height: 44px;
+  }
+}
+@media print {
+  .case-context {
+    display: none;
+  }
+}

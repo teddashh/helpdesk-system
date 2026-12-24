@@ -6,7 +6,9 @@ Relay Desk is a self-hosted helpdesk and IT inventory for one organization. Open
 
 ![License assignments alongside the conversation](site/inbox-en.png)
 
-## v0.2.0 · Work from the ticket
+## v0.3.0 · Handle one outage across separate tickets
+
+When several employees report the same outage, select their tickets and choose **Major incident**. Record the impact, cause and workaround privately. Open **Team** on a linked ticket, review the ticket numbers and opt in to send a separate public update to each active conversation. Resolving the incident leaves each ticket's status unchanged. An incident can link up to 100 active, non-imported tickets. Each ticket can belong to one active incident.
 
 Open **Devices**, **Licenses** or **Requester history** beside a draft in a ticket or the inbox. Check custody, service status, holds and any imported management observations. Linking a device rechecks the ticket revision, device revision and current custody. Refresh on a conflict.
 
@@ -19,7 +21,7 @@ Administrators can copy direct URLs from **Settings → Delivery & sync** for th
 1. Install Git, OpenSSL, Docker and Docker Compose. Check out the release on Linux or macOS.
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/teddashh/helpdesk-system.git
+   git clone --branch v0.3.0 https://github.com/teddashh/helpdesk-system.git
    cd helpdesk-system
    ```
 
@@ -34,8 +36,8 @@ Check readiness with `curl -fsS http://127.0.0.1:3410/healthz`. To stop while ke
 | --- | --- |
 | Service portal | Publish forms with required fields and choices. Employees can submit a ticket, request equipment, withdraw a pending request, sign for issued devices, reopen a ticket and rate completed work. |
 | Inbox | Review a queue alongside conversations, requester history and equipment. Filter and page on the server. Assign batches or change priorities together. Stale selections return HTTP 409 without partial changes. |
-| Agent workspace | Keep up to 12 open tabs, see other editors, insert articles and run macros. Public and internal drafts stay separate in this browser tab. Attach one file up to 5 MiB per reply. Link cases, split a reply or merge eligible local tickets for the same requester. |
-| Automation | Configure office hours, time zone, weekdays, holidays, first response and resolution targets. Pause clocks on Pending if selected. Route matching cases to individual agents or the least busy team member. Escalate overdue or unanswered work. |
+| Agent workspace | Keep up to 12 open tabs, see other editors, insert articles and run macros. Public and internal drafts stay separate in this browser tab. Attach up to ten nonempty files totaling 5 MiB per new ticket, reply or note. Link cases, split a reply or merge eligible local tickets for the same requester. |
+| Automation | Configure office hours, time zone, weekdays, holidays, first response and resolution targets. Pause clocks on Pending if selected. Route matching cases to individual agents or the least busy team member. Escalate work approaching a deadline, overdue resolutions or unanswered tickets. |
 | Assets | Check hardware, licenses, components, accessories and consumables in or out. Track license seat numbers, maintenance dates, files, warranties, expiry, stock thresholds and straight-line depreciation. Consumable issues are permanent. |
 | Inventory administration | Manage manufacturers, suppliers, models and custom fields. Run batch audits and location or category changes. Print QR labels and export filtered CSV. Review equipment requests separately from the applicant. |
 | Knowledge and reporting | Publish, restore and archive articles. Collect helpfulness votes. Inspect SLA results, workload, satisfaction and manually classified equipment failures. Export workload CSV. |
@@ -45,9 +47,11 @@ Check readiness with `curl -fsS http://127.0.0.1:3410/healthz`. To stop while ke
 
 Staff can see organization-wide records. Internal notes and their files are restricted to staff. A public reply can reopen a case. Deadlines default to continuous time until you set a calendar. When upgrading, unresolved cases without an earlier public staff response receive a first-response window starting at upgrade. Existing resolution deadlines are preserved.
 
+**Historical imports.** Reports count imported tickets only when their original creation time is known. Resolution duration also requires a known source resolution time. Imported tickets are excluded from first-response and resolution SLA assessments, the 30-minute warning queue and timed escalations. For an imported case without a supplied response deadline, the desk calculates local deadlines from import time.
+
 ## From a question to a resolution
 
-Employees start at **My tickets → New ticket**. Enter the problem, check **Ask knowledge base**, attach a file and select an assigned device. Use **Service portal** for a form or equipment request.
+Employees start at **My tickets → New ticket**. Enter the problem, check **Ask knowledge base**, attach files and select an assigned device. Use **Service portal** for a form or equipment request.
 
 Agents land on **My tickets**. **My overdue**, **Group tickets**, **Unassigned** and **Unread** show active work. Use **All tickets** for the full list. A new message increments the ticket revision for read tracking. Opening your assigned ticket marks that revision read. The toolbar can reverse it.
 
@@ -57,15 +61,29 @@ Agents land on **My tickets**. **My overdue**, **Group tickets**, **Unassigned**
 - The sidebar links directly to Inbox, Knowledge base, Service portal, Assets, Licenses and People. **Ctrl+K** searches the pages, tickets, equipment and people you can access. Open tickets stay in the tab bar. Type a page number and press Enter to jump. Mobile sorting is above the rows.
 - Administrators can page through inbound exceptions, failed deliveries and sync history independently in **Settings → [Delivery & sync](site/settings-en.png)**. Retry eligible messages or review unresolved requester lookups reported by an enterprise connector. Confirmation and revocation require a reason.
 
-**Email** uses the relay below. With SMTP configured, new inbound tickets receive an acknowledgement. Reply to that email to keep the same ticket. Matching uses Message-ID, In-Reply-To and References. Staff-only notes never enter the notification queue. An authorized public reply can include an attachment. Failed outbound deliveries can be retried from Settings.
+### Find and hand off work
 
-**Knowledge base** searches up to three published, non-internal articles. An employee can ask follow-up questions and turn up to ten recent questions into an editable ticket. The answers stay in the conversation. The employee reviews the draft before submitting. **Suggest reply** uses the subject, description and latest public message from the requester. Review the article versions and insert the result into a draft. Sending is a separate action. A new installation has no articles. Publish reviewed procedures in **Knowledge base → New article** before relying on suggestions.
+- Search for a phrase from a reply or a filename in the queue, Inbox or **Ctrl+K**. Staff searches also include private notes and their filenames. Open a message match to jump to the conversation entry. Under **Filters → Saved views**, name a search with its sort order, priority, category and inclusive UTC creation dates. Views are private to your account and the current queue.
+- **Group tickets** shows unclaimed work. Claiming a ticket keeps its team. Choose **Filters → My teams · all active** to include claimed tickets. **My overdue** includes tickets that became late earlier today and skips paused work.
+- In **Team**, follow a ticket or hand it to an agent with a private note. The new owner follows it automatically. **Team updates** shows changed active tickets you follow. Choose **Mark reviewed** after checking the conversation.
+- Under **Automation → Routing and macros**, match text in the subject, category or description, optionally requiring an exact category. The first matching creation rule wins, lowest order first. Preview a sample before opening a case. Under **SLA calendar**, override first-reply minutes by priority. Leave an override blank to inherit the calendar default. The **SLA due within 30 min** queue and rule trigger cover first reply and resolution.
+
+### Email, knowledge and Teams
+
+**Email** uses the relay below. With SMTP configured, new inbound tickets receive an acknowledgement. Reply to that email to keep the same ticket. Matching uses Message-ID, In-Reply-To and References. Staff-only notes never enter the notification queue. Open **Email delivery history** on the ticket to check each recipient. An SMTP acceptance records handoff to the mail server. A later verified bounce is recorded separately. Administrators can retry eligible failures in **Settings → Delivery & sync**.
+
+**Knowledge base** retrieves passages from up to three published, non-internal articles. Web citations show the article version and line number. The link carries start and end offsets to highlight the cited passage. If the article has changed, the desk shows the latest text with a warning. An employee can ask follow-up questions and turn up to ten recent questions into an editable ticket. The answers stay in the conversation. The employee reviews the draft before submitting. **Suggest reply** uses the subject, description and latest public message from the requester. Review the article versions and insert the result into a draft. Sending is a separate action. A new installation has no articles. Publish reviewed procedures in **Knowledge base → New article** before relying on suggestions.
 
 The default answer is a local article excerpt. For generation, configure an approved OpenAI-compatible HTTPS base in `AI_BASE_URL` (for example `https://model.example.org/v1`), `AI_MODEL` and `AI_KEY`. The server posts to `/chat/completions`. This sends the question, relevant ticket text, follow-up context and article excerpts to that provider. Never enter secrets. Each user has `AI_DAILY_LIMIT` requests per UTC day (default 40). In **Settings → [Knowledge & AI](site/limits-en.png)** administrators can pause generation, override the daily default or set a monthly cap. Leave daily blank for the server default. Set monthly to zero to remove the monthly cap. Web and Teams share the same per-person UTC limits. Failed provider calls count toward usage. A timeout, outage or exhausted allowance falls back to the excerpt. Follow-ups can use two previous questions over 15 minutes. Retrieval prunes stored questions older than 24 hours.
 
-**Teams** requires a separate single-tenant bot. Set `TEAMS_TENANT_ID`, `TEAMS_BOT_ID` and `TEAMS_BOT_SECRET`. Register the HTTPS endpoint `/hooks/teams` with the [Bot Connector](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication?view=azure-bot-service-4.0), enable Teams personal scope and link the employee through Microsoft sign-in. Only personal conversations from the configured tenant are accepted. Ask a question, send `ticket Dock display blinks`, `my tickets` or `reply #123 I tried another cable`. Repeated activities reuse the same ticket. Failed responses retry up to eight attempts. Administrators can retry exhausted deliveries from Settings.
+**Teams** requires a separate single-tenant bot. Set `TEAMS_TENANT_ID`, `TEAMS_BOT_ID` and `TEAMS_BOT_SECRET`. Register the HTTPS endpoint `/hooks/teams` with the [Bot Connector](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication?view=azure-bot-service-4.0), enable Teams personal scope and link the employee through Microsoft sign-in. Only personal conversations from the configured tenant are accepted. Ask a knowledge question to receive an answer and a confirmation card. Within 30 minutes you can edit the subject, select an assigned device and submit the original question to IT. Opt in on the card to receive previews of public staff replies in that chat. Send `stop #123` to unsubscribe. The direct command `ticket Dock display blinks` creates a ticket immediately. Use `my tickets` or `reply #123 I tried another cable` to follow up. Repeated activities reuse the same ticket. Failed responses retry up to eight attempts. Administrators can retry exhausted deliveries from Settings.
+
+### Inventory and renewal reminders
 
 **Inventory** keeps organizational profiles and equipment custody separate from sign-in rights. Open **People** to search by employee number or department and follow the assigned asset and seat counts. Filter equipment by service state or Legal Hold. In a device overview, administrators can set or release a hold with a reason. Release it before changing the device or any allocation involving it. A hold restricts application edits and transfers. It does not implement an immutable evidence archive. See the [source field map](docs/migration.md).
+
+- Under **Inventory report → License renewal tickets**, an administrator can choose **Enable and assign to me**. Hourly checks open one ticket per license and deadline within 30 days of the earlier expiry or termination date. Active tickets escalate with seven days remaining. Checks skip held, pending and retired items. Use **Check now** for an immediate pass. New checkouts stop on the deadline.
+- When a connector supplies Intune observations, open **Inventory report → Device discrepancies** (`#assets?view=reconcile`). Assign a reviewer, record the reason and link an existing ticket or open one without copying device details or review notes into it. The review tracks the discrepancy locally. A subsequent connector check verifies clearance. The review writes nothing to Intune.
 
 ## Microsoft Entra sign-in
 
@@ -84,6 +102,14 @@ curl --fail-with-body "$PUBLIC_URL/hooks/mail" \
   -H "Authorization: Bearer $INBOUND_TOKEN" \
   -H "X-Verified-Sender: $VERIFIED_SENDER" \
   -H 'Content-Type: message/rfc822' --data-binary @message.eml
+```
+
+The relay may set `X-Verified-Received-At` to the ISO 8601 receipt time with a timezone. Relay Desk otherwise uses the server clock and ignores the sender's Date header. Strip client-supplied verification headers before setting trusted values.
+
+For a verified permanent failure, the same relay can POST JSON to `/hooks/mail/bounce` with the same bearer token. Supply the original outbound Message-ID including angle brackets, the accepted recipient and a permanent SMTP status. Replace the example values with the verified receipt. An unrecognized message and recipient pair returns HTTP 404. Repeating a report preserves the first recorded bounce.
+
+```json
+{"messageId":"<123e4567-e89b-42d3-a456-426614174000@relay.invalid>","recipient":"employee@example.org","status":"5.1.1"}
 ```
 
 ## Components and data
@@ -147,6 +173,7 @@ export REDIS_URL=redis://127.0.0.1:6379
 npm ci
 npx playwright install --with-deps chromium
 npm run check && npm run browser && npm run browser:entra && npm run browser:portal && npm run browser:stock
+npm run browser:coordination
 npm run test:site
 npm run benchmark
 ```

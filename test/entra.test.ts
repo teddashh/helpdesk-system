@@ -152,8 +152,8 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
     "insert into directory_links(tenant,external_id,user_id,managed,sso) values ($1,$2,2,false,true)",
     [tenant, adminOid],
   );
-  async function start() {
-    const login = await app.inject("/auth/entra/start");
+  async function start(query = "") {
+    const login = await app.inject("/auth/entra/start" + query);
     assert.equal(login.statusCode, 302);
     challenges = new URL(login.headers.location!).searchParams;
     assert.equal(challenges.get("code_challenge_method"), "S256");
@@ -164,6 +164,20 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
       url: "/auth/entra/callback?code=one-use&state=" + challenges.get("state"),
       cookies: { [cookie.name]: cookie.value },
     };
+  }
+  for (const to of [
+    "//third.party",
+    "https://third.party",
+    "tickets/%0A",
+    "tickets/new?next=external",
+    "settings",
+    "tickets/../people",
+  ]) {
+    assert.equal(
+      (await app.inject("/auth/entra/start?to=" + encodeURIComponent(to)))
+        .statusCode,
+      400,
+    );
   }
   const attempt = await start();
   assert.equal((await app.inject(attempt.url)).headers.location, "/#sso-error");
@@ -202,6 +216,12 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
   );
   assert.equal((await app.inject(attempt)).headers.location, "/#sso-error");
   assert.equal(exchanges, 1);
+  const linkedFlow = await start("?to=tickets%2Fnew");
+  assert.equal(
+    (await app.inject(linkedFlow)).headers.location,
+    "/#tickets/new",
+  );
+  assert.equal((await app.inject(linkedFlow)).headers.location, "/#sso-error");
   for (const change of [
     { oid: other },
     { tid: randomUUID() },
@@ -280,6 +300,17 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
       await db.query(
         "insert into users(name,email,role) values('Imported','imported@example.org','requester')",
       );
+      overrides = {};
+      const launch = await browser.newPage();
+      launch.setDefaultTimeout(12000);
+      await launch.goto(host + "/?launch=new");
+      await launch.waitForURL(host + "/#tickets/new");
+      await launch.locator("input[name=subject]").waitFor();
+      const before = exchanges;
+      await launch.goto(host + "/?launch=services");
+      await launch.locator(".portal-tabs").waitFor();
+      assert.equal(before, exchanges);
+      await launch.close();
       for (const width of [1440, 390]) {
         const page = await browser.newPage({
           viewport: { width, height: 900 },

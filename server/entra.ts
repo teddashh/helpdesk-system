@@ -135,15 +135,25 @@ export function entraRoutes(
   });
   const cookie = "__Host-relay-entra";
   const config = { rateLimit: { max: 40, timeWindow: "1 minute" } };
-  app.get("/auth/entra/start", { config }, async (_req, reply) => {
+  app.get("/auth/entra/start", { config }, async (req, reply) => {
+    const { to } = z
+      .strictObject({
+        to: z
+          .string()
+          .regex(
+            /^(?:tickets(?:\/(?:new|[1-9]\d{0,8}))?|assets(?:\/[1-9]\d{0,8})?|articles(?:\/[1-9]\d{0,8})?|portal)$/,
+          )
+          .optional(),
+      })
+      .parse(req.query);
     const state = random(),
       browser = random(),
       nonce = random(),
       verifier = random();
     await db.query("delete from entra_flows where expires<=now()");
     await db.query(
-      "insert into entra_flows(state_hash,browser_hash,nonce,verifier) values($1,$2,$3,$4)",
-      [hash(state), hash(browser), nonce, verifier],
+      "insert into entra_flows(state_hash,browser_hash,nonce,verifier,destination) values($1,$2,$3,$4,$5)",
+      [hash(state), hash(browser), nonce, verifier, to ?? null],
     );
     const params = new URLSearchParams({
       client_id: client,
@@ -181,8 +191,12 @@ export function entraRoutes(
         })
         .parse(req.query);
       const flow = (
-        await db.query<{ nonce: string; verifier: string }>(
-          "delete from entra_flows where state_hash=$1 and browser_hash=$2 and expires>now() returning nonce,verifier",
+        await db.query<{
+          nonce: string;
+          verifier: string;
+          destination: string | null;
+        }>(
+          "delete from entra_flows where state_hash=$1 and browser_hash=$2 and expires>now() returning nonce,verifier,destination",
           [hash(state), hash(req.cookies[cookie] || "")],
         )
       ).rows[0];
@@ -251,7 +265,7 @@ export function entraRoutes(
           sameSite: "lax",
           maxAge: 43200,
         })
-        .redirect("/");
+        .redirect(flow.destination ? "/#" + flow.destination : "/");
     } catch {
       console.warn("Entra sign-in failed", stage, req.id);
       return reply.redirect("/#sso-error");

@@ -71,6 +71,27 @@ function Brand() {
     </a>
   );
 }
+const launchTargets = new Map([
+  ["new", "tickets/new"],
+  ["tickets", "tickets"],
+  ["services", "portal"],
+  ["knowledge", "articles"],
+  ["equipment", "assets"],
+]);
+const requested = launchTargets.get(
+  new URLSearchParams(location.search).get("launch") ?? "",
+);
+let launchOnce = !!requested;
+if (requested) history.replaceState(null, "", "/#" + requested);
+
+function signInUrl() {
+  const route = location.hash.slice(1).split("?")[0];
+  const base = "/auth/entra/start";
+  return [...launchTargets.values()].includes(route) ||
+    /^(tickets|assets|articles)\/[1-9]\d{0,8}$/.test(route)
+    ? base + "?to=" + encodeURIComponent(route)
+    : base;
+}
 function SignIn({ login }: { login: (u: User) => void }) {
   const [entra, setEntra] = useState<boolean | null>();
   useEffect(() => {
@@ -80,7 +101,14 @@ function SignIn({ login }: { login: (u: User) => void }) {
     })
       .then(async (res) => {
         if (!res.ok) throw new Error();
-        setEntra((await res.json()).entra === true);
+        const enabled = (await res.json()).entra === true;
+        if (controller.signal.aborted) return;
+        if (enabled && launchOnce) {
+          launchOnce = false;
+          location.replace(signInUrl());
+          return;
+        }
+        setEntra(enabled);
       })
       .catch(() => {
         if (!controller.signal.aborted) setEntra(null);
@@ -114,7 +142,7 @@ function SignIn({ login }: { login: (u: User) => void }) {
           )}
           {entra && (
             <>
-              <a className="button primary" href="/auth/entra/start">
+              <a className="button primary" href={signInUrl()}>
                 <svg viewBox="0 0 21 21" aria-hidden="true" fill="currentColor">
                   <path d="M0 0h10v10H0zm11 0h10v10H11zM0 11h10v10H0zm11 0h10v10H11z" />
                 </svg>
@@ -448,6 +476,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
   );
 }
 function activate(user: User) {
+  launchOnce = false;
   const actor = user.id + ":" + user.role;
   if (sessionStorage.getItem("desk.actor") !== actor) clearWorkspace();
   sessionStorage.setItem("desk.actor", actor);

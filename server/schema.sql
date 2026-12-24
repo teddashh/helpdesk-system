@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS entra_flows (
  state_hash text PRIMARY KEY,browser_hash text NOT NULL,nonce text NOT NULL,verifier text NOT NULL,
  expires timestamptz NOT NULL DEFAULT now()+interval '10 minutes'
 );
+ALTER TABLE entra_flows ADD COLUMN IF NOT EXISTS destination text;
 CREATE INDEX IF NOT EXISTS entra_expiry ON entra_flows(expires);
 CREATE TABLE IF NOT EXISTS mailbox_state(scope text PRIMARY KEY,cursor text NOT NULL);
 CREATE TABLE IF NOT EXISTS mailbox_jobs(id serial PRIMARY KEY,scope text NOT NULL,remote_id text NOT NULL,sender text,received_at timestamptz NOT NULL,state text NOT NULL,reason text,ticket_id int REFERENCES tickets,attempts int DEFAULT 0 NOT NULL,next_try timestamptz DEFAULT now() NOT NULL,UNIQUE(scope,remote_id));

@@ -3,6 +3,10 @@ let zh = false;
 const steps = [...document.querySelectorAll("[data-key]")];
 const rail = find("#steps");
 const captions = {
+  workspaces: [
+    "Start with two HR forms and choose which modules your team needs.",
+    "套用兩份人資表單，選擇團隊需要的模組。",
+  ],
   incident: [
     "Three reports share a private diagnosis. Each requester receives a separate update.",
     "三張工單共用內部診斷紀錄，每位申請人分別收到進度通知。",
@@ -119,35 +123,66 @@ for (const button of document.querySelectorAll("[data-preview]")) {
 window.addEventListener("resize", () => select(current()));
 for (const item of document.querySelectorAll("[data-zh]"))
   item.dataset.en = item.textContent;
+const picker = find("#workspace");
+const catalog = () => window.deskTemplates[document.documentElement.lang];
+function element(tag, text) {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  return item;
+}
+function showForms() {
+  const template = catalog()[picker.value];
+  find("#prefix").textContent = template.prefix;
+  find("#inventory").textContent = template.inventory
+    ? zh
+      ? "預設啟用資產管理"
+      : "Inventory on by default"
+    : zh
+      ? "預設關閉資產管理"
+      : "Inventory off by default";
+  find("#empty").hidden = !!template.forms.length;
+  find("#required").hidden = !template.forms.length;
+  find("#external").hidden = picker.value !== "support";
+  find("#sensitive").hidden = !["hr", "legal", "security", "finance"].includes(
+    picker.value,
+  );
+  find("#forms").replaceChildren(
+    ...template.forms.map((form, index) => {
+      const details = document.createElement("details");
+      details.open = index === 0;
+      const list = document.createElement("ul");
+      for (const field of form.fields) {
+        const item = document.createElement("li");
+        item.append(
+          element("span", field.title + (field.required ? " *" : "")),
+        );
+        if (field.choices.length)
+          item.append(element("small", field.choices.join(" · ")));
+        list.append(item);
+      }
+      details.append(
+        element("summary", form.name),
+        element("p", form.description),
+        list,
+      );
+      return details;
+    }),
+  );
+}
+picker.onchange = showForms;
 function language() {
   document.documentElement.lang = zh ? "zh-TW" : "en";
-  const current = () => find("#steps [aria-pressed=true]");
-  function move(offset) {
-    select(
-      steps[(steps.indexOf(current()) + offset + steps.length) % steps.length],
-    );
-  }
-  find("#previous").onclick = () => move(-1);
-  find("#next").onclick = () => move(1);
-  rail.onkeydown = (event) => {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    if (event.key === "Home") select(steps[0]);
-    else if (event.key === "End") select(steps.at(-1));
-    else move(event.key === "ArrowRight" ? 1 : -1);
-    current().focus({ preventScroll: true });
-  };
-  for (const button of document.querySelectorAll("[data-preview]")) {
-    button.onclick = () => {
-      const step = steps.find(
-        (item) => item.dataset.key === button.dataset.preview,
-      );
-      select(step);
-      step.focus({ preventScroll: true });
-      find("#tour").scrollIntoView({ block: "center" });
-    };
-  }
-  window.addEventListener("resize", () => select(current()));
+  document.title = zh
+    ? "Relay Desk · 服務工作區"
+    : "Relay Desk · Service workspaces";
+  const selected = picker.value || "facilities";
+  picker.replaceChildren(
+    ...Object.entries(catalog()).map(
+      ([id, template]) => new Option(template.name, id),
+    ),
+  );
+  picker.value = selected;
+  showForms();
   for (const item of document.querySelectorAll("[data-zh]"))
     item.textContent = item.dataset[zh ? "zh" : "en"];
   find("#previous").setAttribute(

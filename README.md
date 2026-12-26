@@ -1,10 +1,20 @@
 # Relay Desk
 
-[繁體中文](README.zh-TW.md) · [Interactive screen tour](https://teddashh.github.io/helpdesk-system/) · [Snipe-IT migration](docs/migration.md)
+[繁體中文](README.zh-TW.md) · [Workspace guide](docs/workspaces.md) · [Interactive screen tour](https://teddashh.github.io/helpdesk-system/) · [Snipe-IT migration](docs/migration.md)
 
-Relay Desk is a self-hosted helpdesk and IT inventory for one organization. Open a ticket from an assigned laptop, reply to its owner and find the conversation again in the asset history. The application and documentation support English and Traditional Chinese.
+Relay Desk is a self-hosted service desk in English and Traditional Chinese. Facilities can collect repair locations, HR can handle benefits questions, and customer support can track returns. IT can still open a ticket from an assigned laptop and find the conversation in its asset history.
 
-![License assignments alongside the conversation](site/inbox-en.png)
+## Service workspaces · Development preview
+
+The current source adds workspaces to an existing installation. Try it by running `./scripts/setup.sh` from a checkout containing `server/templates.ts`. The [v0.3.0 release](https://github.com/teddashh/helpdesk-system/releases/tag/v0.3.0) below contains the original IT desk.
+
+1. As a system administrator, open **Switch workspace → New workspace**. Choose Facilities, HR, Customer support, IT, Procurement, Finance, Maintenance, Legal or Security. Each template publishes two editable forms. Choose Custom service to start empty.
+2. Choose a ticket prefix, categories and optional inventory and knowledge modules. Add people from your primary directory as requesters, agents or administrators in this workspace. Share the member portal link, such as `/?desk=2#portal`. Queues and access are separate for each workspace.
+3. For customers outside the organization, configure HTTPS, SMTP and a dedicated mailbox on a Customer support workspace. Set `PUBLIC_SUPPORT_DESKS=3` for workspace 3 and share `/?support=3`. Customers sign in by single-use email link to open requests, follow their own conversations and exchange files. External access is disabled by default.
+
+See [workspace roles and verified mail routing](docs/workspaces.md). HR, Finance, Legal, Security and external customer notifications omit ticket subjects, messages and attachments.
+
+![Creating an HR workspace with editable request forms](site/workspaces-en.png)
 
 ## v0.3.0 · Handle one outage across separate tickets
 
@@ -18,7 +28,7 @@ For a [single unassigned hardware pilot](docs/migration.md#single-hardware-pilot
 
 **Upgrade note.** Back up the database first. The [Snipe-IT importer](docs/migration.md) now requires a reviewed preview fingerprint on apply. Changed source data, target drift and unresolved reconciliation differences block the import.
 
-## Start with Docker Compose
+## Start v0.3.0 with Docker Compose
 
 1. Install Git, OpenSSL, Docker and Docker Compose. Check out the release on Linux or macOS.
 
@@ -45,9 +55,9 @@ Check readiness with `curl -fsS http://127.0.0.1:3410/healthz`. To stop while ke
 | Knowledge and reporting | Publish, restore and archive articles. Collect helpfulness votes. Inspect SLA results, workload, satisfaction and manually classified equipment failures. Export workload CSV. |
 | Administration | Set roles, service permissions, organization paths and employee assignments. Inspect connector runs, conflicts and failed email. Retry notifications and pause, resume or trigger configured integrations. |
 
-**First workflow.** In People, add a requester. Create hardware in Assets and publish it under Service portal → Equipment. In a separate browser session, request it as the employee. Approve it as staff, then sign the receipt as the employee. Open a ticket against the device and reply from Inbox. Use **?** for shortcuts.
+**IT workflow.** In People, add a requester. Create hardware in Assets and publish it under Service portal → Equipment. In a separate browser session, request it as the employee. Approve it as staff, then sign the receipt as the employee. Open a ticket against the device and reply from Inbox. Use **?** for shortcuts.
 
-Staff can see organization-wide records. Internal notes and their files are restricted to staff. A public reply can reopen a case. Deadlines default to continuous time until you set a calendar. When upgrading, unresolved cases without an earlier public staff response receive a first-response window starting at upgrade. Existing resolution deadlines are preserved.
+Staff can see the full queue in each workspace where they have a staff role. Internal notes and their files are restricted to staff. A public reply can reopen a case. Deadlines default to continuous time until you set a calendar. When upgrading, unresolved cases without an earlier public staff response receive a first-response window starting at upgrade. Existing resolution deadlines are preserved.
 
 **Historical imports.** Reports count imported tickets only when their original creation time is known. Resolution duration also requires a known source resolution time. Imported tickets are excluded from first-response and resolution SLA assessments, the 30-minute warning queue and timed escalations. For an imported case without a supplied response deadline, the desk calculates local deadlines from import time.
 
@@ -97,6 +107,8 @@ Relay Desk checks the tenant and object ID. A matching email alone never grants 
 
 ## Email intake
 
+Use the following endpoints for the primary mailbox. Other workspaces use [verified per-workspace endpoints](docs/workspaces.md) and require `X-Verified-Recipient`.
+
 Configure a trusted relay that verifies the sender and replaces any client-supplied verification header. Set `INBOUND_ADDRESS` and a random `INBOUND_TOKEN` of at least 32 characters in the app environment. Leave both empty to disable intake. Send raw MIME over HTTPS with a unique Message-ID. The verified sender must match an active account and the From address. The receiver uses message references to thread replies and deduplicates retries. Limit each request to 10 MiB, up to ten files of 5 MiB each. Use a single intake path per mailbox.
 
 ```sh
@@ -131,7 +143,7 @@ flowchart LR
   Snapshot[Read-only MySQL snapshot] --> Import[Import CLI] --> DB
 ```
 
-PostgreSQL holds the authoritative records. Redis broadcasts refresh signals. The app rechecks the session on API requests. Admins and agents have organization-wide access. Each installation needs its own database and Redis instance.
+PostgreSQL holds the authoritative records. Redis broadcasts refresh signals. The app rechecks the session on API requests. The primary directory manages member accounts. Each additional workspace stores its cases and local roles in a separate schema. Each installation needs its own database and Redis instance.
 
 ## Configuration and operations
 
@@ -144,7 +156,7 @@ Copy settings from [the example](.env.example) when provisioning manually. Use a
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD` | Optional outbound mail. For example, use `smtp.example.org`, port 587 and `desk@example.org`. Remote servers require TLS. Eight failed attempts leave the job visible in Settings. |
 | `SNIPE_MYSQL_URL`, `SNIPE_PREFIX`, `SNIPE_CUSTOM_FIELDS` | Supply only to the import process. [Preview the import](docs/migration.md) on a restored snapshot first. |
 
-A signed-in browser can call the API on the same origin. This creates a real request.
+A signed-in browser can call the API on the same origin. This creates a real request in the primary workspace. Use `/d/2/api/tickets` to target workspace 2 in the development build.
 
 ```js
 const response = await fetch('/api/tickets', {
@@ -176,13 +188,14 @@ npm ci
 npx playwright install --with-deps chromium
 npm run check && npm run browser && npm run browser:entra && npm run browser:portal && npm run browser:stock
 npm run browser:coordination
+npm run browser:desks  # Development checkout
 npm run test:site
 npm run benchmark
 ```
 
 The table shows the v0.3.0 local run after the full test suite. The machine was shared with other builds. These figures describe a single run and are not service-level targets.
 
-The core suite passed 70 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
+The v0.3.0 core suite passed 70 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
 
 | Endpoint | p50 | p95 |
 | --- | ---: | ---: |

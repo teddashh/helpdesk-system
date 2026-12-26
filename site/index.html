@@ -3,12 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Relay Desk · Helpdesk &amp; IT inventory</title>
+    <title>Relay Desk · Service workspaces</title>
     <meta
       name="description"
-      content="Self-hosted helpdesk tickets and IT asset management. Follow a request from the support queue to the device record."
+      content="Explore service forms for Facilities, HR, IT and customer support. Host separate queues, request portals and optional inventory in Relay Desk."
     />
     <link rel="stylesheet" href="./site.css" />
+    <script src="./templates.js" defer></script>
     <script src="./site.js" defer></script>
   </head>
   <body>
@@ -21,7 +22,8 @@
             /></svg
           >Relay Desk</a
         >
-        <a class="wide" href="#workflow" data-zh="本版更新">What’s new</a>
+        <a class="wide" href="#templates" data-zh="服務範本">Templates</a>
+        <a class="wide" href="#workflow" data-zh="IT 工單">IT workflows</a>
         <a class="wide" href="#system" data-zh="系統架構">Architecture</a
         ><a class="wide" href="#start" data-zh="安裝方式">Install</a>
         <a href="https://github.com/teddashh/helpdesk-system">GitHub ↗</a
@@ -31,23 +33,24 @@
     <main>
       <section class="hero">
         <div class="intro">
-          <small data-zh="自行部署 · MIT 授權 · v0.3.0"
-            >SELF-HOSTED · MIT LICENSE · v0.3.0</small
+          <small data-zh="自行部署 · MIT 授權 · 開發版預覽"
+            >SELF-HOSTED · MIT LICENSE · DEVELOPMENT PREVIEW</small
           >
           <h1>
-            <span data-zh="從一張工單">From ticket</span><br /><em
-              data-zh="找到那台設備"
-              >to device.</em
+            <span data-zh="同一套服務台">A queue for</span><br /><em
+              data-zh="各自的佇列"
+              >each team.</em
             >
           </h1>
           <p
-            data-zh="螢幕又黑了？從工單查看使用者拿到哪台筆電、借出時間，以及之前的維修紀錄。"
+            data-zh="總務安排維修，人資處理薪資諮詢，客服追蹤退貨。各工作區自訂表單、成員權限和信箱，IT 沿用原有的設備履歷。"
           >
-            When a display goes dark, see which laptop the requester has, when
-            it was issued and what went wrong last time.
+            Facilities schedules repairs. HR handles payroll questions. Customer
+            support tracks returns. Give each team its own forms, membership and
+            mailbox while IT keeps its device history.
           </p>
-          <a class="cta" href="#start" data-zh="安裝 Relay Desk ↓"
-            >Install Relay Desk ↓</a
+          <a class="cta" href="#templates" data-zh="查看服務範本 ↓"
+            >Explore templates ↓</a
           >
         </div>
         <div class="tour" id="tour">
@@ -56,9 +59,14 @@
               ‹
             </button>
             <div id="steps" role="group" aria-label="Product tour">
-              <button data-key="queue" aria-pressed="true" data-zh="工單佇列">
-                Queue
+              <button
+                data-key="workspaces"
+                aria-pressed="true"
+                data-zh="工作區"
+              >
+                Workspaces
               </button>
+              <button data-key="queue" data-zh="工單佇列">Queue</button>
               <button data-key="incident" data-zh="重大事件">Incidents</button>
               <button data-key="files" data-zh="多檔回覆">Attachments</button>
               <button data-key="discrepancies" data-zh="裝置差異">
@@ -84,13 +92,13 @@
             </div>
             <button id="next" aria-label="Next screen" type="button">›</button>
           </div>
-          <a id="zoom" href="./queue-en.png" target="_blank" rel="noopener"
+          <a id="zoom" href="./workspaces-en.png" target="_blank" rel="noopener"
             ><img
               id="screen"
               width="1440"
               height="900"
-              src="./queue-en.png"
-              alt="Ticket queue"
+              src="./workspaces-en.png"
+              alt="Human resources workspace configuration"
           /></a>
           <div class="caption">
             <span id="counter"></span
@@ -99,15 +107,72 @@
               id="expand"
               target="_blank"
               rel="noopener"
-              href="./queue-en.png"
+              href="./workspaces-en.png"
               data-zh="放大 ↗"
               >Enlarge ↗</a
             >
           </div>
         </div>
       </section>
+      <section id="templates" aria-labelledby="template-title">
+        <small data-zh="開發版 · 服務入口"
+          >DEVELOPMENT PREVIEW · SERVICE PORTAL</small
+        >
+        <h2 id="template-title" data-zh="申請人需要提供哪些資料？">
+          What will the requester need?
+        </h2>
+        <div class="catalog">
+          <div>
+            <label for="workspace" data-zh="工作區範本"
+              >Workspace template</label
+            >
+            <select id="workspace"></select>
+            <p class="defaults">
+              <span data-zh="工單前綴">Ticket prefix</span>
+              <strong id="prefix"></strong> · <span id="inventory"></span>
+            </p>
+            <p
+              data-zh="在「管理工作區」選擇範本後，可編輯表單、授權成員並分享服務入口。成員只能進入獲授權的工作區。"
+            >
+              Choose a template in Manage workspaces, edit its forms, grant
+              membership and share the portal link. Access depends on
+              membership.
+            </p>
+            <p
+              id="external"
+              hidden
+              data-zh="對外服務預設關閉。先設定 HTTPS、SMTP 和專屬信箱，再把此工作區編號加入 PUBLIC_SUPPORT_DESKS。客戶透過單次電子郵件連結登入，只能查看自己的工單。"
+            >
+              External access starts off. Configure HTTPS, SMTP and a dedicated
+              mailbox, then add this workspace ID to PUBLIC_SUPPORT_DESKS.
+              Customers sign in by single-use email link to see their own
+              requests.
+            </p>
+            <p
+              id="sensitive"
+              hidden
+              data-zh="此範本的通知會隱藏工單標題、訊息及附件。"
+            >
+              Notifications for this template omit ticket subjects, messages and
+              attachments.
+            </p>
+          </div>
+          <div class="requests" aria-live="polite">
+            <div id="forms"></div>
+            <p
+              id="empty"
+              hidden
+              data-zh="從空白工作區開始，在服務入口建立第一份表單。"
+            >
+              Start with an empty workspace and build your first form in the
+              service portal.
+            </p>
+            <span id="required" data-zh="* 必填欄位">* Required field</span>
+          </div>
+        </div>
+      </section>
       <section id="workflow">
-        <small data-zh="v0.3.0 新功能">NEW IN v0.3.0</small>
+        <small data-zh="IT 服務 · v0.3.0">IT WORKFLOWS · v0.3.0</small>
         <h2 data-zh="同一場斷線，各自的工單">
           One outage, separate conversations
         </h2>
@@ -216,7 +281,7 @@
             Teams and the web.
           </p>
         </details>
-        <h3 data-zh="本機實測">Local measurements</h3>
+        <h3 data-zh="v0.3.0 本機實測">Local measurements · v0.3.0</h3>
         <p
           data-zh="一萬筆資料取 25 筆的本機 HTTP 中位數為工單 11.57 毫秒、資產 16.41 毫秒。每項預熱 10 次後測量 100 次。"
         >
@@ -232,7 +297,9 @@
       </section>
       <section id="system">
         <small data-zh="系統架構">ARCHITECTURE</small>
-        <h2 data-zh="工單和資產共用一套資料庫">One record of who has what.</h2>
+        <h2 data-zh="共用登入帳號，各區分開存放工單">
+          Shared sign-in, separate workspaces
+        </h2>
         <div class="diagram">
           <div>
             React
@@ -248,9 +315,7 @@
           <b>⇄</b>
           <div>
             PostgreSQL
-            <span data-zh="工單、借還和稽核歷史"
-              >Tickets, custody &amp; history</span
-            >
+            <span data-zh="各工作區獨立資料結構">One schema per workspace</span>
           </div>
         </div>
         <p
@@ -275,13 +340,20 @@
       </section>
       <section id="start">
         <div>
-          <small data-zh="快速開始">QUICKSTART</small>
-          <h2 data-zh="在本機啟動">Run it locally.</h2>
+          <small data-zh="穩定版 · v0.3.0">STABLE RELEASE · v0.3.0</small>
+          <h2 data-zh="在本機啟動 IT 服務台">Run the IT desk locally</h2>
           <p
             data-zh="先安裝 Git、OpenSSL 和 Docker Compose。完成啟動後，以 .env 內的管理員帳密登入，再修改密碼。"
           >
             Install Git, OpenSSL and Docker Compose. Sign in with the generated
             credentials in .env and change your password.
+          </p>
+          <p
+            data-zh="此指令會安裝 v0.3.0。要試用多工作區，請從含有 server/templates.ts 的開發版原始碼執行 ./scripts/setup.sh。"
+          >
+            These commands install v0.3.0. For multiple workspaces, run
+            ./scripts/setup.sh from a development checkout containing
+            server/templates.ts.
           </p>
         </div>
         <div class="terminal">

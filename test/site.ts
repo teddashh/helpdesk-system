@@ -1,3 +1,4 @@
+import { deskTemplates } from "../server/templates.js";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -20,7 +21,7 @@ try {
     page.on("response", (res) => {
       if (res.status() >= 400) errors.push(res.url());
     });
-    const result = await page.goto(live || "http://127.0.0.1:4345/");
+    const result = await page.goto(live || server!.resolvedUrls!.local[0]);
     assert.equal(result?.status(), 200);
     const version = "v0.3.0";
     assert.equal(
@@ -33,10 +34,72 @@ try {
       ),
     );
     const decoded = new Set<string>();
-    for (const locale of ["en", "zh-TW"]) {
+    for (const locale of ["en", "zh-TW"] as const) {
       if (locale === "zh-TW") await page.click("#lang");
       assert.equal(await page.locator("html").getAttribute("lang"), locale);
-      await page.click('[data-key="queue"]');
+      const catalog = deskTemplates(locale);
+      const picker = page.locator("#workspace");
+      assert.deepEqual(
+        (await picker.locator("option").allTextContents()).sort(),
+        Object.values(catalog)
+          .map((entry) => entry.name)
+          .sort(),
+      );
+      for (const [id, template] of Object.entries(catalog)) {
+        await picker.selectOption(id);
+        assert.equal(
+          await page.locator("#prefix").textContent(),
+          template.prefix,
+        );
+        assert.deepEqual(
+          await page.locator("#forms summary").allTextContents(),
+          template.forms.map((form) => form.name),
+        );
+        for (const [index, form] of template.forms.entries()) {
+          const details = page.locator("#forms details").nth(index);
+          if (index) await details.locator("summary").click();
+          assert.equal(
+            await details.locator("p").innerText(),
+            form.description,
+          );
+          assert.deepEqual(
+            await details.locator("li span").allTextContents(),
+            form.fields.map(
+              (field) => field.title + (field.required ? " *" : ""),
+            ),
+          );
+          assert.deepEqual(
+            await details.locator("li small").allTextContents(),
+            form.fields
+              .filter((field) => field.choices.length)
+              .map((field) => field.choices.join(" · ")),
+          );
+        }
+        assert.equal(await page.locator("#empty").isVisible(), id === "custom");
+        assert.equal(
+          await page.locator("#external").isVisible(),
+          id === "support",
+        );
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth > innerWidth,
+          ),
+          false,
+        );
+      }
+      await picker.selectOption("support");
+      await page.click("#lang");
+      assert.equal(await picker.inputValue(), "support");
+      await page.click("#lang");
+      await picker.selectOption("facilities");
+      await page.click('[data-key="workspaces"]');
+      await page.click("#next");
+      assert.equal(
+        await page
+          .locator('#steps [aria-pressed="true"]')
+          .getAttribute("data-key"),
+        "queue",
+      );
       await page.click("#next");
       assert.equal(
         await page.locator('[aria-pressed="true"]').getAttribute("data-key"),
@@ -50,6 +113,11 @@ try {
       await page.locator('[data-key="queue"]').press("ArrowLeft");
       assert.equal(
         await page.locator('[aria-pressed="true"]').getAttribute("data-key"),
+        "workspaces",
+      );
+      await page.locator('[data-key="workspaces"]').press("ArrowLeft");
+      assert.equal(
+        await page.locator('[aria-pressed="true"]').getAttribute("data-key"),
         "reports",
       );
       for (const key of ["incident", "files", "discrepancies"]) {
@@ -60,6 +128,7 @@ try {
         );
       }
       for (const key of [
+        "workspaces",
         "queue",
         "incident",
         "files",
@@ -123,7 +192,7 @@ try {
           ),
           false,
         );
-        if (key === "queue")
+        if (key === "workspaces")
           await page.screenshot({
             path: "test-results/site-" + width + "-" + locale + ".png",
             fullPage: true,

@@ -171,6 +171,69 @@ p {
 #caption {
   flex: 1;
 }
+.catalog {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 6%;
+  align-items: start;
+  margin-top: 34px;
+  overflow-wrap: anywhere;
+}
+.catalog label {
+  display: block;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+#workspace {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--ink);
+  background: white;
+}
+.catalog .defaults,
+.requests small,
+#required {
+  display: block;
+  color: var(--muted);
+  line-height: 1.5;
+  font-family: inherit;
+  font-weight: 400;
+  font-size: 15px;
+  letter-spacing: 0;
+  margin: 5px 0 18px;
+}
+#prefix {
+  color: var(--ink);
+}
+.requests {
+  border-left: 3px solid var(--blue);
+  padding: 0 26px;
+}
+.requests details:last-of-type {
+  margin-bottom: 12px;
+}
+.requests small {
+  margin: 0 0 6px;
+}
+.requests ul {
+  padding-left: 22px;
+}
+.requests li {
+  padding-left: 4px;
+}
+#required {
+  margin-bottom: 0;
+}
+#required[hidden] {
+  display: none;
+}
+.catalog p:last-child {
+  margin-bottom: 0;
+}
 .stories {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -252,6 +315,7 @@ footer {
 footer a {
   white-space: nowrap;
 }
+#templates,
 #workflow,
 #system,
 #start,
@@ -323,12 +387,16 @@ footer {
 }
 @media (max-width: 920px) {
   .hero,
+  .catalog,
   #start {
     grid-template-columns: 1fr;
     gap: 36px;
   }
   .intro p {
     max-width: 52ch;
+  }
+  .requests {
+    padding: 0 0 0 18px;
   }
   .diagram {
     gap: 10px;
@@ -383,6 +451,7 @@ footer {
     transform: rotate(90deg);
     align-self: center;
   }
+  #templates,
   #workflow,
   #system,
   #start {

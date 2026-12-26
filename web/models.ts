@@ -15,6 +15,21 @@ export const assetStatuses = [
   "Retired",
 ] as const;
 export const roles = ["requester", "agent", "admin"] as const;
+export interface ServiceDesk {
+  id: number;
+  name: string;
+  prefix: string;
+  template: string;
+  inventory: boolean;
+  knowledge: boolean;
+  categories: string[];
+  mail: string | null;
+  version: number;
+}
+export interface SessionUser extends User {
+  desk: ServiceDesk;
+  manage: boolean;
+}
 export interface User {
   id: number;
   sso?: boolean;

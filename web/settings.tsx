@@ -1,6 +1,8 @@
 import { Permissions } from "./portal.js";
 import { Directory } from "./portalDirectory.js";
 import { Assistant, AssistantStatus } from "./assistant.js";
+import { deskId, inventoryEnabled, knowledgeEnabled } from "./scope.js";
+import { DeskSettings } from "./desks.js";
 import { Controls } from "./controls.js";
 import { useContext, useState } from "react";
 import { LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
@@ -419,7 +421,7 @@ export function Articles({
 
 export function People({ person }: { person?: string }) {
   const user = useContext(Session);
-  const admin = user?.role === "admin";
+  const admin = user?.role === "admin" && deskId === 1;
   const { value, notice } = useData<User[]>("users");
   const [query, search] = useState("");
   const [editing, open] = useState<User | "new" | null>(null);
@@ -472,7 +474,9 @@ export function People({ person }: { person?: string }) {
                       <th>{name}</th>
                       <th>{email}</th>
                       <th>{t("Workplace", "工作單位")}</th>
-                      <th>{t("Assets / seats", "資產 / 授權席位")}</th>
+                      {inventoryEnabled() && (
+                        <th>{t("Assets / seats", "資產 / 授權席位")}</th>
+                      )}
                       <th>{role}</th>
                       <th>{t("Status", "狀態")}</th>
                       {admin && <th />}
@@ -509,15 +513,17 @@ export function People({ person }: { person?: string }) {
                             .filter(Boolean)
                             .join(" · ") || "—"}
                         </td>
-                        <td>
-                          <a href={"#assets?kind=Hardware&owner=" + row.id}>
-                            {row.hardware} {t("assets", "資產")}
-                          </a>{" "}
-                          /{" "}
-                          <a href={"#assets?kind=License&owner=" + row.id}>
-                            {row.licenses} {t("seats", "席位")}
-                          </a>
-                        </td>
+                        {inventoryEnabled() && (
+                          <td>
+                            <a href={"#assets?kind=Hardware&owner=" + row.id}>
+                              {row.hardware} {t("assets", "資產")}
+                            </a>{" "}
+                            /{" "}
+                            <a href={"#assets?kind=License&owner=" + row.id}>
+                              {row.licenses} {t("seats", "席位")}
+                            </a>
+                          </td>
+                        )}
                         <td>{label(row.role)}</td>
                         <td>
                           <Badge value={row.active ? "Active" : "Disabled"} />
@@ -679,15 +685,26 @@ export function People({ person }: { person?: string }) {
   );
 }
 
-export function Administration({ tab = "delivery" }: { tab?: string }) {
+export function Administration({
+  tab,
+  target,
+}: {
+  tab?: string;
+  target?: string;
+}) {
+  const manager = useContext(Session)?.manage;
+  const primary = deskId === 1;
   const links = [
-    ["delivery", t("Delivery & sync", "投遞與同步")],
+    ...(primary ? [["delivery", t("Delivery & sync", "投遞與同步")]] : []),
+    ...(manager && primary ? [["desks", t("Workspaces", "工作區")]] : []),
     ["sla", t("SLA targets", "服務時限")],
-    ["assistant", t("Knowledge & AI", "知識庫與 AI")],
+    ...(knowledgeEnabled()
+      ? [["assistant", t("Knowledge & AI", "知識庫與 AI")]]
+      : []),
     ["permissions", t("Agent permissions", "客服權限")],
     ["organization", t("Organization", "組織")],
   ];
-  const active = links.some(([key]) => key === tab) ? tab : "delivery";
+  const active = links.some(([key]) => key === tab) ? tab : links[0][0];
   return (
     <>
       <Heading title={t("Settings", "設定")} />
@@ -702,7 +719,9 @@ export function Administration({ tab = "delivery" }: { tab?: string }) {
           </a>
         ))}
       </div>
-      {active === "organization" ? (
+      {active === "desks" ? (
+        <DeskSettings target={target} />
+      ) : active === "organization" ? (
         <Directory />
       ) : active === "permissions" ? (
         <Permissions />

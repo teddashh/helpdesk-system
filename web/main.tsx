@@ -17,7 +17,16 @@ import {
   Command,
   X,
 } from "lucide-react";
-import type { User } from "./models.js";
+import type { SessionUser as User } from "./models.js";
+import {
+  deskApi,
+  deskLink,
+  deskId,
+  selectDesk,
+  inventoryEnabled,
+  knowledgeEnabled,
+} from "./scope.js";
+import { DeskSwitcher } from "./desks.js";
 import {
   api,
   useData,
@@ -39,6 +48,7 @@ import { Account, Administration, Articles, People } from "./settings.js";
 import { Work, type DeskWork, homeViews } from "./list.js";
 import "./style.css";
 import "./desk.css";
+import "./desks.css";
 
 document.documentElement.lang = t("en", "zh-TW");
 
@@ -57,9 +67,9 @@ function Language() {
   );
 }
 let brand = { name: "IT Helpdesk", organization: "", logo: false };
-function Brand() {
+function Brand({ name }: { name?: string }) {
   return (
-    <a className="brand" href="#">
+    <a className="brand" title={name} href="#">
       {brand.logo ? (
         <img alt={brand.organization} src="/brand.svg" />
       ) : (
@@ -67,7 +77,7 @@ function Brand() {
       )}
       <span>
         {brand.organization && <small>{brand.organization}</small>}
-        {brand.name}
+        {name || brand.name}
       </span>
     </a>
   );
@@ -79,15 +89,18 @@ const requested = launchTargets.get(
   new URLSearchParams(location.search).get("launch") ?? "",
 );
 let launchOnce = !!requested;
-if (requested) history.replaceState(null, "", "/#" + requested);
+if (requested) history.replaceState(null, "", deskLink(requested));
 
 function signInUrl() {
   const route = location.hash.slice(1).split("?")[0];
-  const base = "/auth/entra/start";
-  return [...launchTargets.values()].includes(route) ||
+  const url = new URL("/auth/entra/start", location.origin);
+  if (deskId !== 1) url.searchParams.set("desk", String(deskId));
+  if (
+    [...launchTargets.values()].includes(route) ||
     /^(tickets|assets|articles)\/[1-9]\d{0,8}$/.test(route)
-    ? base + "?to=" + encodeURIComponent(route)
-    : base;
+  )
+    url.searchParams.set("to", route);
+  return url.pathname + url.search;
 }
 function SignIn({ login }: { login: (u: User) => void }) {
   const [entra, setEntra] = useState<boolean | null>();
@@ -121,6 +134,11 @@ function SignIn({ login }: { login: (u: User) => void }) {
         </div>
         <div className="stack pad">
           <h1>{t("Sign in", "登入")}</h1>
+          {deskId !== 1 && (
+            <a href="/">
+              {t("Back to the primary workspace", "返回主要工作區")}
+            </a>
+          )}
           {location.hash === "#sso-error" && (
             <div role="alert" className="alert">
               {t(
@@ -252,7 +270,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     };
   }, []);
   useEffect(() => {
-    const stream = new EventSource("/api/events");
+    const stream = new EventSource(deskApi("events"));
     let pending: number | undefined;
     const update = () => {
       window.clearTimeout(pending);
@@ -267,18 +285,38 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
       update();
     };
     stream.onmessage = update;
-    const heartbeat = window.setInterval(() => {
-      if (stream.readyState !== EventSource.OPEN) update();
+    let checking = false;
+    const checkSession = () => {
+      if (checking) return;
+      checking = true;
       void api<User>("me")
         .then((current) => {
-          if (current.id !== user.id || current.role !== user.role)
+          if (
+            current.id !== user.id ||
+            current.role !== user.role ||
+            current.desk.name !== user.desk.name ||
+            current.desk.prefix !== user.desk.prefix ||
+            current.desk.inventory !== user.desk.inventory ||
+            current.desk.knowledge !== user.desk.knowledge ||
+            current.manage !== user.manage
+          )
             location.reload();
         })
         .catch((e) => {
           if (e instanceof ApiError && e.status === 401) logout();
+          if (e instanceof ApiError && e.status === 403) location.reload();
+        })
+        .finally(() => {
+          checking = false;
         });
+    };
+    window.addEventListener("relay-check-session", checkSession);
+    const heartbeat = window.setInterval(() => {
+      if (stream.readyState !== EventSource.OPEN) update();
+      checkSession();
     }, 60000);
     return () => {
+      window.removeEventListener("relay-check-session", checkSession);
       stream.close();
       window.clearTimeout(pending);
       window.clearInterval(heartbeat);
@@ -292,9 +330,9 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
       <Portal />
     ) : section === "tickets" && valid ? (
       <Tickets params={params} id={id} />
-    ) : section === "assets" && valid ? (
+    ) : section === "assets" && valid && inventoryEnabled() ? (
       <Inventory params={params} id={id} />
-    ) : section === "articles" ? (
+    ) : section === "articles" && knowledgeEnabled() ? (
       <Articles key={id + query} id={id} params={params} />
     ) : section === "people" && staff ? (
       <People person={id} />
@@ -303,7 +341,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
     ) : section === "policy" && admin ? (
       <Policy tab={id} />
     ) : section === "settings" && admin ? (
-      <Administration tab={id} />
+      <Administration tab={id} target={route.split("/")[2]} />
     ) : section === "account" ? (
       <Account user={user} />
     ) : section === "dashboard" ? (
@@ -326,7 +364,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
           >
             {drawer ? <X /> : <Menu />}
           </button>
-          <Brand />
+          <Brand name={user.desk.name} />
           {home ? (
             <>
               <div className="home-tabs">
@@ -386,6 +424,7 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
             if ((e.target as HTMLElement).closest("a")) menu(false);
           }}
         >
+          <DeskSwitcher user={user} />
           <RailLinks
             section={section}
             license={params.get("kind") === "License"}
@@ -474,7 +513,13 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
 }
 function activate(user: User) {
   launchOnce = false;
-  const actor = user.id + ":" + user.role;
+  if (!user.desk || user.desk.id !== deskId)
+    throw new Error(t("Workspace unavailable", "工作區無法使用"));
+  selectDesk(user.desk);
+  document.title = [brand.organization, user.desk.name]
+    .filter(Boolean)
+    .join(" / ");
+  const actor = user.id + ":" + user.role + (deskId === 1 ? "" : ":" + deskId);
   if (sessionStorage.getItem("desk.actor") !== actor) clearWorkspace();
   sessionStorage.setItem("desk.actor", actor);
   return user;
@@ -487,14 +532,19 @@ function App() {
       clearWorkspace();
       setUser(null);
     };
+    if (!deskId) {
+      clearWorkspace();
+      setError(t("Invalid workspace link.", "工作區連結無效。"));
+      return;
+    }
     api<User>("me")
       .then(activate)
       .then(setUser)
-      .catch((e) =>
-        e instanceof ApiError && e.status === 401
-          ? expired()
-          : setError(errorText(e)),
-      );
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 401) return expired();
+        if (e instanceof ApiError && e.status === 403) clearWorkspace();
+        setError(errorText(e));
+      });
     window.addEventListener("relay-expired", expired);
     return () => window.removeEventListener("relay-expired", expired);
   }, []);
@@ -502,6 +552,9 @@ function App() {
     return (
       <div className="alert" role="alert">
         {error}
+        {deskId !== 1 && (
+          <a href="/">{t("Back to the primary workspace", "返回主要工作區")}</a>
+        )}
         <button onClick={() => location.reload()}>{t("Retry", "重試")}</button>
       </div>
     );

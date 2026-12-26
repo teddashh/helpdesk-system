@@ -16,6 +16,7 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+import { inventoryEnabled, knowledgeEnabled } from "./scope.js";
 import { Dialog, Session, t, useData } from "./ui.js";
 import { Work } from "./list.js";
 import type { Asset, User } from "./models.js";
@@ -31,22 +32,29 @@ function destinations(role: User["role"]) {
     ],
   ];
   if (staff) support.push(["inbox", t("Inbox", "收件匣"), Inbox]);
-  support.push(
-    ["articles", t("Knowledge base", "知識庫"), BookOpen],
-    ["portal", t("Service portal", "服務入口"), PanelsTopLeft],
-  );
-  const inventory: Destination[] = [
-    [
+  if (knowledgeEnabled())
+    support.push(["articles", t("Knowledge base", "知識庫"), BookOpen]);
+  support.push(["portal", t("Service portal", "服務入口"), PanelsTopLeft]);
+  const inventory: Destination[] = [];
+  if (inventoryEnabled()) {
+    inventory.push([
       "assets",
       staff ? t("Assets", "資產") : t("My assets", "我的資產"),
       Monitor,
-    ],
-  ];
+    ]);
+    if (staff)
+      inventory.push([
+        "assets?kind=License",
+        t("Licenses", "軟體授權"),
+        KeyRound,
+      ]);
+  }
   if (staff)
-    inventory.push(
-      ["assets?kind=License", t("Licenses", "軟體授權"), KeyRound],
-      ["people", t("People", "人員"), Users],
-    );
+    (inventoryEnabled() ? inventory : support).push([
+      "people",
+      t("People", "人員"),
+      Users,
+    ]);
   const tools: Destination[] = staff
     ? [
         ["dashboard", t("Dashboard", "儀表板"), LayoutDashboard],
@@ -95,7 +103,7 @@ export function RailLinks({
           SharePoint
         </a>
       )}
-      {role !== "requester" && (
+      {inventory.length > 0 && role !== "requester" && (
         <span className="rail-label">{t("Inventory", "資產管理")}</span>
       )}
       {links(inventory)}
@@ -128,11 +136,11 @@ export function Finder({ close }: { close: () => void }) {
     enabled ? "tickets/page?size=5&q=" + q : "",
   );
   const assets = useData<{ items: Asset[] }>(
-    enabled ? "assets/page?size=5&q=" + q : "",
+    enabled && inventoryEnabled() ? "assets/page?size=5&q=" + q : "",
   );
   const people = useData<User[]>(
     enabled && user.role !== "requester"
-      ? "users/options?custody=true&q=" + q
+      ? "users/options?custody=" + inventoryEnabled() + "&q=" + q
       : "",
   );
   const links = destinations(user.role)
@@ -164,7 +172,7 @@ export function Finder({ close }: { close: () => void }) {
   const ready =
     enabled &&
     tickets.value &&
-    assets.value &&
+    (!inventoryEnabled() || assets.value) &&
     (user.role === "requester" || people.value);
   return (
     <Dialog title={findLabel} close={close}>
@@ -195,12 +203,16 @@ export function Finder({ close }: { close: () => void }) {
             maxLength={240}
             value={value}
             placeholder={
-              user.role === "requester"
-                ? t("Tickets, assets or pages", "工單、資產或頁面")
-                : t(
-                    "Tickets, assets, people or pages",
-                    "工單、資產、人員或頁面",
-                  )
+              !inventoryEnabled()
+                ? user.role === "requester"
+                  ? t("Tickets or pages", "工單或頁面")
+                  : t("Tickets, people or pages", "工單、人員或頁面")
+                : user.role === "requester"
+                  ? t("Tickets, assets or pages", "工單、資產或頁面")
+                  : t(
+                      "Tickets, assets, people or pages",
+                      "工單、資產、人員或頁面",
+                    )
             }
             onChange={(e) => change(e.target.value)}
           />

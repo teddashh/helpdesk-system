@@ -15,7 +15,8 @@ import {
   Search,
   X,
 } from "lucide-react";
-import type { Conversation, User } from "./models.js";
+import { deskApi } from "./scope.js";
+import type { Conversation, SessionUser } from "./models.js";
 
 export const chinese = localStorage.getItem("relay.locale") === "zh-TW";
 export function t(en: string, zh: string) {
@@ -78,7 +79,7 @@ export async function api<T = unknown>(
   signal?: AbortSignal,
 ): Promise<T> {
   const workspace = sessionStorage.getItem("desk.actor");
-  const res = await fetch("/api/" + path, {
+  const res = await fetch(deskApi(path), {
     headers: {
       ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
       ...(workspace && path !== "login" && path !== "me"
@@ -102,6 +103,8 @@ export async function api<T = unknown>(
     path !== "password"
   )
     window.dispatchEvent(new Event("relay-expired"));
+  if (res.status === 403 && path !== "login" && path !== "me")
+    window.dispatchEvent(new Event("relay-check-session"));
   const bytes = await res.text();
   if (!res.ok) {
     let msg = res.statusText;
@@ -118,7 +121,7 @@ export async function api<T = unknown>(
 export function refresh() {
   window.dispatchEvent(new Event("relay-refresh"));
 }
-export const Session = createContext<User | null>(null);
+export const Session = createContext<SessionUser | null>(null);
 export function useStaff() {
   return useContext(Session)?.role !== "requester";
 }

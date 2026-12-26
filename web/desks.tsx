@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -81,7 +81,7 @@ function Picker({ user, close }: { user: SessionUser; close: () => void }) {
             key={d.id}
             aria-current={d.id === deskId ? "true" : undefined}
             href={deskLink("", d.id)}
-            onClick={close}
+            onClick={d.id === deskId ? close : undefined}
           >
             <span className="space-code">{d.prefix}</span>
             <strong>{d.name}</strong>
@@ -93,14 +93,10 @@ function Picker({ user, close }: { user: SessionUser; close: () => void }) {
         )}
         {user.manage && (
           <div className="bar space-actions">
-            <a href={deskLink(base, 1)} onClick={close}>
+            <a href={deskLink(base, 1)}>
               <Settings2 /> {manage}
             </a>
-            <a
-              className="button primary"
-              href={deskLink(base + "/new", 1)}
-              onClick={close}
-            >
+            <a className="button primary" href={deskLink(base + "/new", 1)}>
               <Plus />
               {add}
             </a>
@@ -113,6 +109,12 @@ function Picker({ user, close }: { user: SessionUser; close: () => void }) {
 
 export function DeskSwitcher({ user }: { user: SessionUser }) {
   const [shown, show] = useState(false);
+  useEffect(() => {
+    if (!shown) return;
+    const close = () => show(false);
+    window.addEventListener("hashchange", close);
+    return () => window.removeEventListener("hashchange", close);
+  }, [shown]);
   return (
     <>
       <button
@@ -661,7 +663,11 @@ export function DeskSettings({ target }: { target?: string }) {
           </a>
         )}
       </div>
-      <WorkspaceForm key={target} directory={value} desk={desk} />
+      <WorkspaceForm
+        key={"workspace-" + target}
+        directory={value}
+        desk={desk}
+      />
       {desk && desk.id !== 1 && <Access key={desk.id} desk={desk} />}
       {desk?.id === 1 && (
         <p>

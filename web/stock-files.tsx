@@ -1,3 +1,4 @@
+import { deskApi } from "./scope.js";
 import { useState } from "react";
 import type { Asset } from "./models.js";
 import { api, Dialog, Empty, date, Form, t, useData } from "./ui.js";
@@ -57,7 +58,7 @@ export function AssetFiles({ asset }: { asset: Asset }) {
       {value?.map((file) => (
         <div className="list-item" key={file.id}>
           <div>
-            <a href={"/api/" + path + "/" + file.id} download>
+            <a href={deskApi(path + "/" + file.id)} download>
               {file.name}
             </a>
             <small>

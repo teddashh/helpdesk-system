@@ -1,3 +1,4 @@
+import { ticketLabel } from "./scope.js";
 import { useState } from "react";
 import { Star } from "lucide-react";
 import { api, date, Dialog, Empty, Form, t, text, useData } from "./ui.js";
@@ -76,7 +77,7 @@ export function Feedback({ manage }: { manage: boolean }) {
             <article key={row.id} className="entry">
               <div className="bar">
                 <a href={"#tickets/" + row.id}>
-                  #{row.id} · {row.subject}
+                  {ticketLabel(row.id)} · {row.subject}
                 </a>
                 <div className="row">
                   {row.score && <strong>{row.score} / 5</strong>}
@@ -111,7 +112,7 @@ export function Feedback({ manage }: { manage: boolean }) {
       )}
       {current && (
         <Dialog
-          title={"#" + current.id + " · " + current.subject}
+          title={ticketLabel(current.id) + " · " + current.subject}
           close={() => edit(null)}
         >
           <Form

@@ -1,4 +1,5 @@
 import { Feedback } from "./portalFeedback.js";
+import { inventoryEnabled, knowledgeEnabled } from "./scope.js";
 import { Directory } from "./portalDirectory.js";
 import { Equipment, Requests, Receipts } from "./portalEquipment.js";
 import { Catalog } from "./portalCatalog.js";
@@ -34,13 +35,21 @@ interface PermissionRow {
 }
 function Permission({ agent }: { agent: PermissionRow }) {
   const [saved, set] = useState(false);
+  const visible = keys.filter(
+    (key) =>
+      (key !== "approval" || inventoryEnabled()) &&
+      (key !== "knowledge" || knowledgeEnabled()),
+  );
   return (
     <Form
       className="portal-matrix entry"
       onSave={async (data) => {
         await api("portal/permissions/" + agent.id, "PUT", {
           version: agent.version,
-          grants: Object.fromEntries(keys.map((k) => [k, data.has(k)])),
+          grants: {
+            ...agent.grants,
+            ...Object.fromEntries(visible.map((k) => [k, data.has(k)])),
+          },
         });
         set(true);
       }}
@@ -49,7 +58,7 @@ function Permission({ agent }: { agent: PermissionRow }) {
         <strong>{agent.name}</strong>
         <small>{agent.email}</small>
       </div>
-      {keys.map((key) => (
+      {visible.map((key) => (
         <label className="row" key={key}>
           <input
             type="checkbox"
@@ -81,8 +90,8 @@ export function Permissions() {
       </div>
       <p className="pad">
         {t(
-          "Administrators have all portal permissions. Employees can only submit and track their own requests. Save each agent separately.",
-          "管理員擁有全部入口權限。員工僅能提出及追蹤自己的申請。請分別儲存每位客服人員的設定。",
+          "Administrators have all portal permissions. Requesters can only submit and track their own requests. Save each agent separately.",
+          "管理員擁有全部入口權限。申請人僅能提出及追蹤自己的申請。請分別儲存每位客服人員的設定。",
         )}
       </p>
       {notice}
@@ -107,12 +116,12 @@ export function Permissions() {
 export function Portal() {
   const user = useContext(Session);
   const { value, notice } = useData<Grants>("portal/access");
-  const tab = location.hash.split("/")[1] || "catalog";
+  const requested = location.hash.split("/")[1];
   const links = [
     ["catalog", t("Services", "服務目錄"), true],
-    ["equipment", t("Equipment", "設備申請"), true],
-    ["requests", t("Requests", "申請紀錄"), true],
-    ["receipts", t("Receipts", "設備簽收"), true],
+    ["equipment", t("Equipment", "設備申請"), inventoryEnabled()],
+    ["requests", t("Requests", "申請紀錄"), inventoryEnabled()],
+    ["receipts", t("Receipts", "設備簽收"), inventoryEnabled()],
     [
       "organization",
       t("Organization", "組織"),
@@ -120,6 +129,11 @@ export function Portal() {
     ],
     ["feedback", t("Feedback", "滿意度"), true],
   ] as const;
+  const tab =
+    !inventoryEnabled() &&
+    ["equipment", "requests", "receipts"].includes(requested)
+      ? "catalog"
+      : requested || "catalog";
   return (
     <div className="stack">
       <Heading title={t("Service portal", "服務入口")}>

@@ -1,3 +1,4 @@
+import { deskLink } from "./scope.js";
 import {
   ArrowLeft,
   Clipboard,
@@ -57,9 +58,7 @@ export function CaseTools({ row }: { row: Conversation }) {
   }, [opening, actor.id]);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(
-        location.origin + "/#tickets/" + row.id,
-      );
+      await navigator.clipboard.writeText(deskLink("tickets/" + row.id));
       confirm(true);
       report("");
     } catch (e) {

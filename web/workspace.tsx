@@ -1,3 +1,4 @@
+import { parseTicketId, ticketLabel } from "./scope.js";
 import { useEffect, useState, useRef } from "react";
 import { X, Layers, Users } from "lucide-react";
 import type { Conversation } from "./models.js";
@@ -70,7 +71,7 @@ export function TicketTabs({ active }: { active?: string }) {
             href={"#" + base + "/" + tab.id}
             title={tab.subject}
           >
-            #{tab.id} {tab.subject}
+            {ticketLabel(tab.id)} {tab.subject}
           </a>
           <button
             className="bare"
@@ -162,7 +163,7 @@ export function Relations({ row }: { row: Conversation }) {
       {value?.map((r) => (
         <div className="row" key={r.id}>
           <a href={"#tickets/" + r.id}>
-            #{r.id} {r.subject}
+            {ticketLabel(r.id)} {r.subject}
           </a>
           <small>
             {label(r.status)} · {r.kind}
@@ -181,6 +182,14 @@ export function Relations({ row }: { row: Conversation }) {
       {!row.merged_into && (
         <Form
           onSave={async (data, form) => {
+            const target = parseTicketId(text(data, "target"));
+            if (mode !== "split" && !Number.isSafeInteger(target))
+              throw new Error(
+                t(
+                  "Enter a ticket number from this workspace.",
+                  "請輸入此工作區內的工單編號。",
+                ),
+              );
             const body =
               mode === "split"
                 ? {
@@ -188,7 +197,7 @@ export function Relations({ row }: { row: Conversation }) {
                     subject: text(data, "subject"),
                   }
                 : {
-                    target: Number(data.get("target")),
+                    target,
                     ...(mode === "merge" ? { version: row.version } : {}),
                   };
             const { id } = await api<{ id: number }>(path, "POST", {
@@ -238,8 +247,7 @@ export function Relations({ row }: { row: Conversation }) {
           ) : (
             <input
               name="target"
-              type="number"
-              min="1"
+              maxLength={24}
               placeholder={t("Ticket number", "工單編號")}
               required
             />

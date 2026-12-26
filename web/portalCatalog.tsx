@@ -238,8 +238,8 @@ export function Catalog({ manage }: { manage: boolean }) {
           {query
             ? t("No matches", "沒有搜尋結果")
             : t(
-                "No services listed yet. Use Report a problem to contact IT.",
-                "目前尚無服務。請透過「回報問題」聯絡資訊部門。",
+                "No services listed yet. Use Report a problem to reach the team.",
+                "目前尚無服務。請透過「回報問題」聯絡服務團隊。",
               )}
         </Empty>
       ) : (

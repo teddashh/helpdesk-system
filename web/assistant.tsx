@@ -1,3 +1,4 @@
+import { deskId } from "./scope.js";
 import { useRef, useState, useEffect } from "react";
 import { Form, api, errorText, t, useData } from "./ui.js";
 type Suggestion = {
@@ -195,8 +196,8 @@ export function Assistant({
           <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
             {result.answer ||
               t(
-                "No confirmed answer. Send a request to IT.",
-                "沒有足夠的資料，請向 IT 提交工單。",
+                "No confirmed answer. Send a request to the support team.",
+                "沒有足夠的資料，請向支援團隊提交工單。",
               )}
           </div>
           {result.sources.map((s) => (
@@ -261,7 +262,7 @@ export function AssistantStatus() {
       {value && (
         <>
           <div>
-            {value.teams && value.failed > 0 && (
+            {deskId === 1 && value.teams && value.failed > 0 && (
               <Form
                 onSave={async () => {
                   await api("admin/teams/retry", "POST");
@@ -273,8 +274,14 @@ export function AssistantStatus() {
                 </button>
               </Form>
             )}
-            {value.model || t("Local article excerpts", "本機文章摘錄")} · Teams{" "}
-            {value.teams ? t("configured", "已設定") : t("off", "未設定")}
+            {value.model || t("Local article excerpts", "本機文章摘錄")}
+            {deskId === 1 && (
+              <>
+                {" "}
+                · Teams{" "}
+                {value.teams ? t("configured", "已設定") : t("off", "未設定")}
+              </>
+            )}
           </div>
           <p>
             {t("All users · model calls (UTC)", "全體使用者模型呼叫數（UTC）")}{" "}
@@ -336,10 +343,15 @@ export function AssistantStatus() {
               />
             </label>
             <small>
-              {t(
-                "Leave daily blank to use the server default. Zero removes the monthly cap. Web and Teams share both limits. Articles remain available.",
-                "每日留空採用伺服器預設值。每月填 0 取消月上限。網頁和 Teams 共用額度，超額後仍能查閱文章。",
-              )}
+              {deskId !== 1
+                ? t(
+                    "Leave daily blank to use the server default. Zero removes the monthly cap. Articles remain available.",
+                    "每日留空採用伺服器預設值。每月填 0 取消月上限，超額後仍能查閱文章。",
+                  )
+                : t(
+                    "Leave daily blank to use the server default. Zero removes the monthly cap. Web and Teams share both limits. Articles remain available.",
+                    "每日留空採用伺服器預設值。每月填 0 取消月上限。網頁和 Teams 共用額度，超額後仍能查閱文章。",
+                  )}
             </small>
             <div className="row">
               <button className="primary">

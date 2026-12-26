@@ -1,3 +1,4 @@
+import { ticketLabel } from "./scope.js";
 import { useState } from "react";
 import { Person } from "./person.js";
 import { api, date, Dialog, Form, t, text, useData } from "./ui.js";
@@ -62,7 +63,7 @@ export function LinkIncident({
             </small>
             {tickets.map((r) => (
               <span key={r.id}>
-                #{r.id} · {r.subject}
+                {ticketLabel(r.id)} · {r.subject}
               </span>
             ))}
             <label>
@@ -118,7 +119,8 @@ function Progress({
       <div className="stack">
         {current.members.map((m) => (
           <a key={m.id} href={"#tickets/" + m.id} onClick={done}>
-            #{m.id} · {m.subject} {!m.eligible && t("(excluded)", "（已排除）")}
+            {ticketLabel(m.id)} · {m.subject}{" "}
+            {!m.eligible && t("(excluded)", "（已排除）")}
           </a>
         ))}
       </div>
@@ -186,7 +188,7 @@ function Progress({
           {publish && (
             <label>
               {t("Public reply · tickets", "公開回覆 · 工單")}{" "}
-              {recipients.map((i) => "#" + i).join(", ")}
+              {recipients.map(ticketLabel).join(", ")}
               <textarea name="publicMessage" required maxLength={4000} />
             </label>
           )}
@@ -247,7 +249,7 @@ export function Coordination({ row }: { row: Ticket }) {
           : ""}
       </button>
       {open && (
-        <Dialog title={title + " · #" + row.id} close={close}>
+        <Dialog title={title + " · " + ticketLabel(row.id)} close={close}>
           {notice}
           {value && (
             <>

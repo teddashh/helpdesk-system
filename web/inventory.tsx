@@ -1,3 +1,4 @@
+import { deskApi, deskId, deskLink, ticketLabel } from "./scope.js";
 import { Reconciliation } from "./reconciliation.js";
 import { Pagination } from "./ui.js";
 import { Person } from "./person.js";
@@ -737,18 +738,26 @@ function AssetList({ params }: { params: URLSearchParams }) {
           </select>
           {staff && !license && (
             <select
-              aria-label={t("Lifecycle and Intune", "生命週期與 Intune")}
+              aria-label={
+                deskId === 1
+                  ? t("Lifecycle and Intune", "生命週期與 Intune")
+                  : t("Service state", "服役狀態")
+              }
               value={prefs.service}
               onChange={(e) => update({ service: e.target.value })}
             >
               <option value="">
-                {t("Lifecycle and Intune", "生命週期與 Intune")}
+                {deskId === 1
+                  ? t("Lifecycle and Intune", "生命週期與 Intune")
+                  : t("Service state", "服役狀態")}
               </option>
-              {[...serviceStates, "Legal Hold", "Managed", "Missing"].map(
-                (x) => (
-                  <option key={x}>{x}</option>
-                ),
-              )}
+              {[
+                ...serviceStates,
+                "Legal Hold",
+                ...(deskId === 1 ? ["Managed", "Missing"] : []),
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
             </select>
           )}
           {params.has("owner") && (
@@ -821,7 +830,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
             onClick={() =>
               selected.length
                 ? download(selected)
-                : location.assign("/api/assets/export?" + url)
+                : location.assign(deskApi("assets/export?" + url))
             }
           >
             <Download />
@@ -941,7 +950,7 @@ function AssetList({ params }: { params: URLSearchParams }) {
                                         asset.service_state === "Unclassified"
                                           ? ""
                                           : asset.service_state,
-                                        asset.managed
+                                        deskId === 1 && asset.managed
                                           ? "Intune · " + asset.managed
                                           : "",
                                       ]
@@ -1052,11 +1061,10 @@ function AssetLabel({ asset }: { asset: Asset }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (canvas.current)
-      void QRCode.toCanvas(
-        canvas.current,
-        location.origin + location.pathname + "#assets/" + asset.id,
-        { width: 128, margin: 2 },
-      ).then(() => setReady(true));
+      void QRCode.toCanvas(canvas.current, deskLink("assets/" + asset.id), {
+        width: 128,
+        margin: 2,
+      }).then(() => setReady(true));
   }, [asset.id]);
   return (
     <div className="tag-label">
@@ -1378,7 +1386,7 @@ function Detail({ id, params }: { id: number; params: URLSearchParams }) {
                       key={row.id}
                       className="list-item"
                     >
-                      #{row.id} {row.subject}
+                      {ticketLabel(row.id)} {row.subject}
                       <Badge value={row.status} />
                     </a>
                   ))
@@ -1456,7 +1464,7 @@ function Detail({ id, params }: { id: number; params: URLSearchParams }) {
               </button>
             </div>
           )}
-          {staff && asset.source && (
+          {deskId === 1 && staff && asset.source && (
             <p className="pad">
               <a
                 href={asset.source}
@@ -1502,7 +1510,8 @@ export function Inventory({
       </>
     );
   if (id) return <Detail id={Number(id)} params={params} />;
-  if (staff && params.get("view") === "reconcile") return <Reconciliation />;
+  if (deskId === 1 && staff && params.get("view") === "reconcile")
+    return <Reconciliation />;
   if (staff && params.get("view") === "reports") return <StockReport />;
   if (staff && params.get("view") === "catalog")
     return (
@@ -1530,23 +1539,27 @@ function Custody({ asset }: { asset: RecordDetail }) {
         {t("Service state", "服役狀態")} · {asset.service_state}{" "}
         {asset.legal_hold && <strong role="status"> · Legal Hold</strong>}
       </h2>
-      <div>
-        {t("Source status", "原始狀態")} · {String(d.source_status ?? "—")}
-      </div>
-      <div>
-        Intune ·{" "}
-        {[
-          asset.managed || t("Unlinked", "未連結"),
-          asset.observed_at && date(asset.observed_at),
-          asset.legal_hold && t("Frozen record", "保全時紀錄"),
-          d["intune.deviceName"],
-          d["intune.userPrincipalName"],
-          d["intune.complianceState"],
-          d["intune.lastSyncDateTime"],
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </div>
+      {deskId === 1 && (
+        <>
+          <div>
+            {t("Source status", "原始狀態")} · {String(d.source_status ?? "—")}
+          </div>
+          <div>
+            Intune ·{" "}
+            {[
+              asset.managed || t("Unlinked", "未連結"),
+              asset.observed_at && date(asset.observed_at),
+              asset.legal_hold && t("Frozen record", "保全時紀錄"),
+              d["intune.deviceName"],
+              d["intune.userPrincipalName"],
+              d["intune.complianceState"],
+              d["intune.lastSyncDateTime"],
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+        </>
+      )}
       {admin && (
         <details>
           <summary>

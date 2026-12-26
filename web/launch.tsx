@@ -1,3 +1,4 @@
+import { inventoryEnabled, knowledgeEnabled } from "./scope.js";
 import { useState } from "react";
 import { t, useData } from "./ui.js";
 export const entries = [
@@ -31,17 +32,21 @@ export function Launch() {
         <span>
           Teams · {value.teams ? t("Configured", "已設定") : t("Off", "停用")}
         </span>
-        <span>
-          {t("Knowledge", "知識庫")} ·{" "}
-          {value.model
-            ? t("Model configured", "已設定模型")
-            : t("Local articles", "本機文章")}
-        </span>
+        {knowledgeEnabled() && (
+          <span>
+            {t("Knowledge", "知識庫")} ·{" "}
+            {value.model
+              ? t("Model configured", "已設定模型")
+              : t("Local articles", "本機文章")}
+          </span>
+        )}
         {value.bridge !== null && (
           <>
-            <a href="#assets?view=reconcile">
-              {t("Device discrepancies", "裝置差異")}
-            </a>
+            {inventoryEnabled() && (
+              <a href="#assets?view=reconcile">
+                {t("Device discrepancies", "裝置差異")}
+              </a>
+            )}
             <span>
               {t("Worker", "背景服務")} ·{" "}
               {value.bridge
@@ -69,11 +74,17 @@ export function Launch() {
                 setMessage("");
               }}
             >
-              {entries.map(([key, , name]) => (
-                <option value={key} key={key}>
-                  {name}
-                </option>
-              ))}
+              {entries
+                .filter(
+                  ([key]) =>
+                    (key !== "equipment" || inventoryEnabled()) &&
+                    (key !== "knowledge" || knowledgeEnabled()),
+                )
+                .map(([key, , name]) => (
+                  <option value={key} key={key}>
+                    {name}
+                  </option>
+                ))}
             </select>
           </label>
           <label>
@@ -106,20 +117,22 @@ export function Launch() {
           <span role="status">{message}</span>
         </div>
       </div>
-      <div>
-        <h3>{t("Snipe-IT source mappings", "Snipe-IT 來源對應")}</h3>
-        <div className="row">
-          <a href="#assets?kind=Hardware">
-            {t("Hardware", "硬體")} · {value.mapped.hardware}
-          </a>
-          <a href="#assets?kind=License">
-            {t("Licenses", "軟體授權")} · {value.mapped.licenses}
-          </a>
-          <a href="#people">
-            {t("People", "人員")} · {value.mapped.people}
-          </a>
+      {inventoryEnabled() && (
+        <div>
+          <h3>{t("Snipe-IT source mappings", "Snipe-IT 來源對應")}</h3>
+          <div className="row">
+            <a href="#assets?kind=Hardware">
+              {t("Hardware", "硬體")} · {value.mapped.hardware}
+            </a>
+            <a href="#assets?kind=License">
+              {t("Licenses", "軟體授權")} · {value.mapped.licenses}
+            </a>
+            <a href="#people">
+              {t("People", "人員")} · {value.mapped.people}
+            </a>
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }

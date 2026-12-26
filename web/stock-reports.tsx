@@ -1,3 +1,4 @@
+import { deskId, ticketLabel } from "./scope.js";
 import { useState, useContext } from "react";
 import {
   api,
@@ -132,7 +133,7 @@ export function AssetValue({ id }: { id: number }) {
       {row.renewal && (
         <p className="pad">
           <a href={"#tickets/" + row.renewal}>
-            {t("Renewal ticket", "續約工單")} #{row.renewal}
+            {t("Renewal ticket", "續約工單")} {ticketLabel(row.renewal)}
           </a>
         </p>
       )}
@@ -226,9 +227,11 @@ export function StockReport() {
   return (
     <>
       <Heading back="assets" title={t("Inventory report", "資產報表")}>
-        <a className="button" href="#assets?view=reconcile">
-          {t("Device discrepancies", "裝置差異")}
-        </a>
+        {deskId === 1 && (
+          <a className="button" href="#assets?view=reconcile">
+            {t("Device discrepancies", "裝置差異")}
+          </a>
+        )}
       </Heading>
       <div className="stack">
         {admin && <RenewalSettings />}

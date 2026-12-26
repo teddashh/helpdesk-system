@@ -1,4 +1,5 @@
 import { Coordination } from "./coordination.js";
+import { deskId, inventoryEnabled, ticketLabel } from "./scope.js";
 import { type SearchHit, messageLink } from "./queue-search.js";
 import { Pagination } from "./ui.js";
 import { useContext, useState, type ReactNode } from "react";
@@ -93,26 +94,28 @@ export function Context({ row, inbox }: { row: Conversation; inbox: boolean }) {
         <span>
           {[value.department, value.location].filter(Boolean).join(" · ")}
         </span>
-        {row.asset_id && (
+        {inventoryEnabled() && row.asset_id && (
           <a href={"#assets/" + row.asset_id}>{row.asset_tag}</a>
         )}
       </div>
       <div className="section-links">
         {!row.merged_into && <Coordination key={row.id} row={row} />}
-        {sections.map(([key, name, count]) => (
-          <button
-            type="button"
-            key={key}
-            aria-pressed={view === key}
-            aria-expanded={view === key}
-            onClick={() => {
-              show(view === key ? null : key);
-              go(1);
-            }}
-          >
-            <span>{name}</span> <span>({count})</span>
-          </button>
-        ))}
+        {sections
+          .filter(([key]) => key === "history" || inventoryEnabled())
+          .map(([key, name, count]) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={view === key}
+              aria-expanded={view === key}
+              onClick={() => {
+                show(view === key ? null : key);
+                go(1);
+              }}
+            >
+              <span>{name}</span> <span>({count})</span>
+            </button>
+          ))}
       </div>
       {view && (
         <div className="requester-rows">
@@ -146,7 +149,7 @@ export function Context({ row, inbox }: { row: Conversation; inbox: boolean }) {
                         {t("Legal Hold", "法律保全")} ·{" "}
                       </strong>
                     )}
-                    {a.managed && (
+                    {deskId === 1 && a.managed && (
                       <>
                         Intune ·{" "}
                         {a.managed === "Managed"
@@ -154,14 +157,16 @@ export function Context({ row, inbox }: { row: Conversation; inbox: boolean }) {
                           : t("Missing", "未找到")}
                       </>
                     )}
-                    {seen && Number.isFinite(Date.parse(seen)) && (
-                      <small>
-                        {a.observed_at
-                          ? t("Observed", "觀測時間")
-                          : t("Last sync", "上次同步")}{" "}
-                        · {date(seen)}
-                      </small>
-                    )}
+                    {deskId === 1 &&
+                      seen &&
+                      Number.isFinite(Date.parse(seen)) && (
+                        <small>
+                          {a.observed_at
+                            ? t("Observed", "觀測時間")
+                            : t("Last sync", "上次同步")}{" "}
+                          · {date(seen)}
+                        </small>
+                      )}
                   </div>
                   {row.asset_id === a.id ? (
                     <strong>{t("Linked", "已關聯")}</strong>
@@ -222,7 +227,7 @@ export function Context({ row, inbox }: { row: Conversation; inbox: boolean }) {
             value.recent.map((r) => (
               <div className="requester-record" key={r.id}>
                 <a href={(inbox ? "#inbox/" : "#tickets/") + r.id}>
-                  #{r.id} {r.subject}
+                  {ticketLabel(r.id)} {r.subject}
                 </a>
                 <Badge value={r.status} />
               </div>
@@ -350,7 +355,7 @@ export function Stream({ id, children }: { id?: string; children: ReactNode }) {
             <a href={"#" + messageLink(x, "inbox")}>
               <div className="bar">
                 <small>
-                  #{x.id} · {x.requester}
+                  {ticketLabel(x.id)} · {x.requester}
                 </small>
                 <Badge value={x.priority} />
               </div>

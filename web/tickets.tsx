@@ -1,4 +1,10 @@
 import { Delivery } from "./delivery.js";
+import {
+  deskApi,
+  inventoryEnabled,
+  knowledgeEnabled,
+  ticketLabel,
+} from "./scope.js";
 import { Pagination } from "./ui.js";
 import { CaseTools, Properties, Category } from "./case.js";
 import { ListView, Work, ticketState } from "./list.js";
@@ -57,7 +63,9 @@ export function NewTicket({ asset }: { asset?: number }) {
   return (
     <a
       className="button primary"
-      href={"#tickets/new" + (asset ? "?asset=" + asset : "")}
+      href={
+        "#tickets/new" + (inventoryEnabled() && asset ? "?asset=" + asset : "")
+      }
     >
       <Plus />
       {t("New ticket", "新增工單")}
@@ -75,9 +83,11 @@ export function Dashboard() {
   }>("dashboard");
   const staff = useStaff();
   const visible = value?.tickets;
-  const total = value
-    ? Object.values(value.counts).reduce((x, y) => x + y, 0)
-    : undefined;
+  const inventory = inventoryEnabled();
+  const total =
+    inventory && value
+      ? Object.values(value.counts).reduce((x, y) => x + y, 0)
+      : undefined;
   return (
     <>
       <Heading title={t("Dashboard", "儀表板")}>
@@ -102,16 +112,18 @@ export function Dashboard() {
           <strong>{value?.late ?? "–"}</strong>
           <span>{t("Overdue", "已逾期")}</span>
         </a>
-        <a href="#assets">
-          <strong>{total ?? "–"}</strong>
-          <span>
-            {staff
-              ? t("Inventory records", "資產紀錄")
-              : t("My assets", "我的資產")}
-          </span>
-        </a>
+        {inventory && (
+          <a href="#assets">
+            <strong>{total ?? "–"}</strong>
+            <span>
+              {staff
+                ? t("Inventory records", "資產紀錄")
+                : t("My assets", "我的資產")}
+            </span>
+          </a>
+        )}
       </div>
-      <div className="split">
+      <div className={inventory ? "split" : "stack"}>
         <section className="panel">
           <div className="bar">
             <h2>{t("Due next", "依到期日排序")}</h2>
@@ -129,44 +141,46 @@ export function Dashboard() {
               <TicketTable rows={visible} compact />
             ))}
         </section>
-        <section className="panel">
-          <div className="bar">
-            <h2>
-              {staff
-                ? t("Asset status", "資產狀態")
-                : t("Assigned equipment", "獲配設備")}
-            </h2>
-            <a href="#assets">{t("View all", "查看全部")}</a>
-          </div>
-          {value &&
-            (staff ? (
-              ["Ready", "Deployed", "Pending", "Repair", "Retired"].map(
-                (status) => (
+        {inventory && (
+          <section className="panel">
+            <div className="bar">
+              <h2>
+                {staff
+                  ? t("Asset status", "資產狀態")
+                  : t("Assigned equipment", "獲配設備")}
+              </h2>
+              <a href="#assets">{t("View all", "查看全部")}</a>
+            </div>
+            {value &&
+              (staff ? (
+                ["Ready", "Deployed", "Pending", "Repair", "Retired"].map(
+                  (status) => (
+                    <a
+                      className="list-item"
+                      key={status}
+                      href={"#assets?status=" + status}
+                    >
+                      <Badge value={status} />
+                      <strong>{value.counts[status] ?? 0}</strong>
+                    </a>
+                  ),
+                )
+              ) : !total ? (
+                <Empty>{t("No assets assigned.", "尚未配發資產。")}</Empty>
+              ) : (
+                value.assets.map((asset) => (
                   <a
+                    key={asset.id}
                     className="list-item"
-                    key={status}
-                    href={"#assets?status=" + status}
+                    href={"#assets/" + asset.id}
                   >
-                    <Badge value={status} />
-                    <strong>{value.counts[status] ?? 0}</strong>
+                    {asset.name}
+                    <strong>{asset.tag}</strong>
                   </a>
-                ),
-              )
-            ) : !total ? (
-              <Empty>{t("No assets assigned.", "尚未配發資產。")}</Empty>
-            ) : (
-              value.assets.map((asset) => (
-                <a
-                  key={asset.id}
-                  className="list-item"
-                  href={"#assets/" + asset.id}
-                >
-                  {asset.name}
-                  <strong>{asset.tag}</strong>
-                </a>
-              ))
-            ))}
-        </section>
+                ))
+              ))}
+          </section>
+        )}
       </div>
     </>
   );
@@ -201,7 +215,7 @@ function TicketTable({
               <>
                 <th>{t("Status", "狀態")}</th>
                 <th>{t("Assigned to", "負責人")}</th>
-                <th>{t("Asset", "資產")}</th>
+                {inventoryEnabled() && <th>{t("Asset", "資產")}</th>}
               </>
             )}
             <th>{t("SLA due", "SLA 到期")}</th>
@@ -213,7 +227,8 @@ function TicketTable({
             <tr key={row.id}>
               <td className="subject">
                 <a href={"#tickets/" + row.id}>
-                  <span className="muted">#{row.id}</span> {row.subject}
+                  <span className="muted">{ticketLabel(row.id)}</span>{" "}
+                  {row.subject}
                 </a>
                 <small>
                   {row.requester} · {row.category}
@@ -230,13 +245,15 @@ function TicketTable({
                     </span>
                   </td>
                   <td>{row.assignee ?? t("Unassigned", "尚未指派")}</td>
-                  <td>
-                    {row.asset_id ? (
-                      <a href={"#assets/" + row.asset_id}>{row.asset_tag}</a>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
+                  {inventoryEnabled() && (
+                    <td>
+                      {row.asset_id ? (
+                        <a href={"#assets/" + row.asset_id}>{row.asset_tag}</a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  )}
                 </>
               )}
               <td>
@@ -302,16 +319,25 @@ function TicketList({ params }: { params: URLSearchParams }) {
       <section className="panel pad stack start-help">
         <strong>{t("How can we help?", "需要什麼協助？")}</strong>
         <span>
-          {t(
-            "Describe the issue in a new ticket, add a screenshot and choose your device. Reply here to keep updates together.",
-            "新增工單時請描述問題，可附上截圖並選擇設備。後續請在同一張工單回覆。",
-          )}
+          {inventoryEnabled()
+            ? t(
+                "Describe the issue in a new ticket, add a screenshot and choose your device. Reply here to keep updates together.",
+                "新增工單時請描述問題，可附上截圖並選擇設備。後續請在同一張工單回覆。",
+              )
+            : t(
+                "Choose a service or open a ticket. You can attach files and follow up in the same conversation.",
+                "請選擇服務或新增工單，可附上檔案並在同一張工單追蹤進度。",
+              )}
         </span>
         <div className="row">
           <a href="#portal">
-            {t("Request equipment or a service", "申請設備或服務")}
+            {inventoryEnabled()
+              ? t("Request equipment or a service", "申請設備或服務")
+              : t("Browse services", "瀏覽服務")}
           </a>
-          <a href="#articles">{t("Find a solution", "搜尋解決方案")}</a>
+          {knowledgeEnabled() && (
+            <a href="#articles">{t("Find a solution", "搜尋解決方案")}</a>
+          )}
           {work?.mail && <a href={"mailto:" + work.mail}>{work.mail}</a>}
         </div>
       </section>
@@ -320,7 +346,11 @@ function TicketList({ params }: { params: URLSearchParams }) {
           <SearchBox
             value={query}
             change={reset(search)}
-            hint={t("Search tickets, people or assets", "搜尋工單、人員或資產")}
+            hint={
+              inventoryEnabled()
+                ? t("Search tickets, people or assets", "搜尋工單、人員或資產")
+                : t("Search tickets or people", "搜尋工單或人員")
+            }
           />
           <select
             aria-label={t("Queue", "佇列")}
@@ -392,7 +422,8 @@ function TicketForm({
 }) {
   const staff = useStaff();
   const user = useContext(Session);
-  const handoffKey = from ? "desk.handoff." + from : "";
+  const inventory = inventoryEnabled();
+  const handoffKey = knowledgeEnabled() && from ? "desk.handoff." + from : "";
   const [questions] = useState(() =>
     handoffKey ? (sessionStorage.getItem(handoffKey) ?? "") : "",
   );
@@ -404,12 +435,16 @@ function TicketForm({
   const [assetQuery, find] = useState("");
   const [selected, pick] = useState(String(record?.asset_id ?? asset ?? ""));
   const assets = useData<{ items: Asset[]; total: number }>(
-    "assets/page?size=50&q=" +
-      encodeURIComponent(assetQuery) +
-      (staff && mine && requester ? "&owner=" + requester : ""),
+    inventory
+      ? "assets/page?size=50&q=" +
+          encodeURIComponent(assetQuery) +
+          (staff && mine && requester ? "&owner=" + requester : "")
+      : "",
   );
   const pinned = useData<Asset>(
-    selected && !assets.value?.items.some((x) => String(x.id) === selected)
+    inventory &&
+      selected &&
+      !assets.value?.items.some((x) => String(x.id) === selected)
       ? "assets/" + selected
       : "",
   );
@@ -425,7 +460,9 @@ function TicketForm({
             subject: text(data, "subject"),
             category: text(data, "category"),
             priority: text(data, "priority"),
-            asset_id: Number(data.get("asset_id")) || null,
+            ...(inventory
+              ? { asset_id: Number(data.get("asset_id")) || null }
+              : {}),
             ...(staff
               ? { assignee_id: Number(data.get("assignee_id")) || null }
               : {}),
@@ -477,7 +514,7 @@ function TicketForm({
               />
             </label>
           )}
-          {!record && <Assistant opening />}
+          {!record && knowledgeEnabled() && <Assistant opening />}
           {!record && (
             <label>
               {t(
@@ -517,78 +554,81 @@ function TicketForm({
             </label>
           )}
           <Category value={record?.category} />{" "}
-          <div className="stack">
-            <label>
-              {t("Find an asset", "尋找資產")}
-              <input
-                type="search"
-                value={assetQuery}
-                onChange={(e) => find(e.target.value)}
-                maxLength={240}
-              />
-            </label>
-            {staff && requester && (
-              <label className="row">
+          {inventory && (
+            <div className="stack">
+              <label>
+                {t("Find an asset", "尋找資產")}
                 <input
-                  type="checkbox"
-                  checked={mine}
-                  onChange={(e) => {
-                    scope(e.target.checked);
-                    pick("");
-                  }}
+                  type="search"
+                  value={assetQuery}
+                  onChange={(e) => find(e.target.value)}
+                  maxLength={240}
                 />
-                {t(
-                  "Only this requester’s equipment and licenses",
-                  "只看申請人的設備與授權",
-                )}
               </label>
-            )}
-            <label>
-              {t("Linked asset", "相關資產")}
-              <select
-                name="asset_id"
-                value={selected}
-                onChange={(e) => pick(e.target.value)}
-              >
-                <option value="">{t("No asset", "無資產")}</option>
-                {pinned.value && (
-                  <option value={selected}>
-                    {pinned.value.tag} · {pinned.value.name}
-                  </option>
-                )}
-                {assets.value?.items
-                  .slice()
-                  .sort(
-                    (a, b) =>
-                      Number(b.assigned_to === requester) -
-                      Number(a.assigned_to === requester),
-                  )
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.tag} · {a.name}
-                      {a.assigned_to === requester ? " ✓" : ""}
+              {staff && requester && (
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={mine}
+                    onChange={(e) => {
+                      scope(e.target.checked);
+                      pick("");
+                    }}
+                  />
+                  {t(
+                    "Only this requester’s equipment and licenses",
+                    "只看申請人的設備與授權",
+                  )}
+                </label>
+              )}
+              <label>
+                {t("Linked asset", "相關資產")}
+                <select
+                  name="asset_id"
+                  value={selected}
+                  onChange={(e) => pick(e.target.value)}
+                >
+                  <option value="">{t("No asset", "無資產")}</option>
+                  {pinned.value && (
+                    <option value={selected}>
+                      {pinned.value.tag} · {pinned.value.name}
                     </option>
-                  ))}
-              </select>
-            </label>
-            {assets.value && assets.value.total > 50 && (
-              <small>
-                {t(
-                  "First 50 results. Narrow your search.",
-                  "顯示前 50 筆，請縮小搜尋範圍。",
-                )}
-              </small>
-            )}
-          </div>
+                  )}
+                  {assets.value?.items
+                    .slice()
+                    .sort(
+                      (a, b) =>
+                        Number(b.assigned_to === requester) -
+                        Number(a.assigned_to === requester),
+                    )
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.tag} · {a.name}
+                        {a.assigned_to === requester ? " ✓" : ""}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {assets.value && assets.value.total > 50 && (
+                <small>
+                  {t(
+                    "First 50 results. Narrow your search.",
+                    "顯示前 50 筆，請縮小搜尋範圍。",
+                  )}
+                </small>
+              )}
+            </div>
+          )}
         </div>
         <div className="row end">
           <button
             type="submit"
             disabled={
-              !assets.value ||
-              (Boolean(selected) &&
-                !assets.value.items.some((x) => String(x.id) === selected) &&
-                !pinned.value)
+              inventory &&
+              (!assets.value ||
+                (Boolean(selected) &&
+                  !assets.value.items.some((x) => String(x.id) === selected) &&
+                  !pinned.value))
             }
             className="primary"
           >
@@ -641,7 +681,9 @@ function Composer({ row }: { row: Ticket }) {
   );
   const [file, setFile] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
-  const articles = useData<Article[]>(staff ? "articles" : "");
+  const articles = useData<Article[]>(
+    staff && knowledgeEnabled() ? "articles" : "",
+  );
   const draft = internal ? privateBody : body;
   const write = internal ? setPrivate : setBody;
   const switchMode = (value: boolean) => {
@@ -654,7 +696,7 @@ function Composer({ row }: { row: Ticket }) {
   return (
     <section className={"panel pad editor " + (internal ? "note" : "")}>
       {staff && <Presence id={id} editing={!!draft.trim()} />}
-      {staff && !internal && (
+      {staff && !internal && knowledgeEnabled() && (
         <Assistant
           key={id}
           ticket={id}
@@ -849,12 +891,12 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
   );
   const reply = row.merged_into ? (
     <a className="panel pad" href={"#tickets/" + row.merged_into}>
-      {t("Merged into", "合併至")} #{row.merged_into}
+      {t("Merged into", "合併至")} {ticketLabel(row.merged_into)}
     </a>
   ) : (
     <Composer row={row} />
   );
-  const title = "#" + (row.external_number || row.id) + " " + row.subject;
+  const title = ticketLabel(row.external_number || row.id) + " " + row.subject;
   return (
     <>
       {notice}
@@ -901,11 +943,13 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
                     key={file.position}
                     className="row"
                     download
-                    href={
-                      "/api/files/" +
-                      m.id +
-                      (file.position === 1 ? "" : "?position=" + file.position)
-                    }
+                    href={deskApi(
+                      "files/" +
+                        m.id +
+                        (file.position === 1
+                          ? ""
+                          : "?position=" + file.position),
+                    )}
                   >
                     <FileDown />
                     {file.filename}
@@ -1003,14 +1047,18 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
                 <dd>{row.category}</dd>
               </>
             )}{" "}
-            <dt>{t("Asset", "資產")}</dt>
-            <dd>
-              {row.asset_id ? (
-                <a href={"#assets/" + row.asset_id}>{row.asset_tag}</a>
-              ) : (
-                "—"
-              )}
-            </dd>
+            {inventoryEnabled() && (
+              <>
+                <dt>{t("Asset", "資產")}</dt>
+                <dd>
+                  {row.asset_id ? (
+                    <a href={"#assets/" + row.asset_id}>{row.asset_tag}</a>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+              </>
+            )}
             <dt>
               <Clock /> {t("SLA due", "SLA 到期")}
             </dt>

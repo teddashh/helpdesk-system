@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { inventoryEnabled, ticketLabel } from "./scope.js";
 import { Download } from "lucide-react";
 import {
   api,
@@ -197,7 +198,7 @@ function Incidents({
             </small>
             <p>
               <a href={"#tickets/" + row.id}>
-                #{row.id} · {row.subject}
+                {ticketLabel(row.id)} · {row.subject}
               </a>
             </p>
           </div>
@@ -213,7 +214,9 @@ function Incidents({
             }}
           >
             <select
-              aria-label={t("Failure status", "故障狀態") + " #" + row.id}
+              aria-label={
+                t("Failure status", "故障狀態") + " " + ticketLabel(row.id)
+              }
               name="failure"
               defaultValue={String(row.failure ?? "")}
             >
@@ -254,7 +257,9 @@ function SummaryTiles({ report }: { report: Report }) {
     ...(report.feedback
       ? [[csat, s.average ?? "—", t("Responses", "評價數") + "  " + s.ratings]]
       : []),
-    [failed, s.failures, t("Reviewed tickets", "經確認的工單")],
+    ...(inventoryEnabled()
+      ? [[failed, s.failures, t("Reviewed tickets", "經確認的工單")]]
+      : []),
   ];
   return (
     <div className="panel report-tiles">
@@ -388,49 +393,51 @@ export function Reports() {
               </Empty>
             )}
           </section>
-          <div className="report-devices">
-            <section className="panel">
-              <div className="bar">
-                <h2>{t("Equipment reliability", "設備可靠性")}</h2>
-                <small>
-                  {t(
-                    "Top 50 by confirmed failures",
-                    "依確認故障數排序，前 50 名",
-                  )}
-                </small>
-              </div>
-              {value.assets.map((row) => (
-                <div key={row.id} className="list-item">
-                  <div>
-                    <strong>
-                      {row.tag} · {row.name}
-                    </strong>
-                    <p>
-                      <small>
-                        {failed} {row.failures} / {row.incidents} ·{" "}
-                        {t("Unreviewed", "待分類")} {row.pending}
-                      </small>
-                    </p>
-                  </div>
-                  <button
-                    aria-pressed={row.id === device?.id}
-                    onClick={() => select(row)}
-                  >
-                    {t("Review", "查閱")}
-                  </button>
+          {inventoryEnabled() && (
+            <div className="report-devices">
+              <section className="panel">
+                <div className="bar">
+                  <h2>{t("Equipment reliability", "設備可靠性")}</h2>
+                  <small>
+                    {t(
+                      "Top 50 by confirmed failures",
+                      "依確認故障數排序，前 50 名",
+                    )}
+                  </small>
                 </div>
-              ))}
-              {!value.assets.length && (
-                <Empty>{t("No linked assets.", "沒有相關資產。")}</Empty>
-              )}
-            </section>
-            <Incidents
-              key={params + "-" + device?.id}
-              params={params}
-              device={device}
-              clear={() => select(null)}
-            />
-          </div>
+                {value.assets.map((row) => (
+                  <div key={row.id} className="list-item">
+                    <div>
+                      <strong>
+                        {row.tag} · {row.name}
+                      </strong>
+                      <p>
+                        <small>
+                          {failed} {row.failures} / {row.incidents} ·{" "}
+                          {t("Unreviewed", "待分類")} {row.pending}
+                        </small>
+                      </p>
+                    </div>
+                    <button
+                      aria-pressed={row.id === device?.id}
+                      onClick={() => select(row)}
+                    >
+                      {t("Review", "查閱")}
+                    </button>
+                  </div>
+                ))}
+                {!value.assets.length && (
+                  <Empty>{t("No linked assets.", "沒有相關資產。")}</Empty>
+                )}
+              </section>
+              <Incidents
+                key={params + "-" + device?.id}
+                params={params}
+                device={device}
+                clear={() => select(null)}
+              />
+            </div>
+          )}
         </>
       )}
     </div>

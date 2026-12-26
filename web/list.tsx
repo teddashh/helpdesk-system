@@ -1,3 +1,4 @@
+import { deskLink, ticketLabel } from "./scope.js";
 import { LinkIncident } from "./coordination.js";
 import { type SearchHit, messageLink, SavedViews } from "./queue-search.js";
 import { Pagination } from "./ui.js";
@@ -66,7 +67,7 @@ const headings = [
   ["requester", t("Requester", "申請人")],
 ];
 const fields = (r: Row) => [
-  String(r.external_number || r.id),
+  ticketLabel(r.external_number || r.id).slice(1),
   ticketState(r),
   r.subject,
   label(r.priority),
@@ -249,7 +250,7 @@ export function ListView({ params }: { params: URLSearchParams }) {
   const share = () =>
     execute(async () => {
       await navigator.clipboard.writeText(
-        selected.map((r) => location.origin + "/#tickets/" + r.id).join("\n"),
+        selected.map((r) => deskLink("tickets/" + r.id)).join("\n"),
       );
       say(t("Ticket links copied", "已複製工單連結"));
     });
@@ -612,6 +613,7 @@ export function ListView({ params }: { params: URLSearchParams }) {
           <tbody>
             {rows.map((r) => {
               const picked = selected.some((v) => v.id === r.id),
+                ticketNumber = ticketLabel(r.external_number || r.id).slice(1),
                 link = "#" + messageLink(r),
                 entry = draft?.find((e) => e.id === r.id);
               return (
@@ -633,7 +635,9 @@ export function ListView({ params }: { params: URLSearchParams }) {
                     <label className="select-ticket">
                       <input
                         type="checkbox"
-                        aria-label={t("Select ticket ", "選取工單 ") + r.id}
+                        aria-label={
+                          t("Select ticket ", "選取工單 ") + ticketNumber
+                        }
                         disabled={locked}
                         checked={picked}
                         onChange={(e) => pick(r, e.target.checked)}
@@ -641,7 +645,12 @@ export function ListView({ params }: { params: URLSearchParams }) {
                     </label>
                   </td>
                   <td>
-                    <a href={link}>{r.external_number || r.id}</a>
+                    <a
+                      href={link}
+                      style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}
+                    >
+                      {ticketNumber}
+                    </a>
                   </td>
                   <td>
                     <span

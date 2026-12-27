@@ -24,6 +24,9 @@ const child = spawn(process.execPath, ["dist/server/main.js"], {
   env: {
     ...process.env,
     PORT: String(port),
+    HELPDESK_NAME: "",
+    HELPDESK_ORG: "",
+    HELPDESK_LOGO_FILE: "",
     ADMIN_EMAIL: email,
     ADMIN_PASSWORD: password,
     DATABASE_URL: url.href,
@@ -80,6 +83,9 @@ try {
     };
     try {
       await page.goto(host);
+      const brand = page.locator(".brand");
+      assert.equal(await brand.innerText(), "Helpdesk Helper");
+      assert.equal(await page.title(), "Helpdesk Helper");
       await page.locator("input[type=email]").fill(email);
       await page.locator("input[type=password]").fill(password);
       await submit();
@@ -87,6 +93,24 @@ try {
         .getByRole("heading", { name: /Tickets|工單/ })
         .first()
         .waitFor();
+      assert.equal(await brand.innerText(), "Helpdesk Helper");
+      assert.equal(await page.title(), "Helpdesk Helper");
+      assert(
+        await brand
+          .locator("span")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+        "Truncated brand at " + width,
+      );
+      if (width === 390) {
+        await page.setViewportSize({ width: 320, height: 844 });
+        assert(
+          await brand
+            .locator("span")
+            .evaluate((el) => el.scrollWidth <= el.clientWidth),
+          "Truncated brand at 320px",
+        );
+        await page.setViewportSize({ width, height: 844 });
+      }
       assert.deepEqual(
         (await page.locator(".home-tabs a").allTextContents())
           .slice(0, 5)
@@ -131,6 +155,12 @@ try {
       );
       if (width < 960)
         await page.getByRole("button", { name: "Menu", exact: true }).click();
+      assert(
+        await rail
+          .locator(".space-switch strong")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+        "Truncated workspace at " + width,
+      );
       for (const path of [
         "inbox",
         "portal",

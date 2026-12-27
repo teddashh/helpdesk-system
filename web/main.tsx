@@ -67,7 +67,7 @@ function Language() {
     </button>
   );
 }
-let brand = { name: "Relay Desk", organization: "", logo: false };
+let brand = { name: document.title, organization: "", logo: false };
 function Brand({ name }: { name?: string }) {
   return (
     <a className="brand" title={name} href="#">

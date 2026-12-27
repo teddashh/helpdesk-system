@@ -1,3 +1,4 @@
+import { helpdeskName } from "./brand.js";
 import { active, views } from "./views.js";
 import type { FastifyInstance } from "fastify";
 import { readFileSync } from "node:fs";
@@ -21,7 +22,7 @@ export function workRoutes(app: FastifyInstance, db: Pool) {
     );
   app.get("/brand.json", async () => ({
     organization: process.env.HELPDESK_ORG || "",
-    name: process.env.HELPDESK_NAME || "Relay Desk",
+    name: helpdeskName(),
     logo: !!logo,
   }));
   app.get("/api/work", async (req) => {

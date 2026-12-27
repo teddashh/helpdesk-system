@@ -1,3 +1,4 @@
+import { helpdeskName } from "./brand.js";
 import { renewals } from "./renewals.js";
 import { escalate } from "./policy.js";
 import { fileURLToPath } from "node:url";
@@ -95,10 +96,7 @@ async function main() {
     port: env.PORT,
     host: process.env.HOST || "127.0.0.1",
   });
-  console.log(
-    (process.env.HELPDESK_NAME || "Relay Desk") + " listening at",
-    address,
-  );
+  console.log(helpdeskName() + " listening at", address);
 }
 main().catch((error) => {
   console.error(

@@ -1,3 +1,4 @@
+import { helpdeskName } from "./brand.js";
 import type { Pool, PoolClient } from "pg";
 import { readFile } from "node:fs/promises";
 export async function transaction<T>(
@@ -31,8 +32,15 @@ export async function migrate(db: Pool) {
     // Do not advance the sequence on restart or reconfigure existing workspaces.
     await tx.query(
       "insert into service_desks(name,prefix,template,inventory,knowledge) select $1,'IT','it',true,true where not exists(select from service_desks where id=1)",
-      [process.env.HELPDESK_NAME || "Relay Desk"],
+      [helpdeskName()],
     );
+    // Keep configured deployments, renamed desks and the one-time setup flag intact.
+    if (!process.env.HELPDESK_NAME && !process.env.HELPDESK_ORG)
+      await tx.query(
+        `update service_desks set name=$1 where id=1 and version=1 and name='Relay Desk'
+         and not exists (select from service_desks where lower(name)=lower($1))`,
+        [helpdeskName()],
+      );
     const { rows } = await tx.query(
       "select namespace from service_desks where id>1 order by id",
     );

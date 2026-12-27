@@ -122,6 +122,18 @@ test("customer email link, attachments, public conversation and sign-out stay se
     },
   });
   assert.equal(provision.status(), 201);
+  await page.goto(host + "/?desk=2#portal");
+  const listing = page
+    .getByRole("article")
+    .filter({ hasText: "Order or return" });
+  await listing.getByRole("button", { name: "Edit" }).click();
+  const share = page.getByRole("checkbox", {
+    name: "Show to external customers",
+  });
+  assert(!(await share.isChecked()));
+  await share.check();
+  await button("Save service").click();
+  await listing.getByText("External customers").waitFor();
   const portal = host + "/?support=2";
   await page.goto(portal);
   await page.getByLabel("Email address").fill("buyer@example.test");
@@ -197,6 +209,14 @@ test("customer email link, attachments, public conversation and sign-out stay se
     });
     assert(response.ok(), await response.text());
   }
+  await button("Refresh").click();
+  await visible(published);
+  await check("customers-en");
+  await button("繁體中文").click();
+  await button("傳送回覆").waitFor();
+  await check("customers-zh-TW");
+  await button("English").click();
+  await button("Send reply").waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await button("Refresh").click();
   await visible(published);
@@ -215,6 +235,25 @@ test("customer email link, attachments, public conversation and sign-out stay se
   await page.getByText(subject, { exact: true }).click();
   await visible(reply);
   await verifyFile(confirmation);
+  await page.getByRole("link", { name: "All tickets" }).click();
+  await page.getByRole("link", { name: "New ticket" }).click();
+  const service = page.locator("select[name=service]");
+  await service.selectOption({ label: "Order or return" });
+  assert.equal(await service.locator("option").count(), 2);
+  await page.locator("[name=answer0]").fill("ORD-6655");
+  await page.locator("[name=answer1]").selectOption("Return");
+  await page.locator("[name=answer2]").fill("Damaged on delivery");
+  await page.locator("input[type=file]").setInputFiles(receipt);
+  await check("customer-form-mobile");
+  await button("Create ticket").click();
+  await visible("#CS-2");
+  await verifyFile(receipt);
+  const formTicket = await (
+    await manager.get(host + "/d/2/api/tickets/2")
+  ).json();
+  assert.equal(formTicket.category, "Order or return");
+  assert.match(formTicket.body, /ORD-6655/);
+  assert.match(formTicket.body, /Request — Return/);
   await button("繁體中文").click();
   await button("傳送回覆").waitFor();
   await check("customer-conversation-zh");

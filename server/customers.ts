@@ -1,3 +1,4 @@
+import { submitForm } from "./catalog.js";
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -149,6 +150,18 @@ export function customerRoutes(app: FastifyInstance) {
     const { db, hash } = await customer(req);
     await db.query("delete from customer_sessions where digest=$1", [hash]);
     return { ok: true };
+  });
+  app.get(base + "/forms", limit(60), async (req) => {
+    const { db } = await customer(req);
+    return (
+      await db.query(
+        "select id,name,description,version,fields from portal_catalog where published and external order by name",
+      )
+    ).rows;
+  });
+  app.post(base + "/forms/:id/submit", limit(10), async (req) => {
+    const { db, id } = await customer(req);
+    return { id: await submitForm(db, id, idParam(req), req.body, true) };
   });
   app.get(base + "/tickets", limit(120), async (req) => {
     const { db, id } = await customer(req);

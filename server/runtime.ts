@@ -56,7 +56,12 @@ export async function attachRuntime(app: FastifyInstance, db: Pool) {
       !["/api/login", "/api/logout", "/api/password"].includes(req.url)
     ) {
       const path = req.routeOptions.url ?? "";
-      if (path.startsWith("/support/") && !path.includes("/tickets")) return;
+      if (
+        path.startsWith("/support/") &&
+        !path.includes("/tickets") &&
+        !path.endsWith("/submit")
+      )
+        return;
       const id = /^\/api\/(users|desks)(\/|$)/.test(path)
         ? 0
         : path.startsWith("/hooks/desks/") || path.startsWith("/support/")

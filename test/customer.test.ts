@@ -37,7 +37,7 @@ test("customer email links are scoped and single use; the portal only serves own
     ])
       delete process.env[key];
   });
-  const { app, call, db } = await desk(t);
+  const { app, call, db, account } = await desk(t);
   const data = {
     name: "Service",
     prefix: "CS",
@@ -151,6 +151,114 @@ test("customer email links are scoped and single use; the portal only serves own
   assert.equal(
     (await db.query("select count(*)::int n from users")).rows[0].n,
     1,
+  );
+  assert.equal((await app.inject(base + "/forms")).statusCode, 401);
+  assert.deepEqual((await get("/forms", a)).json(), []);
+  const manager = await account("requester");
+  await call("PUT", "desks/2/members", {
+    email: manager.email,
+    role: "admin",
+    version: 1,
+  });
+  const save = (published: boolean, version: number) =>
+    app.inject({
+      url: "/d/2/api/portal/catalog/2",
+      method: "PUT",
+      cookies: { sid: manager.sid },
+      payload: {
+        version,
+        name: "Return",
+        published,
+        external: true,
+        description: "Request a return",
+        fields: [
+          {
+            title: "Option",
+            kind: "select",
+            choices: ["Return", "Exchange"],
+            required: true,
+          },
+        ],
+      },
+    });
+  assert.equal((await save(true, 1)).statusCode, 200);
+  const editor = await account("requester");
+  await call("PUT", "desks/2/members", {
+    email: editor.email,
+    role: "agent",
+    version: 2,
+  });
+  await scoped.query("insert into portal_grants(user_id,grants)values($1,$2)", [
+    editor.id,
+    {
+      catalog: true,
+      knowledge: false,
+      directory: false,
+      approval: false,
+      feedback: false,
+    },
+  ]);
+  const fields = [
+    { title: "Private", kind: "text", required: true, choices: [] },
+  ];
+  const draft = {
+    fields,
+    published: true,
+    description: "Private",
+    name: "Other request",
+  };
+  const restricted = await app.inject({
+    method: "PUT",
+    url: "/d/2/api/portal/catalog/2",
+    cookies: { sid: editor.sid },
+    payload: { ...draft, version: 2 },
+  });
+  assert.equal(restricted.statusCode, 403);
+  assert.equal(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/d/2/api/portal/catalog",
+        cookies: { sid: editor.sid },
+        payload: { ...draft, external: true },
+      })
+    ).statusCode,
+    403,
+  );
+  assert.equal(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/d/2/api/portal/catalog",
+        cookies: { sid: editor.sid },
+        payload: draft,
+      })
+    ).statusCode,
+    200,
+  );
+  await call("POST", "portal/catalog", { ...draft, external: true }, 403);
+  const formList = (await get("/forms", a)).json();
+  assert.equal(formList.length, 1);
+  assert.equal(formList[0].name, "Return");
+  const path = "/forms/2/submit";
+  assert.equal(
+    (await post(path, { version: 2, answers: ["Other"] }, a)).statusCode,
+    400,
+  );
+  const formSubmission = await post(
+    path,
+    { version: 2, answers: ["Exchange"], files: [upload] },
+    a,
+  );
+  assert.equal(formSubmission.statusCode, 200);
+  const request = (await get("/tickets/" + formSubmission.json().id, a)).json();
+  assert.equal(request.body, "Option — Exchange");
+  assert.equal(request.messages[0].files[0].filename, upload.name);
+  assert.equal((await save(false, 2)).statusCode, 200);
+  assert.deepEqual((await get("/forms", a)).json(), []);
+  assert.equal(
+    (await post(path, { version: 2, answers: ["Exchange"] }, a)).statusCode,
+    409,
   );
   assert.equal(
     (

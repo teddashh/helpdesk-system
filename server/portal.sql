@@ -167,3 +167,6 @@ $$;
 DROP TRIGGER IF EXISTS teams_public_reply ON messages;
 CREATE TRIGGER teams_public_reply AFTER INSERT ON messages FOR EACH ROW
  WHEN (NOT NEW.internal) EXECUTE FUNCTION notify_personal_teams();
+
+-- Internal publication never implies external customer access.
+ALTER TABLE portal_catalog ADD COLUMN IF NOT EXISTS external boolean NOT NULL DEFAULT false CHECK (NOT external OR published);

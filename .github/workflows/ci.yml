@@ -47,6 +47,7 @@ jobs:
       - run: npm run browser:portal
       - run: npm run browser:stock
       - run: npm run browser:coordination
+      - run: npm run browser:desks
       - run: npm run test:site
       - name: Verify fresh Compose install
         run: |

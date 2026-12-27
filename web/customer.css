@@ -76,7 +76,8 @@ form.customer-compose {
 }
 .customer-access input,
 .customer-access button,
-.customer-compose input {
+.customer-compose input,
+.customer-compose select {
   min-height: 44px;
 }
 .customer-symbol {
@@ -161,6 +162,7 @@ form.customer-compose {
     padding: 22px 14px 40px;
   }
   .customer input,
+  .customer select,
   .customer textarea {
     font-size: 16px;
   }

@@ -23,6 +23,7 @@ import {
   text,
 } from "./ui.js";
 import { attachments } from "./uploads.js";
+import { answers, ServiceFields, type ServiceForm } from "./serviceFields.js";
 import "./customer.css";
 
 type Portal = { name: string; prefix: string };
@@ -182,18 +183,35 @@ function SignIn() {
 function Composer({
   api,
   ticket,
+  forms = [],
   reload,
 }: {
   api: Client;
   ticket?: Conversation;
+  forms?: ServiceForm[];
   reload?: () => void;
 }) {
+  const [selected, choose] = useState("");
+  const service = forms.find((form) => String(form.id) === selected);
+  const unavailable = !!selected && !service;
   return (
     <Form
       className="customer-compose stack"
       onSave={async (data, form) => {
-        const body = text(data, "body");
         const files = await attachments(data.getAll("file"));
+        if (service) {
+          const { id } = await api.submit<{ id: number }>(
+            "/forms/" + service.id + "/submit",
+            {
+              version: service.version,
+              answers: answers(service, data),
+              files,
+            },
+          );
+          location.hash = "tickets/" + id;
+          return;
+        }
+        const body = text(data, "body");
         if (!body && !(ticket && files))
           throw new Error(t("Enter a message.", "請輸入內容。"));
         if (ticket) {
@@ -214,31 +232,66 @@ function Composer({
         }
       }}
     >
-      {!ticket && (
+      {(forms.length > 0 || unavailable) && (
         <label>
-          {t("Subject", "主旨")}
-          <input name="subject" maxLength={240} required />
+          {t("Service", "服務")}
+          <select
+            name="service"
+            value={selected}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="">{t("General request", "一般需求")}</option>
+            {unavailable && (
+              <option disabled value={selected}>
+                {t("Service unavailable", "服務已下架")}
+              </option>
+            )}
+            {forms.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
         </label>
       )}
-      <label>
-        {ticket
-          ? t("Reply to support", "回覆服務團隊")
-          : t("How can we help?", "需要什麼協助？")}
-        <textarea
-          rows={ticket ? 4 : 7}
-          required={!ticket}
-          maxLength={40000}
-          name="body"
+      {unavailable ? (
+        <p role="alert">
+          {t("Choose another service to continue.", "請改選其他服務。")}
+        </p>
+      ) : service ? (
+        <ServiceFields
+          key={service.id + ":" + service.version}
+          item={service}
         />
-      </label>
-      <label>
+      ) : (
+        <>
+          {!ticket && (
+            <label>
+              {t("Subject", "主旨")}
+              <input name="subject" maxLength={240} required />
+            </label>
+          )}
+          <label>
+            {ticket
+              ? t("Reply to support", "回覆服務團隊")
+              : t("How can we help?", "需要什麼協助？")}
+            <textarea
+              rows={ticket ? 4 : 7}
+              required={!ticket}
+              maxLength={40000}
+              name="body"
+            />
+          </label>
+        </>
+      )}
+      <label key={selected}>
         {t(
           "Attachments · up to 10 files, 5 MiB total",
           "附件 · 最多 10 個檔案，合計上限 5 MiB",
         )}
         <input name="file" type="file" multiple />
       </label>
-      <button className="primary">
+      <button className="primary" disabled={unavailable}>
         <Send />
         {ticket ? t("Send reply", "傳送回覆") : t("Create ticket", "建立工單")}
       </button>
@@ -330,23 +383,27 @@ function Cases({
   const reload = () => update((n) => n + 1);
   const [error, setError] = useState("");
   const [items, setItems] = useState<Summary[]>();
+  const [forms, setForms] = useState<ServiceForm[]>([]);
   const [ticket, setTicket] = useState<Conversation>();
   const [busy, setBusy] = useState(false);
   const creating = path === "#tickets/new";
   const id = /^#tickets\/([1-9]\d{0,9})$/.exec(path)?.[1];
   useEffect(() => {
-    if (creating) return;
     const controller = new AbortController();
     const { signal } = controller;
     setBusy(true);
     setError("");
-    (id
-      ? api.read<Conversation>("/tickets/" + id, signal).then((item) => {
-          if (!signal.aborted) setTicket(item);
+    (creating
+      ? api.read<ServiceForm[]>("/forms", signal).then((rows) => {
+          if (!signal.aborted) setForms(rows);
         })
-      : api.read<Summary[]>("/tickets", signal).then((rows) => {
-          if (!signal.aborted) setItems(rows);
-        })
+      : id
+        ? api.read<Conversation>("/tickets/" + id, signal).then((item) => {
+            if (!signal.aborted) setTicket(item);
+          })
+        : api.read<Summary[]>("/tickets", signal).then((rows) => {
+            if (!signal.aborted) setItems(rows);
+          })
     )
       .catch((e) => {
         if (!signal.aborted) setError(errorText(e));
@@ -367,12 +424,10 @@ function Cases({
           <h1>{t("My tickets", "我的工單")}</h1>
         )}
         <div className="row">
-          {!creating && (
-            <button disabled={busy} onClick={reload}>
-              <RefreshCw className={busy ? "spin" : ""} />
-              {t("Refresh", "重新整理")}
-            </button>
-          )}
+          <button disabled={busy} onClick={reload}>
+            <RefreshCw className={busy ? "spin" : ""} />
+            {t("Refresh", "重新整理")}
+          </button>
           {!creating && !id && (
             <a href="#tickets/new" className="button primary">
               <Plus />
@@ -389,7 +444,7 @@ function Cases({
       {creating ? (
         <>
           <h1>{t("New ticket", "新增工單")}</h1>
-          <Composer api={api} />
+          <Composer api={api} forms={forms} />
         </>
       ) : id ? (
         ticket && (

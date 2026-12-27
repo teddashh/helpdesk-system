@@ -1,39 +1,44 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { FileText, Pencil, Plus, Trash2 } from "lucide-react";
-import { api, Dialog, Empty, Form, SearchBox, t, text, useData } from "./ui.js";
+import {
+  api,
+  Session,
+  Dialog,
+  Empty,
+  Form,
+  SearchBox,
+  t,
+  text,
+  useData,
+} from "./ui.js";
 
-const kinds = {
-  text: t("Short text", "短文"),
-  textarea: t("Long text", "長文"),
-  date: t("Date", "日期"),
-  select: t("Dropdown", "下拉選單"),
-  email: t("Email", "電子郵件"),
-};
-type Field = {
-  title: string;
-  kind: keyof typeof kinds;
-  required: boolean;
-  choices: string[];
-};
-type Service = {
-  id: number;
-  version: number;
-  name: string;
-  description: string;
+import {
+  answers,
+  type Field,
+  kinds,
+  ServiceFields,
+  type ServiceForm,
+} from "./serviceFields.js";
+
+type Service = ServiceForm & {
   published: boolean;
-  fields: Field[];
+  external?: boolean;
 };
 function blank(): Field {
   return { title: "", kind: "text", required: true, choices: [] };
 }
 const create = t("New service", "新增服務");
 function Designer({
+  canShare,
   item,
   close,
 }: {
+  canShare: boolean;
   item: Service | null;
   close: () => void;
 }) {
+  const [published, publish] = useState(item?.published ?? false);
+  const [external, share] = useState(!!item?.published && !!item.external);
   const [fields, update] = useState(item?.fields ?? [blank()]);
   const set = (i: number, changes: Partial<Field>) =>
     update(fields.map((f, index) => (index === i ? { ...f, ...changes } : f)));
@@ -48,7 +53,8 @@ function Designer({
               version: item?.version,
               name: text(d, "name"),
               description: text(d, "description"),
-              published: d.has("published"),
+              published,
+              ...(canShare ? { external: published && external } : {}),
               fields: fields.map((f) => ({
                 ...f,
                 choices:
@@ -148,15 +154,50 @@ function Designer({
             {t("Add field", "新增欄位")}
           </button>
         )}
-        <div className="bar">
-          <label className="row">
-            <input
-              name="published"
-              type="checkbox"
-              defaultChecked={item?.published ?? false}
-            />
-            {t("Publish to employees", "發布給員工")}
-          </label>
+        <label className="row">
+          <input
+            name="published"
+            type="checkbox"
+            checked={published}
+            onChange={(e) => {
+              publish(e.target.checked);
+              if (!e.target.checked) share(false);
+            }}
+          />
+          {t("Publish to employees", "發布給員工")}
+        </label>
+        {canShare && (
+          <>
+            <label className="row">
+              <input
+                name="external"
+                type="checkbox"
+                disabled={!published}
+                aria-describedby="external-visibility"
+                checked={external}
+                onChange={(e) => share(e.target.checked)}
+              />
+              {t("Show to external customers", "顯示給外部客戶")}
+            </label>
+            <small id="external-visibility" role="status">
+              {external
+                ? t(
+                    "Customers will see the service name, description, field labels and options. Remove internal details before saving.",
+                    "客戶將看到服務名稱、說明、欄位名稱與選項。儲存前請移除內部資訊。",
+                  )
+                : published
+                  ? t(
+                      "Only employees can see this form after you save.",
+                      "儲存後，只有員工可看見此表單。",
+                    )
+                  : t(
+                      "Publish to employees first. Unpublishing also removes this form from the customer portal.",
+                      "請先發布給員工。取消發布也會從客戶入口移除此表單。",
+                    )}
+            </small>
+          </>
+        )}
+        <div className="row">
           <button className="primary">{t("Save service", "儲存服務")}</button>
         </div>
       </Form>
@@ -173,40 +214,25 @@ function Apply({ item, close }: { item: Service; close: () => void }) {
             "POST",
             {
               version: item.version,
-              answers: item.fields.map((_, i) => text(data, "answer" + i)),
+              answers: answers(item, data),
             },
           );
           location.hash = "tickets/" + ticket_id;
         }}
       >
-        <p>{item.description}</p>
-        {item.fields.map((f, i) => {
-          const common = { name: "answer" + i, required: f.required };
-          return (
-            <label key={i}>
-              {f.title}
-              {f.required ? " *" : ""}
-              {f.kind === "select" ? (
-                <select {...common}>
-                  <option value="">{t("Select…", "選擇…")}</option>
-                  {f.choices.map((choice) => (
-                    <option key={choice}>{choice}</option>
-                  ))}
-                </select>
-              ) : f.kind === "textarea" ? (
-                <textarea rows={3} {...common} maxLength={2000} />
-              ) : (
-                <input {...common} type={f.kind} maxLength={2000} />
-              )}
-            </label>
-          );
-        })}
+        <ServiceFields item={item} />
         <button className="primary">{t("Submit ticket", "送出工單")}</button>
       </Form>
     </Dialog>
   );
 }
 export function Catalog({ manage }: { manage: boolean }) {
+  const user = useContext(Session);
+  const canShare =
+    manage &&
+    user?.role === "admin" &&
+    user.desk.id !== 1 &&
+    user.desk.template === "support";
   const { value, notice } = useData<Service[]>("portal/catalog");
   const [query, set] = useState("");
   const [edit, design] = useState<Service | null | "new">(null);
@@ -249,6 +275,11 @@ export function Catalog({ manage }: { manage: boolean }) {
               <div className="row">
                 <FileText />
                 <h2>{s.name}</h2>
+                {canShare && s.published && s.external && (
+                  <small className="badge">
+                    {t("External customers", "外部客戶")}
+                  </small>
+                )}
               </div>
               <p>{s.description}</p>
               <div className="bar">
@@ -259,7 +290,7 @@ export function Catalog({ manage }: { manage: boolean }) {
                 ) : (
                   <small>{t("Draft", "草稿")}</small>
                 )}
-                {manage && (
+                {manage && (!s.external || canShare) && (
                   <button className="bare" onClick={() => design(s)}>
                     <Pencil />
                     {t("Edit", "編輯")}
@@ -272,6 +303,7 @@ export function Catalog({ manage }: { manage: boolean }) {
       )}
       {edit && manage && (
         <Designer
+          canShare={canShare}
           item={edit === "new" ? null : edit}
           close={() => design(null)}
         />

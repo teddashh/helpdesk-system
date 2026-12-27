@@ -31,6 +31,8 @@ import {
 
 interface Workspace extends ServiceDesk {
   canOpen: boolean;
+  canInitialize: boolean;
+  publicPortal: boolean;
 }
 type Template = Pick<
   ServiceDesk,
@@ -181,6 +183,24 @@ function ShareLink({ desk }: { desk: Workspace }) {
           {copied ? t("Copied", "已複製") : t("Copy link", "複製連結")}
         </button>
       </Form>
+      {desk.template === "support" && desk.id > 1 && (
+        <>
+          <h2>{t("External customers", "外部客戶")}</h2>
+          {desk.publicPortal ? (
+            <a href={"/?support=" + desk.id}>
+              {location.origin + "/?support=" + desk.id} <ArrowUpRight />
+            </a>
+          ) : (
+            <p>
+              {t(
+                "Off. Configure the workspace mailbox, SMTP and PUBLIC_URL. Add this ID to PUBLIC_SUPPORT_DESKS",
+                "尚未啟用。設定工作區信箱、SMTP 及 PUBLIC_URL，並將此編號加入 PUBLIC_SUPPORT_DESKS",
+              )}{" "}
+              <code>{desk.id}</code>
+            </p>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -307,7 +327,9 @@ function WorkspaceForm({
   const [saved, set] = useState("");
   const [initial, reset] = useState<ServiceDesk | undefined>(desk);
   const template = directory.templates[key];
-  const defaults = desk ?? template;
+  const [apply, setApply] = useState(false);
+  const initialize = !!desk?.canInitialize && apply;
+  const defaults = initialize ? template : (desk ?? template);
   const primary = desk?.id === 1;
   return (
     <div className="space-columns">
@@ -316,7 +338,20 @@ function WorkspaceForm({
           <h2>{desk ? t("Workspace settings", "工作區設定") : add}</h2>
         </div>
         <div className="pad stack">
-          {!desk && (
+          {desk?.canInitialize && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={apply}
+                onChange={(e) => setApply(e.target.checked)}
+              />
+              {t(
+                "Start with a template and publish its forms",
+                "使用範本並發布服務表單",
+              )}
+            </label>
+          )}
+          {(!desk || initialize) && (
             <label>
               {t("Template", "範本")}
               <select value={key} onChange={(e) => pick(e.target.value)}>
@@ -329,7 +364,7 @@ function WorkspaceForm({
             </label>
           )}
           <Form
-            key={key}
+            key={key + String(initialize)}
             onSave={async (data) => {
               const details = {
                 name: text(data, "name"),
@@ -353,10 +388,11 @@ function WorkspaceForm({
                   JSON.stringify(initial.categories) ===
                     JSON.stringify(desk.categories);
                 const updated = await api<ServiceDesk>(
-                  "desks/" + desk.id,
+                  "desks/" + desk.id + (initialize ? "/initialize" : ""),
                   "PUT",
                   {
                     ...details,
+                    ...(initialize ? { template: key, locale } : {}),
                     version: unchanged ? desk.version : initial.version,
                   },
                 );
@@ -395,7 +431,12 @@ function WorkspaceForm({
                   maxLength={10}
                   pattern="[A-Za-z][A-Za-z0-9]{1,9}"
                   defaultValue={
-                    desk?.prefix ?? nextPrefix(template, directory.desks)
+                    initialize
+                      ? nextPrefix(
+                          template,
+                          directory.desks.filter((d) => d.id !== 1),
+                        )
+                      : (desk?.prefix ?? nextPrefix(template, directory.desks))
                   }
                 />
               </label>
@@ -454,16 +495,18 @@ function WorkspaceForm({
             </div>
             <div className="row">
               <button type="submit" className="primary">
-                {desk
-                  ? t("Save changes", "儲存變更")
-                  : t("Create workspace", "建立工作區")}
+                {initialize
+                  ? t("Apply template", "套用範本")
+                  : desk
+                    ? t("Save changes", "儲存變更")
+                    : t("Create workspace", "建立工作區")}
               </button>
               {saved && <span role="status">{saved}</span>}
             </div>
           </Form>
         </div>
       </section>
-      {desk ? (
+      {desk && !initialize ? (
         <section className="panel pad stack">
           <ShareLink desk={desk} />
           {desk.canOpen && (

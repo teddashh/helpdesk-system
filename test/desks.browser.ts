@@ -74,6 +74,30 @@ try {
   });
   const host = await app.listen({ port: 0, host: "127.0.0.1" });
   const owner = await login(host, admin, wide);
+  await button(owner, "Switch workspace").click();
+  await link(owner, "Manage workspaces").click();
+  await link(owner, "Configure").click();
+  const initialize = owner.getByLabel(
+    "Start with a template and publish its forms",
+  );
+  await initialize.check();
+  await owner
+    .getByRole("combobox", { name: "Template" })
+    .selectOption("facilities");
+  assert(!(await owner.locator("input[name=inventory]").isChecked()));
+  await Promise.all([
+    owner.waitForResponse(
+      (r) => r.url().endsWith("/api/desks/1/initialize") && r.status() === 200,
+    ),
+    button(owner, "Apply template").click(),
+  ]);
+  await owner.getByLabel("Portal URL").waitFor();
+  assert.equal(await initialize.count(), 0);
+  assert.equal(
+    (await (await owner.request.get(host + "/api/portal/catalog")).json())
+      .length,
+    2,
+  );
   const result = await owner.request.post(host + "/api/users", {
     data: { ...employee, name: "Casey Reed", role: "requester" },
   });

@@ -131,6 +131,7 @@ try {
         "workspaces",
         "queue",
         "incident",
+        "customers",
         "files",
         "discrepancies",
         "new",

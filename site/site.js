@@ -7,6 +7,10 @@ const captions = {
     "Start with two HR forms and choose which modules your team needs.",
     "套用兩份人資表單，選擇團隊需要的模組。",
   ],
+  customers: [
+    "Customers sign in by email to see their own tickets, public replies and files.",
+    "客戶以電子郵件登入，可查看自己的工單、公開回覆及附件。",
+  ],
   incident: [
     "Three reports share a private diagnosis. Each requester receives a separate update.",
     "三張工單共用內部診斷紀錄，每位申請人分別收到進度通知。",

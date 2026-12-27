@@ -2,14 +2,20 @@
 
 ## Set up a department
 
+**One team on a new installation.** Open **Switch workspace → Manage workspaces → Configure** on the primary workspace. Check **Start with a template and publish its forms**, select a template and review the forms before applying it. This one-time option disappears after configuration or use. All active accounts belong to the primary workspace, including existing agents. Use a separate workspace and grant membership individually for a restricted team such as HR.
+
 1. Sign in as a system administrator. Create or activate staff accounts in **People** in the primary workspace. They keep their primary roles. Only grant agent or administrator access in a workspace where they should see the entire queue.
 2. Choose **Switch workspace → Manage workspaces → New workspace**. Pick IT, Facilities, HR, Customer support, Procurement, Finance, Maintenance, Legal or Security for two published request forms in the current interface language. **Custom service** starts empty. Edit the forms in the service portal. Choose a unique name and prefix, review categories and enable the modules you need. IT and Maintenance start with inventory enabled.
 3. Under **Configure → Members**, enter the account email, pick a workspace role and select **Grant access**. Requesters see their own cases. Keep an active administrator. Removing membership blocks new requests and mail from that member. Test with a requester before sharing the portal link.
 4. Use **Share the service portal** to copy the member URL. For workspace 2, `/?desk=2#portal` opens the portal and `/d/2/api/tickets` reads the signed-in user's queue. A link grants no membership. The primary workspace keeps its existing URLs. Back up the entire PostgreSQL database so the membership directory and each workspace schema can be restored together.
 
-**External customers** use a separate opt-in portal. Only list IDs of Customer support workspaces in `PUBLIC_SUPPORT_DESKS`, for example `PUBLIC_SUPPORT_DESKS=3,5`. Configure HTTPS, SMTP and the workspace mailbox first. Share `/?support=3` for desk 3. Customers start requests through the portal and can reply to an existing notification from their verified address. Leaving the setting empty keeps external access disabled.
+**External customers** use a separate opt-in portal. Only list IDs of additional Customer support workspaces in `PUBLIC_SUPPORT_DESKS`, for example `PUBLIC_SUPPORT_DESKS=3,5`. Configure HTTPS, SMTP and the workspace mailbox first. Share `/?support=3` for desk 3. Customers start requests through the portal and can reply to an existing notification from their verified address. Leaving the setting empty keeps external access disabled.
+
+In **Service portal**, an administrator of that additional support workspace can edit a service and select **Show to external customers**. Review the description, field labels and choices first. Only explicitly shared forms appear under **New ticket** after email verification. Unpublishing a service clears external access. Customers can still submit a general request. A sign-in link is valid once for 15 minutes. Sessions expire after eight hours. Run `docker compose up -d --wait app` after changing the environment.
 
 ## 設定部門服務
+
+**全新安裝且只有一個團隊時**，在「切換工作區 → 管理工作區」選擇主要工作區的「設定工作區」，勾選「使用範本並發布服務表單」，確認範本與表單後套用。設定完成或已有使用紀錄後即不再提供此選項。所有啟用的帳號都屬於主要工作區，原有客服人員也能存取。如果人資等團隊需要限制閱覽，請另建工作區並逐一授權。
 
 1. 以系統管理員登入，在主要工作區的 **People** 建立或啟用帳號。原有角色會保留。客服人員及工作區管理員可查看該區所有案件，請依職責授權。
 2. 選擇 **切換工作區 → 管理工作區 → 新增工作區**。資訊、總務、人資、客服、採購、財務、設備維護、法務及安全範本各有兩份依目前介面語言建立並發布的表單，可在服務入口編輯。自訂服務從空白開始。設定唯一的名稱及前綴，檢查分類與模組。資訊與設備維護預設啟用資產管理。
@@ -17,6 +23,8 @@
 4. 在 **分享服務入口** 複製成員網址。工作區 2 的入口為 `/?desk=2#portal`，工單 API 為 `/d/2/api/tickets`。網址本身不授予權限，主要工作區沿用原有網址。請備份完整 PostgreSQL 資料庫，以便一併還原成員目錄與各區資料。
 
 **外部客戶** 使用獨立入口，預設關閉。先設定 HTTPS、SMTP 和工作區信箱，再以 `PUBLIC_SUPPORT_DESKS=3,5` 指定要開放的客戶服務工作區。工作區 3 的客戶入口為 `/?support=3`。客戶須從入口開單，之後可用已驗證的信箱回覆通知。
+
+只有額外建立的客服工作區可開啟外部入口。該區管理員在「服務入口」編輯表單，檢查說明、欄位與選項後勾選「顯示給外部客戶」。客戶通過信箱驗證後，新增工單時只會看到明確開放的表單，仍可選擇一般申請。取消發布會一併移除對外顯示。登入連結限 15 分鐘內使用一次，登入狀態維持 8 小時。修改環境變數後執行 `docker compose up -d --wait app`。
 
 ## Mail relay · 郵件轉送
 

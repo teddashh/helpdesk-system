@@ -8,6 +8,8 @@ Relay Desk is a self-hosted service desk in English and Traditional Chinese. Fac
 
 The current source adds workspaces to an existing installation. Try it by running `./scripts/setup.sh` from a checkout containing `server/templates.ts`. The [v0.3.0 release](https://github.com/teddashh/helpdesk-system/releases/tag/v0.3.0) below contains the original IT desk.
 
+On a fresh installation, configure the primary workspace from a template to run a single department. Use a separate workspace for restricted cases. An additional Customer support workspace can share selected service forms with verified customers.
+
 1. As a system administrator, open **Switch workspace → New workspace**. Choose Facilities, HR, Customer support, IT, Procurement, Finance, Maintenance, Legal or Security. Each template publishes two editable forms. Choose Custom service to start empty.
 2. Choose a ticket prefix, categories and optional inventory and knowledge modules. Add people from your primary directory as requesters, agents or administrators in this workspace. Share the member portal link, such as `/?desk=2#portal`. Queues and access are separate for each workspace.
 3. For customers outside the organization, configure HTTPS, SMTP and a dedicated mailbox on a Customer support workspace. Set `PUBLIC_SUPPORT_DESKS=3` for workspace 3 and share `/?support=3`. Customers sign in by single-use email link to open requests, follow their own conversations and exchange files. External access is disabled by default.

@@ -177,8 +177,8 @@ picker.onchange = showForms;
 function language() {
   document.documentElement.lang = zh ? "zh-TW" : "en";
   document.title = zh
-    ? "Relay Desk · 服務工作區"
-    : "Relay Desk · Service workspaces";
+    ? "Helpdesk Helper · 服務工作區"
+    : "Helpdesk Helper · Service workspaces";
   const selected = picker.value || "facilities";
   picker.replaceChildren(
     ...Object.entries(catalog()).map(

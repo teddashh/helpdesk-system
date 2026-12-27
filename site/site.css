@@ -468,3 +468,14 @@ footer {
     font-size: clamp(42px, 12.5vw, 62px);
   }
 }
+@media (max-width: 360px) {
+  nav {
+    gap: 8px;
+  }
+  .brand {
+    font-size: 16px;
+  }
+  #lang {
+    padding-inline: 6px;
+  }
+}

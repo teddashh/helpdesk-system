@@ -37,6 +37,29 @@ try {
     for (const locale of ["en", "zh-TW"] as const) {
       if (locale === "zh-TW") await page.click("#lang");
       assert.equal(await page.locator("html").getAttribute("lang"), locale);
+      assert.equal(
+        (await page.locator(".brand").textContent())?.trim(),
+        "Helpdesk Helper",
+      );
+      assert.equal(
+        await page.title(),
+        "Helpdesk Helper · " +
+          (locale === "en" ? "Service workspaces" : "服務工作區"),
+      );
+      if (width === 390) {
+        await page.setViewportSize({ width: 320, height: 900 });
+        assert(
+          await page
+            .locator("nav .brand")
+            .evaluate(
+              (brand) =>
+                brand.clientHeight < 44 &&
+                document.documentElement.scrollWidth <= innerWidth,
+            ),
+          "Keep the brand on one line in the narrow header",
+        );
+        await page.setViewportSize({ width, height: 900 });
+      }
       const catalog = deskTemplates(locale);
       const picker = page.locator("#workspace");
       assert.deepEqual(

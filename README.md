@@ -1,8 +1,8 @@
-# Relay Desk
+# Helpdesk Helper
 
 [繁體中文](README.zh-TW.md) · [Workspace guide](docs/workspaces.md) · [Interactive screen tour](https://teddashh.github.io/helpdesk-system/) · [Snipe-IT migration](docs/migration.md)
 
-Relay Desk is a self-hosted service desk in English and Traditional Chinese. Facilities can collect repair locations, HR can handle benefits questions, and customer support can track returns. IT can still open a ticket from an assigned laptop and find the conversation in its asset history.
+Helpdesk Helper is a self-hosted service desk in English and Traditional Chinese. Facilities can collect repair locations, HR can handle benefits questions, and customer support can track returns. IT can still open a ticket from an assigned laptop and find the conversation in its asset history.
 
 ## Service workspaces · Development preview
 
@@ -40,7 +40,7 @@ For a [single unassigned hardware pilot](docs/migration.md#single-hardware-pilot
    ```
 
 2. Run `./scripts/setup.sh`. It generates random credentials in a private `.env` on first use, builds the containers and waits for health checks. The first build needs internet access.
-3. Open [Relay Desk](http://127.0.0.1:3410) on the same host. Use `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`, then change the password in **My account**. Add accounts in **People**. The installer adds no sample records.
+3. Open [Helpdesk Helper](http://127.0.0.1:3410) on the same host. Use `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`, then change the password in **My account**. Add accounts in **People**. The installer adds no sample records.
 
 Check readiness with `curl -fsS http://127.0.0.1:3410/healthz`. To stop while keeping data, run `docker compose down`. Restart with `docker compose up -d --wait`. Removing the database volume deletes all application data.
 
@@ -105,7 +105,7 @@ The default answer is a local article excerpt. For generation, configure an appr
 2. Upload the public RSA certificate to Entra. Put the matching PEM files `client.crt` and `client.key` in a dedicated directory outside the repository. Restrict access to the app container user (UID 1000). Set `ENTRA_CERT_DIR` to the absolute directory path, `PUBLIC_URL` to the HTTPS origin, and `ENTRA_TENANT_ID` and `ENTRA_CLIENT_ID` to the directory and application IDs in `.env`. Run `docker compose up -d --build --wait app`. Check `/auth/options` for `{"entra":true}`. Rotate the certificate before expiration and recreate the app.
 3. Sign in with a member account. New members start as requesters. A local administrator can verify the account in **People** and change the role. Keep an active local administrator for recovery.
 
-Relay Desk checks the tenant and object ID. A matching email alone never grants access to existing records. For an imported active requester without a password, use **People → Link Microsoft SSO** after independently verifying the employee's Entra user object ID. Re-enter the requester email and check the SSO badge. Password changes for linked accounts take place in Microsoft. Signing out ends the local session. Deactivate an account in **People** to revoke desk sessions immediately.
+Helpdesk Helper checks the tenant and object ID. A matching email alone never grants access to existing records. For an imported active requester without a password, use **People → Link Microsoft SSO** after independently verifying the employee's Entra user object ID. Re-enter the requester email and check the SSO badge. Password changes for linked accounts take place in Microsoft. Signing out ends the local session. Deactivate an account in **People** to revoke desk sessions immediately.
 
 ## Email intake
 
@@ -120,7 +120,7 @@ curl --fail-with-body "$PUBLIC_URL/hooks/mail" \
   -H 'Content-Type: message/rfc822' --data-binary @message.eml
 ```
 
-The relay may set `X-Verified-Received-At` to the ISO 8601 receipt time with a timezone. Relay Desk otherwise uses the server clock and ignores the sender's Date header. Strip client-supplied verification headers before setting trusted values.
+The relay may set `X-Verified-Received-At` to the ISO 8601 receipt time with a timezone. Helpdesk Helper otherwise uses the server clock and ignores the sender's Date header. Strip client-supplied verification headers before setting trusted values.
 
 For a verified permanent failure, the same relay can POST JSON to `/hooks/mail/bounce` with the same bearer token. Supply the original outbound Message-ID including angle brackets, the accepted recipient and a permanent SMTP status. Replace the example values with the verified receipt. An unrecognized message and recipient pair returns HTTP 404. Repeating a report preserves the first recorded bounce.
 
@@ -207,4 +207,4 @@ The v0.3.0 core suite passed 70 tests plus the browser workflows. The Microsoft 
 | GET /api/tickets/page?size=25 | 11.57 ms | 20.85 ms |
 | GET /api/assets/page?size=25 | 16.41 ms | 30.66 ms |
 
-[MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Relay Desk has its own schema and does not run Snipe-IT plugins.
+[MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Helpdesk Helper has its own schema and does not run Snipe-IT plugins.

@@ -1,8 +1,8 @@
-# Relay Desk 跨部門服務台
+# Helpdesk Helper 跨部門服務台
 
 [English](README.md) · [工作區指南](docs/workspaces.md) · [互動導覽](https://teddashh.github.io/helpdesk-system/) · [Snipe-IT 遷移指南](docs/migration.md#從-snipe-it-匯入資產)
 
-Relay Desk 是支援繁體中文與英文的自架服務台。總務可收集報修地點，人資可處理福利諮詢，客服可追蹤退貨。IT 仍可從領用的筆電開單，並在設備履歷找到對話。
+Helpdesk Helper 是支援繁體中文與英文的自架服務台。總務可收集報修地點，人資可處理福利諮詢，客服可追蹤退貨。IT 仍可從領用的筆電開單，並在設備履歷找到對話。
 
 ## 服務工作區 · 開發版預覽
 

@@ -4,7 +4,8 @@
   background: var(--faint);
 }
 .customer-banner {
-  background: var(--nav);
+  --customer-accent: #a5dfff;
+  background: #173753;
   color: white;
   padding: 18px max(20px, (100% - var(--measure))/2);
 }
@@ -14,8 +15,8 @@
   border-color: #ffffff45;
 }
 .customer-banner button:hover {
-  border-color: var(--sky);
-  color: var(--sky);
+  border-color: var(--customer-accent);
+  color: var(--customer-accent);
 }
 .customer-banner strong {
   display: flex;
@@ -26,11 +27,11 @@
 .customer-banner strong svg {
   width: 26px;
   height: 26px;
-  color: var(--sky);
+  color: var(--customer-accent);
 }
 .customer-banner p {
   font-size: 13px;
-  color: var(--nav-ink);
+  color: #ddebf6;
   margin-top: 6px;
 }
 .customer-body {

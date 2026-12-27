@@ -136,8 +136,9 @@ export function entraRoutes(
   const cookie = "__Host-relay-entra";
   const config = { rateLimit: { max: 40, timeWindow: "1 minute" } };
   app.get("/auth/entra/start", { config }, async (req, reply) => {
-    const { to } = z
+    const { to, desk } = z
       .strictObject({
+        desk: z.coerce.number().int().min(2).max(999999999).optional(),
         to: z
           .string()
           .regex(
@@ -152,8 +153,8 @@ export function entraRoutes(
       verifier = random();
     await db.query("delete from entra_flows where expires<=now()");
     await db.query(
-      "insert into entra_flows(state_hash,browser_hash,nonce,verifier,destination) values($1,$2,$3,$4,$5)",
-      [hash(state), hash(browser), nonce, verifier, to ?? null],
+      "insert into entra_flows(state_hash,browser_hash,nonce,verifier,destination,desk_id) values($1,$2,$3,$4,$5,$6)",
+      [hash(state), hash(browser), nonce, verifier, to ?? null, desk ?? null],
     );
     const params = new URLSearchParams({
       client_id: client,
@@ -195,8 +196,9 @@ export function entraRoutes(
           nonce: string;
           verifier: string;
           destination: string | null;
+          desk_id: number | null;
         }>(
-          "delete from entra_flows where state_hash=$1 and browser_hash=$2 and expires>now() returning nonce,verifier,destination",
+          "delete from entra_flows where state_hash=$1 and browser_hash=$2 and expires>now() returning nonce,verifier,destination,desk_id",
           [hash(state), hash(req.cookies[cookie] || "")],
         )
       ).rows[0];
@@ -265,7 +267,10 @@ export function entraRoutes(
           sameSite: "lax",
           maxAge: 43200,
         })
-        .redirect(flow.destination ? "/#" + flow.destination : "/");
+        .redirect(
+          (flow.desk_id ? "/?desk=" + flow.desk_id : "/") +
+            (flow.destination ? "#" + flow.destination : ""),
+        );
     } catch {
       console.warn("Entra sign-in failed", stage, req.id);
       return reply.redirect("/#sso-error");

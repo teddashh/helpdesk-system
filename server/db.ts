@@ -17,23 +17,29 @@ export async function transaction<T>(
     tx.release();
   }
 }
+const readSchema = (file: string) =>
+  readFile(new URL("./" + file + ".sql", import.meta.url), "utf8");
+export async function installSchema(tx: PoolClient) {
+  for (const file of ["schema", "policy", "inventory", "portal"])
+    await tx.query(await readSchema(file));
+}
 export async function migrate(db: Pool) {
-  const schema = await readFile(
-    new URL("./schema.sql", import.meta.url),
-    "utf8",
-  );
   await transaction(db, async (tx) => {
     await tx.query("SELECT pg_advisory_xact_lock(739401)");
-    await tx.query(schema);
+    await installSchema(tx);
+    await tx.query(await readSchema("desks"));
+    // Do not advance the sequence on restart or reconfigure existing workspaces.
     await tx.query(
-      await readFile(new URL("./policy.sql", import.meta.url), "utf8"),
+      "insert into service_desks(name,prefix,template,inventory,knowledge) select $1,'IT','it',true,true where not exists(select from service_desks where id=1)",
+      [process.env.HELPDESK_NAME || "Relay Desk"],
     );
-    await tx.query(
-      await readFile(new URL("./inventory.sql", import.meta.url), "utf8"),
+    const { rows } = await tx.query(
+      "select namespace from service_desks where id>1 order by id",
     );
-    await tx.query(
-      await readFile(new URL("./portal.sql", import.meta.url), "utf8"),
-    );
+    for (const { namespace } of rows) {
+      await tx.query("select set_config('search_path',$1,true)", [namespace]);
+      await installSchema(tx);
+    }
   });
 }
 export function fail(statusCode: number, message: string): never {

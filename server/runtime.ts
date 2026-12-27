@@ -17,12 +17,15 @@ export async function attachRuntime(app: FastifyInstance, db: Pool) {
     client.on("error", () => console.error("Redis unavailable"));
     await client.connect();
   }
-  const listeners = new Set<ServerResponse>();
-  const broadcast = () => {
-    for (const stream of listeners)
-      if (!stream.write("data: refresh\n\n")) stream.end();
+  const listeners = new Map<ServerResponse, number>();
+  const broadcast = (id: number) => {
+    for (const [stream, desk] of listeners)
+      if ((id === 0 || desk === id) && !stream.write("data: refresh\n\n"))
+        stream.end();
   };
-  await subscriber.subscribe("relay:refresh", broadcast);
+  await subscriber.subscribe("relay:refresh", (message) =>
+    broadcast(Number(message)),
+  );
   app.get("/healthz", async () => {
     if (!subscriber.isReady || !publisher.isReady)
       fail(503, "Redis unavailable");
@@ -38,11 +41,11 @@ export async function attachRuntime(app: FastifyInstance, db: Pool) {
       "x-accel-buffering": "no",
     });
     stream.write(": connected\n\n");
-    listeners.add(stream);
+    listeners.set(stream, _req.deskId);
     stream.once("close", () => listeners.delete(stream));
   });
   const heartbeat = setInterval(() => {
-    for (const stream of listeners)
+    for (const stream of listeners.keys())
       if (!stream.write(": keepalive\n\n")) stream.end();
   }, 20000);
   app.addHook("onResponse", async (req, reply) => {
@@ -51,12 +54,22 @@ export async function attachRuntime(app: FastifyInstance, db: Pool) {
       !req.url.endsWith("/presence") &&
       !["GET", "HEAD"].includes(req.method) &&
       !["/api/login", "/api/logout", "/api/password"].includes(req.url)
-    )
-      await publisher.publish("relay:refresh", "1").catch(broadcast);
+    ) {
+      const path = req.routeOptions.url ?? "";
+      if (path.startsWith("/support/") && !path.includes("/tickets")) return;
+      const id = /^\/api\/(users|desks)(\/|$)/.test(path)
+        ? 0
+        : path.startsWith("/hooks/desks/") || path.startsWith("/support/")
+          ? Number((req.params as { desk: string }).desk)
+          : req.deskId;
+      await publisher
+        .publish("relay:refresh", String(id))
+        .catch(() => broadcast(id));
+    }
   });
   app.addHook("preClose", async () => {
     clearInterval(heartbeat);
-    for (const stream of listeners) stream.end();
+    for (const stream of listeners.keys()) stream.end();
   });
   app.addHook("onClose", async () => {
     for (const client of [subscriber, publisher])

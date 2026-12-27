@@ -1,3 +1,4 @@
+import { CustomerPortal } from "./customer.js";
 import { entries } from "./launch.js";
 import { Reports } from "./reports.js";
 import { Portal } from "./portal.js";
@@ -66,7 +67,7 @@ function Language() {
     </button>
   );
 }
-let brand = { name: "IT Helpdesk", organization: "", logo: false };
+let brand = { name: "Relay Desk", organization: "", logo: false };
 function Brand({ name }: { name?: string }) {
   return (
     <a className="brand" title={name} href="#">
@@ -89,7 +90,8 @@ const requested = launchTargets.get(
   new URLSearchParams(location.search).get("launch") ?? "",
 );
 let launchOnce = !!requested;
-if (requested) history.replaceState(null, "", deskLink(requested));
+if (requested && !new URLSearchParams(location.search).has("support"))
+  history.replaceState(null, "", deskLink(requested));
 
 function signInUrl() {
   const route = location.hash.slice(1).split("?")[0];
@@ -578,6 +580,10 @@ function App() {
 }
 
 async function start() {
+  if (new URLSearchParams(location.search).has("support")) {
+    createRoot(document.getElementById("root")!).render(<CustomerPortal />);
+    return;
+  }
   try {
     const res = await fetch("/brand.json", {
       signal: AbortSignal.timeout(5000),

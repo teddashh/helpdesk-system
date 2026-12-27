@@ -104,6 +104,13 @@ async function respond(
   }
   if (!text || /^(help|ticket|reply|開單|回覆|說明)$/i.test(text))
     return commands;
+  if (
+    !(await tx.query("select knowledge from service_desks where id=1")).rows[0]
+      ?.knowledge
+  ) {
+    await offerTicket(tx, event, user, text);
+    return commands;
+  }
   const result = await answer(
     tx,
     user,

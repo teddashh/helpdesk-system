@@ -1,6 +1,6 @@
 import { uploads, webFiles, addMessage } from "./attachments.js";
 import type { Pool, PoolClient } from "pg";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { transaction, fail } from "./db.js";
 import { audit, idParam, type User } from "./auth.js";
 import { z } from "zod";
@@ -114,6 +114,15 @@ export async function createTicket(
   await queue(tx, saved.id, actor, "New ticket", opening?.id);
   return saved.id;
 }
+export function thread(db: Pool, tid: number, scope: number | null) {
+  return db.query(
+    `select m.id,u.name author,m.author_id,m.body,m.internal,m.created_at,m.filename,
+      (case when m.filename is not null then jsonb_build_array(jsonb_build_object('position',1,'filename',m.filename)) else '[]'::jsonb end ||
+       coalesce((select jsonb_agg(jsonb_build_object('position',f.position,'filename',f.filename) order by f.position) from message_files f where f.message_id=m.id),'[]'::jsonb)) files
+      from messages m join users u on u.id=m.author_id where m.ticket_id=$1 and ($2::boolean or not internal) order by m.created_at,m.id`,
+    [tid, !scope],
+  );
+}
 export function ticketRoutes(app: FastifyInstance, db: Pool) {
   app.get(
     "/api/tickets",
@@ -133,13 +142,7 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
     const item = (await db.query(select + " and t.id=$2", [scope, tid]))
       .rows[0];
     if (!item) fail(404, "Ticket not found");
-    const messages = await db.query(
-      `select m.id,u.name author,m.body,m.internal,m.created_at,m.filename,
-      (case when m.filename is not null then jsonb_build_array(jsonb_build_object('position',1,'filename',m.filename)) else '[]'::jsonb end ||
-       coalesce((select jsonb_agg(jsonb_build_object('position',f.position,'filename',f.filename) order by f.position) from message_files f where f.message_id=m.id),'[]'::jsonb)) files
-      from messages m join users u on u.id=m.author_id where m.ticket_id=$1 and ($2::boolean or not internal) order by m.created_at,m.id`,
-      [tid, !scope],
-    );
+    const messages = await thread(db, tid, scope);
     const history = scope
       ? []
       : (
@@ -239,33 +242,42 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
       }),
     );
   });
-  app.get("/api/files/:id", async (req, reply) => {
-    const { position } = z
-      .strictObject({
-        position: z.coerce.number().int().min(1).max(10).default(1),
-      })
-      .parse(req.query);
-    const row = (
-      await db.query(
-        `select case when $3=1 then m.filename else f.filename end filename,
+  app.get("/api/files/:id", async (req, reply) =>
+    download(db, req, reply, scoped(req.user)),
+  );
+}
+
+export async function download(
+  db: Pool,
+  req: FastifyRequest,
+  reply: FastifyReply,
+  scope: number | null,
+) {
+  const { position } = z
+    .strictObject({
+      position: z.coerce.number().int().min(1).max(10).default(1),
+    })
+    .parse(req.query);
+  const row = (
+    await db.query(
+      `select case when $3=1 then m.filename else f.filename end filename,
         case when $3=1 then m.attachment else f.attachment end attachment
         from messages m join tickets t on t.id=m.ticket_id
         left join message_files f on f.message_id=m.id and f.position=$3
         where m.id=$1 and m.filename is not null and ($3=1 or f.message_id is not null)
         and ($2::int is null or (not m.internal and t.requester_id=$2))`,
-        [idParam(req), scoped(req.user), position],
-      )
-    ).rows[0];
-    if (!row) fail(404, "File not found");
-    return reply
-      .header(
-        "Content-Disposition",
-        "attachment; filename*=UTF-8''" +
-          encodeURIComponent(row.filename).replaceAll("'", "%27"),
-      )
-      .type("application/octet-stream")
-      .send(row.attachment);
-  });
+      [idParam(req), scope, position],
+    )
+  ).rows[0];
+  if (!row) fail(404, "File not found");
+  return reply
+    .header(
+      "Content-Disposition",
+      "attachment; filename*=UTF-8''" +
+        encodeURIComponent(row.filename).replaceAll("'", "%27"),
+    )
+    .type("application/octet-stream")
+    .send(row.attachment);
 }
 
 export async function appendReply(

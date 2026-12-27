@@ -256,6 +256,12 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
   assert.equal(await send("", "late-confirm", { value: expired }), 200);
   assert.match(messages.at(-1)!, /Card expired/);
   assert.equal((await call("GET", "tickets")).length, 3);
+  await db.query("update service_desks set knowledge=false where id=1");
+  assert.equal(await send("VPN setup", "disabled"), 200);
+  assert.doesNotMatch(messages.at(-1)!, /VPN client|KB #/);
+  assert.match(messages.at(-1)!, /ticket <issue>/);
+  assert.equal(await send("my tickets", "disabled-list"), 200);
+  assert.match(messages.at(-1)!, /My VPN issue/);
   await db.query("update users set active=false where id=$1", [user.id]);
   assert.equal(await send("ticket blocked", "6"), 403);
 });

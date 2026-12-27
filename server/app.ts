@@ -1,3 +1,5 @@
+import { customerRoutes } from "./customers.js";
+import { DeskRegistry, deskRoutes, rewriteDeskUrl } from "./desks.js";
 import { teamsRoutes, teamsConfig } from "./teams.js";
 import { assistantRoutes } from "./assistant.js";
 import { workRoutes } from "./work.js";
@@ -25,6 +27,7 @@ export async function buildApp(
   teams = teamsConfig(),
 ) {
   const app = Fastify({
+    rewriteUrl: rewriteDeskUrl,
     trustProxy:
       process.env.TRUST_GATEWAY === "true"
         ? (_address: string, hop: number) => hop === 0
@@ -64,19 +67,24 @@ export async function buildApp(
         .send({ message: "Request failed. Reference " + req.id });
     },
   );
+  const desks = new DeskRegistry(db);
+  desks.bind(app);
+  const scoped = desks.scoped;
   authRoutes(app, db, entra?.tenant.toLowerCase());
+  deskRoutes(app, db);
+  customerRoutes(app);
   entraRoutes(app, db, entra);
-  workRoutes(app, db);
-  assistantRoutes(app, db);
+  workRoutes(app, scoped);
+  assistantRoutes(app, scoped);
   if (teams) teamsRoutes(app, db, teams);
-  mailRoutes(app, db);
-  controlRoutes(app, db, { sso: !!entra, teams: !!teams });
-  queueRoutes(app, db);
-  relationRoutes(app, db);
-  policyRoutes(app, db);
-  ticketRoutes(app, db);
-  settingsRoutes(app, db);
-  assetRoutes(app, db);
+  mailRoutes(app, db, (id) => desks.resolve(id));
+  controlRoutes(app, scoped, { sso: !!entra, teams: !!teams });
+  queueRoutes(app, scoped);
+  relationRoutes(app, scoped);
+  policyRoutes(app, scoped);
+  ticketRoutes(app, scoped);
+  settingsRoutes(app, scoped);
+  assetRoutes(app, scoped);
   app.addHook("onClose", () => db.end());
   return app;
 }

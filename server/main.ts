@@ -43,20 +43,40 @@ async function main() {
   const timer = setInterval(() => {
     if (task) return;
     task = (async () => {
-      await db.query(
-        "delete from sessions where expires<=now(); delete from viewers where seen<now()-interval '1 minute'",
-      );
-      const result = (
-        await db.query("select max(updated_at)::text latest from integrations")
-      ).rows[0].latest;
-      if (result && result !== changed) refresh();
-      changed = result;
-      if (Date.now() >= nextRenewal) {
-        nextRenewal = Date.now() + 3600000;
-        if ((await renewals(db)).processed) refresh();
-      }
-      await dispatch(db);
-      if ((await escalate(db)).processed) refresh();
+      const renew = Date.now() >= nextRenewal;
+      if (renew) nextRenewal = Date.now() + 3600000;
+      const desks = await app.desks.all();
+      // Bound background fan-out so a slow transport cannot block the next desk.
+      const run = async () => {
+        for (let item = desks.shift(); item; item = desks.shift()) {
+          const { desk, db } = item;
+          try {
+            await db.query(
+              "delete from sessions where expires<=now(); delete from viewers where seen<now()-interval '1 minute'",
+            );
+            if (desk.id === 1) {
+              const result = (
+                await db.query(
+                  "select max(updated_at)::text latest from integrations",
+                )
+              ).rows[0].latest;
+              if (result && result !== changed) refresh(desk.id);
+              changed = result;
+            }
+            if (renew && desk.template === "support")
+              await db.query(
+                "delete from customer_sessions where expires_at <= now(); delete from customer_links where issued_at < now()-interval '15 minutes'",
+              );
+            if (renew && desk.inventory && (await renewals(db)).processed)
+              refresh(desk.id);
+            if ((await escalate(db)).processed) refresh(desk.id);
+            await dispatch(db, desk);
+          } catch {
+            console.error("Workspace background task failed", desk.id);
+          }
+        }
+      };
+      await Promise.all([run(), run(), run()]);
     })()
       .catch(() => console.error("Background work interrupted, retrying"))
       .finally(() => {

@@ -30,9 +30,9 @@ export async function dispatch(db: Pool, desk?: MailDesk) {
   const scoped = desk && desk.id !== 1 ? desk : undefined;
   // An unconfigured workspace must not inherit another team's reply mailbox.
   if (!env.SMTP_HOST || (scoped && !scoped.mail)) return;
-  const privateDesk =
-    scoped &&
-    ["hr", "legal", "security", "finance"].includes(scoped.template ?? "");
+  const privateDesk = ["hr", "legal", "security", "finance"].includes(
+    desk?.template ?? "",
+  );
   const address = scoped?.mail || env.INBOUND_ADDRESS;
   const staffPath = (scoped ? "/?desk=" + scoped.id : "/") + "#tickets/";
   const transport = mailTransport();

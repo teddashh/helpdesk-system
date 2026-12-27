@@ -39,15 +39,13 @@ export function workRoutes(app: FastifyInstance, db: Pool) {
       )
     ).rows[0];
     return {
-      list: staff ? list : null,
+      list: staff && req.deskId === 1 ? list : null,
       counts,
       groups: staff
         ? (await db.query("select id,name from desk_teams order by name")).rows
         : [],
-      categories: (process.env.TICKET_CATEGORIES || "")
-        .split("|")
-        .filter(Boolean),
-      mail: process.env.INBOUND_ADDRESS || null,
+      categories: req.desk.categories,
+      mail: req.desk.mail,
     };
   });
 }

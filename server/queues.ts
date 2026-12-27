@@ -146,7 +146,12 @@ export function queueRoutes(app: FastifyInstance, db: Pool) {
     let search = "",
       hits = "";
     if (f.q) {
-      const needle = "lower(" + arg(f.q) + "::text)";
+      const numbered = /^#?([a-z0-9]+)-(\d+)$/i.exec(f.q);
+      const keyword =
+        numbered && numbered[1].toUpperCase() === req.desk.prefix
+          ? "#" + numbered[2]
+          : f.q;
+      const needle = "lower(" + arg(keyword) + "::text)";
       // Restrict messages before reading a single filename or producing snippets.
       search = ` left join lateral (
         select m.id as match_id,substring(doc.raw from greatest(1,strpos(lower(doc.raw),${needle})-36) for 160) as snippet

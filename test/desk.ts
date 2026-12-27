@@ -26,6 +26,13 @@ export async function desk(
       redirect: false,
     });
   t.after(async () => {
+    const { rows } = await db.query(
+      "select namespace from service_desks where namespace is not null",
+    );
+    for (const row of rows) {
+      assert.match(row.namespace, /^service_[a-f0-9]{32}$/);
+      await db.query("drop schema " + row.namespace + " cascade");
+    }
     await db.query("drop schema " + schema + " cascade");
     await app.close();
   });

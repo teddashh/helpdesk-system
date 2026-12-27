@@ -21,7 +21,7 @@ services:
   app:
     restart: unless-stopped
     build: .
-    image: relaydesk-core:0.3.0
+    image: relaydesk-core:0.4.0-dev.0
     init: true
     ports: ["127.0.0.1:${APP_PORT:-3410}:3410"]
     depends_on:
@@ -44,6 +44,7 @@ services:
       TEAMS_BOT_SECRET: ${TEAMS_BOT_SECRET:-}
       TEAMS_TENANT_ID: ${TEAMS_TENANT_ID:-}
       PUBLIC_URL: ${PUBLIC_URL:-}
+      PUBLIC_SUPPORT_DESKS: ${PUBLIC_SUPPORT_DESKS:-}
       SMTP_HOST: ${SMTP_HOST:-}
       TICKET_CATEGORIES: ${TICKET_CATEGORIES:-}
       INBOUND_ADDRESS: ${INBOUND_ADDRESS:-}

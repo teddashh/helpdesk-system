@@ -89,8 +89,11 @@ async function apply(
 export function escalate(db: Pool) {
   return transaction(db, async (tx) => {
     if (
-      !(await tx.query("select pg_try_advisory_xact_lock(739403) ok")).rows[0]
-        .ok
+      !(
+        await tx.query(
+          "select pg_try_advisory_xact_lock(739403,current_schema()::regnamespace::oid::int) ok",
+        )
+      ).rows[0].ok
     )
       return { processed: 0 };
     const { rows } =

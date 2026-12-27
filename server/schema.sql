@@ -101,3 +101,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS mail_retry_once ON mail_queue(retry_of) WHERE 
 CREATE UNIQUE INDEX IF NOT EXISTS mail_delivery_id ON mail_queue(delivery_id);
 CREATE INDEX IF NOT EXISTS ticket_delivery_history ON mail_queue(ticket_id,id DESC);
 CREATE INDEX IF NOT EXISTS mail_bounces ON mail_queue(id DESC) WHERE bounced_at IS NOT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS external_customer boolean NOT NULL DEFAULT false;
+ALTER TABLE entra_flows ADD COLUMN IF NOT EXISTS desk_id integer;
+-- Customer identities are local to a single support workspace.
+CREATE SEQUENCE IF NOT EXISTS customer_ids START WITH 1000000000 MAXVALUE 2147483647;
+CREATE TABLE IF NOT EXISTS customer_links(
+ email text PRIMARY KEY, digest text UNIQUE NOT NULL,
+ issued_at timestamptz NOT NULL DEFAULT now(), redeemed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS customer_links_age ON customer_links(issued_at);
+CREATE TABLE IF NOT EXISTS customer_sessions(
+ digest text PRIMARY KEY,user_id integer REFERENCES users NOT NULL,
+ expires_at timestamptz NOT NULL DEFAULT now()+interval '8 hours'
+);
+CREATE INDEX IF NOT EXISTS customer_session_expiry ON customer_sessions(expires_at);

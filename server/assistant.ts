@@ -93,6 +93,7 @@ export async function answer(
   actor: number,
   thread: string,
   question: string,
+  allowProvider = true,
 ) {
   const history = (
     await db.query<{ question: string }>(
@@ -135,7 +136,7 @@ export async function answer(
   }));
   let answer = matches[0]?.body ?? "",
     mode = answer ? "article" : "unmatched";
-  const upstream = provider();
+  const upstream = allowProvider ? provider() : undefined;
   if (upstream && answer) {
     const { rows } = await db.query<{ state: string }>(
       "select reserve_model_call($1,$2) state",
@@ -252,7 +253,7 @@ export function assistantRoutes(app: FastifyInstance, db: Pool) {
       )
     ).rows[0];
     return {
-      model: provider()?.model || null,
+      model: req.deskId === 1 ? provider()?.model || null : null,
       limit: policy.daily ?? limit(),
       defaultDaily: limit(),
       ...policy,
@@ -262,7 +263,7 @@ export function assistantRoutes(app: FastifyInstance, db: Pool) {
           "select count(*)::int n from assistant_turns where mode='unmatched' and created_at>=now()-interval '24 hours'",
         )
       ).rows[0].n,
-      teams: !!process.env.TEAMS_BOT_ID,
+      teams: req.deskId === 1 && !!process.env.TEAMS_BOT_ID,
       failed: (
         await db.query(
           "select count(*)::int n from teams_inbox where attempts>=8 and response is not null and retry_at<=now()",
@@ -310,6 +311,7 @@ export function assistantRoutes(app: FastifyInstance, db: Pool) {
         req.user.id,
         ticket ? "ticket:" + ticket : "web:" + (thread ?? req.id),
         input,
+        req.deskId === 1,
       );
     },
   );

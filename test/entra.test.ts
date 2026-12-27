@@ -216,6 +216,12 @@ test("Entra code flow verifies browser binding, PKCE, tenant, membership, nonce 
   );
   assert.equal((await app.inject(attempt)).headers.location, "/#sso-error");
   assert.equal(exchanges, 1);
+  const deskFlow = await app.inject(await start("?desk=2&to=portal"));
+  assert.equal(deskFlow.headers.location, "/?desk=2#portal");
+  assert.equal(
+    (await app.inject("/auth/entra/start?desk=2%2F%2Fexternal")).statusCode,
+    400,
+  );
   const linkedFlow = await start("?to=tickets%2Fnew");
   assert.equal(
     (await app.inject(linkedFlow)).headers.location,

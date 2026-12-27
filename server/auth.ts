@@ -26,7 +26,8 @@ const edit = account
   .extend({ active: z.boolean() })
   .partial()
   .extend({ version: z.number().int().positive() });
-const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+export const digest = (s: string) =>
+  createHash("sha256").update(s).digest("hex");
 function derive(value: string, salt = randomBytes(16).toString("hex")) {
   return new Promise<string>((resolve, reject) =>
     scrypt(
@@ -142,10 +143,43 @@ export function authRoutes(app: FastifyInstance, db: Pool, tenant?: string) {
       [digest(req.cookies.sid || ""), tenant],
     );
     if (!user) fail(401, "Sign in required");
+    await app.desks.identify(req, user);
     const workspace = req.headers["x-workspace-user"];
-    if (workspace !== undefined && workspace !== user.id + ":" + user.role)
+    if (
+      workspace !== undefined &&
+      workspace !==
+        user.id +
+          ":" +
+          req.user.role +
+          (req.deskId === 1 ? "" : ":" + req.deskId)
+    )
       fail(401, "Account changed. Reload this workspace.");
-    req.user = user;
+  });
+  // The body may arrive long after the headers. Recheck both the session
+  // and the workspace authorization before accepting any write.
+  app.addHook("preValidation", async (req) => {
+    if (!req.user || !req.desk || ["GET", "HEAD"].includes(req.method)) return;
+    const ok = await db.query(
+      `select from users u join sessions s on u.id=s.user_id
+      join service_desks d on d.id=$3
+      left join desk_members m on m.desk_id=d.id and m.user_id=u.id
+      left join directory_links l on l.user_id=u.id
+      where u.id=$1 and s.token=$2 and u.active and s.expires>now()
+        and (l.sso is not true or l.tenant=$4)
+        and (case when d.id=1 then u.role else m.role end)=$5
+        and (u.role='admin')=$6 and d.version=$7`,
+      [
+        req.user.id,
+        digest(req.cookies.sid || ""),
+        req.deskId,
+        tenant,
+        req.user.role,
+        req.manage,
+        req.desk.version,
+      ],
+    );
+    if (!ok.rowCount)
+      fail(403, "Workspace access changed. Reload before continuing.");
   });
   app.post(
     "/api/login",
@@ -162,6 +196,14 @@ export function authRoutes(app: FastifyInstance, db: Pool, tenant?: string) {
       );
       if (!(await valid(data.password, record?.password)))
         fail(401, "Invalid credentials");
+      const result = await app.desks.identify(req, {
+        id: record.id,
+        name: record.name,
+        email: record.email,
+        role: record.role,
+        active: record.active,
+        version: record.version,
+      });
       const sid = await issueSession(db, record.id, record.password!);
       reply.setCookie("sid", sid, {
         path: "/",
@@ -172,17 +214,14 @@ export function authRoutes(app: FastifyInstance, db: Pool, tenant?: string) {
         sameSite: "lax",
         maxAge: 43200,
       });
-      return {
-        id: record.id,
-        name: record.name,
-        email: record.email,
-        role: record.role,
-        active: record.active,
-        version: record.version,
-      };
+      return result;
     },
   );
-  app.get("/api/me", async (req) => req.user);
+  app.get("/api/me", async (req) => ({
+    ...req.user,
+    desk: req.desk,
+    manage: req.manage,
+  }));
   app.post("/api/logout", async (req, reply) => {
     await db.query("delete from sessions where token=$1", [
       digest(req.cookies.sid!),
@@ -230,7 +269,7 @@ export function authRoutes(app: FastifyInstance, db: Pool, tenant?: string) {
       })
       .parse(req.query);
     return (
-      await db.query(
+      await req.store.query(
         "select id,name,email from users where (active or ($4 and inventory_person and not $1)) and (not $1 or role<>'requester') and (id=$2 or $3='' or strpos(lower(name||' '||email),lower($3))>0) order by (id=$2) desc,name,id limit 50",
         [agents === "true", pin, q, custody === "true"],
       )
@@ -239,7 +278,7 @@ export function authRoutes(app: FastifyInstance, db: Pool, tenant?: string) {
   app.get("/api/users", async (req) => {
     staff(req);
     return (
-      await db.query(
+      await req.store.query(
         "select " +
           fields +
           `,coalesce(d.sso,false) as sso,inventory_person,inventory_profile,
@@ -247,7 +286,7 @@ export function authRoutes(app: FastifyInstance, db: Pool, tenant?: string) {
             ($1 and users.active and users.role='requester' and users.password is null and d.sso is not true) as can_link
             from users left join directory_links d on d.user_id=users.id
             left join (select l.user_id,sum(l.quantity) filter(where a.kind='Hardware') hardware,sum(l.quantity) filter(where a.kind='License') licenses from allocations l join assets a on a.id=l.asset_id group by l.user_id)c on c.user_id=users.id order by name`,
-        [!!tenant && req.user.role === "admin"],
+        [req.deskId === 1 && !!tenant && req.user.role === "admin"],
       )
     ).rows;
   });

@@ -102,13 +102,27 @@ try {
         "Truncated brand at " + width,
       );
       if (width === 390) {
-        await page.setViewportSize({ width: 320, height: 844 });
-        assert(
-          await brand
-            .locator("span")
-            .evaluate((el) => el.scrollWidth <= el.clientWidth),
-          "Truncated brand at 320px",
-        );
+        for (const narrow of [320, 360]) {
+          await page.setViewportSize({ width: narrow, height: 844 });
+          const label = brand.locator("span");
+          assert(
+            await label.evaluate((el) => el.scrollWidth <= el.clientWidth),
+            "Truncated brand at " + narrow,
+          );
+          const fallback = await page.addStyleTag({
+            content:
+              '.desk-header .brand span { font-family: "DejaVu Sans", sans-serif }',
+          });
+          assert(
+            await label.evaluate(
+              (el) =>
+                el.scrollWidth <= el.clientWidth &&
+                document.documentElement.scrollWidth <= innerWidth,
+            ),
+            "Truncated fallback brand at " + narrow,
+          );
+          await fallback.evaluate((el) => el.parentNode?.removeChild(el));
+        }
         await page.setViewportSize({ width, height: 844 });
       }
       assert.deepEqual(

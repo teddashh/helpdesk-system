@@ -137,6 +137,12 @@
     min-height: 52px;
   }
 }
+@media (max-width: 380px) {
+  .desk-header:has(.home-tabs) {
+    padding-inline: 4px;
+    column-gap: 2px;
+  }
+}
 @media (max-width: 359px) {
   .desk-header:has(.home-tabs) .brand svg {
     display: none;

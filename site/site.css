@@ -468,15 +468,23 @@ footer {
     font-size: clamp(42px, 12.5vw, 62px);
   }
 }
-@media (max-width: 360px) {
+@media (max-width: 390px) {
   nav {
-    gap: 8px;
+    width: calc(100% - 16px);
+    font-size: 13px;
+    white-space: nowrap;
   }
   .brand {
     font-size: 16px;
   }
   #lang {
     padding-inline: 6px;
+  }
+}
+
+@media (max-width: 349px) {
+  .brand svg {
+    display: none;
   }
 }
 

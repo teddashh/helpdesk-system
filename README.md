@@ -211,4 +211,12 @@ npm run test:site
 npm run benchmark
 ```
 
+### v0.4.0 measurements
+
+All 89 tests in `npm run check` passed locally. The Chromium flows above also cover customer intake, staff review of MCP proposals, and handing off an edited request with citations. The Pages test exercises both languages and the offline tour.
+
+On Node.js 24.22.1 and PostgreSQL 17.11, `npm run benchmark` measured 100 requests per route after ten warm-ups. With 10,000 records of each kind, fetching the first 25 tickets took 6.02 ms at p50 and 6.34 ms at p95. The equivalent asset page took 7.18 ms and 7.94 ms.
+
+A separate retrieval comparison used 20 bilingual articles averaging 23,793 characters and five questions per batch. We alternated the two implementations for two warm-ups and ten measured pairs. Skipping passages that could not improve the match reduced the median batch time from 785.15 ms to 482.79 ms. All 60 paired responses, including citation offsets, matched byte for byte. These local figures exclude model and external network latency.
+
 [MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Helpdesk Helper has its own schema and does not run Snipe-IT plugins.

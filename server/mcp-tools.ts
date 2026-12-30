@@ -14,6 +14,7 @@ const current = {
 };
 
 export const searches = {
+  ask_knowledge_base: z.strictObject({ question: text(2000) }),
   search_knowledge_base: z.strictObject({ query: text(160) }),
   search_tickets: z.strictObject({ query: text(160) }),
   get_ticket: z.strictObject({ ticket_id: id }),

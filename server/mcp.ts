@@ -1,3 +1,4 @@
+import { retrieve } from "./retrieval.js";
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyInstance } from "fastify";
@@ -111,6 +112,11 @@ async function invoke(
   if (!key) fail(401, "Invalid or expired MCP key");
   const { tool, input } = call.parse(body);
   const owner = key.owner;
+  if (tool === "ask_knowledge_base") {
+    if (!knowledge) fail(403, "Knowledge disabled");
+    const { question } = searches[tool].parse(input);
+    return retrieve(tx, question, "staff");
+  }
   if (tool === "search_knowledge_base") {
     if (!knowledge) fail(403, "Knowledge disabled");
     const { query } = searches[tool].parse(input);

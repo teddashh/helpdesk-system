@@ -64,6 +64,12 @@ async function main() {
               if (result && result !== changed) refresh(desk.id);
               changed = result;
             }
+            if (renew)
+              await db.query(
+                `delete from mcp_proposals where expires<=now();
+                 delete from mcp_keys where expires<=now();
+                 delete from assistant_turns where created_at<now()-interval '24 hours'`,
+              );
             if (renew && desk.template === "support")
               await db.query(
                 "delete from customer_sessions where expires_at <= now(); delete from customer_links where issued_at < now()-interval '15 minutes'",

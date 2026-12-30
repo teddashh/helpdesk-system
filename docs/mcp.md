@@ -16,9 +16,11 @@ The [official TypeScript SDK](https://github.com/modelcontextprotocol/typescript
 
 ## Scope and review
 
+Use `ask_knowledge_base` with a `question` for local bilingual retrieval. Cite the returned article version and line. If `handoff` is true, offer human help. This read-only tool neither invokes the helpdesk model nor opens a case. The phrase search tool below is for locating an article by its wording.
+
 | Scope                 | Tools                                                                                           | Data and effects                                                                                                                                                                                                                        |
 | --------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Knowledge only        | `search_knowledge_base`                                                                         | Phrase search, up to five published public articles when knowledge is enabled. Each includes its ID, title, version and first 4,000 characters.                                                                                         |
+| Knowledge only        | `ask_knowledge_base`, `search_knowledge_base`                                                                         | Phrase search, up to five published public articles when knowledge is enabled. Each includes its ID, title, version and first 4,000 characters.                                                                                         |
 | Read tickets          | Also `search_tickets`, `get_ticket`                                                             | All tickets in this workspace. Search returns up to 20 matches by number or phrase. Details include opening text, user IDs, revision and ten most recent public messages, each limited to 4,000 characters. No internal notes or files. |
 | Tickets and proposals | Also `propose_create_ticket`, `propose_reply`, `propose_update_ticket`, `propose_assign_ticket` | Requests review for creation, a public reply, status or priority changes, or assignment to an active staff member.                                                                                                                      |
 
@@ -28,7 +30,7 @@ For example, search for a ticket, call `get_ticket`, then give `propose_reply` i
 
 A successful proposal returns `pending_human_approval`. Open **Agent tools** as the key owner in a separately authenticated browser. Verify the requester, text and changes. Select **Reject** or **Approve and apply**. Approval runs the ordinary ticket operation and can send notifications. Public replies can reopen resolved and closed tickets. The ticket history records the approver and proposal ID. Issuance, revocation, proposal and rejection events are recorded in workspace history.
 
-Each proposal is single-use, expires after 15 minutes and is invalidated by intervening ticket activity. Refresh the ticket and propose again if needed. Check pending proposals before retrying a timed-out request. Each owner can have 20 pending proposals per desk. Expired proposals cannot execute. Their stored payloads are cleared on the next proposal, key replacement or revocation. **Revoke key and cancel proposals** stops access and clears the queue. Each workspace allows one key per staff member. Keys last seven days and are independent of browser logout.
+Each proposal is single-use, expires after 15 minutes and is invalidated by intervening ticket activity. Refresh the ticket and propose again if needed. Check pending proposals before retrying a timed-out request. Each owner can have 20 pending proposals per desk. Expired proposals cannot execute. Their stored payloads are cleared on the next hourly cleanup, proposal, key replacement or revocation. **Revoke key and cancel proposals** stops access and clears the queue. Each workspace allows one key per staff member. Keys last seven days and are independent of browser logout.
 
 ## 連接用戶端
 
@@ -46,7 +48,9 @@ MCP 主機透過 stdio 啟動本機程式。反向代理須允許程式 POST 至
 
 ## 權限與審核
 
-- **僅限知識庫** 可用 `search_knowledge_base` 查詢已啟用知識庫中的公開已發布文章。每次最多五篇，每篇最多顯示前 4,000 字元。
+使用 `ask_knowledge_base` 的 `question` 參數進行本機雙語檢索，回覆時附上文章版本與行號。`handoff` 為真時請交由真人協助。此唯讀工具不會呼叫服務台的模型或建立工單。下列文字搜尋工具則適合查找已知字句。
+
+- **僅限知識庫** 可用 `ask_knowledge_base` 查詢依據，也可用 `search_knowledge_base` 查詢已啟用知識庫中的公開已發布文章。每次最多五篇，每篇最多顯示前 4,000 字元。
 - **讀取工單** 另可使用 `search_tickets` 與 `get_ticket`。可搜尋本工作區全部工單，每次最多 20 筆。詳情包含原始說明、使用者 ID、修訂值及最近十則公開回覆，每則最多 4,000 字元。內部備註與檔案不會傳出。
 - **工單與提案** 另提供 `propose_create_ticket`、`propose_reply`、`propose_update_ticket`、`propose_assign_ticket`，分別提議建立工單、公開回覆、更新狀態或優先順序，以及指派客服。
 
@@ -56,4 +60,4 @@ MCP 主機透過 stdio 啟動本機程式。反向代理須允許程式 POST 至
 
 收到 `pending_human_approval` 後，金鑰持有人須另行登入瀏覽器，至「Agent 工具」核對申請人、訊息與變更，再選「拒絕」或「核准並套用」。核准後會執行一般工單流程，可能寄出通知。公開回覆會重新開啟已解決或已關閉的工單。工單歷程記錄核准人與提案 ID。工作區歷程記錄金鑰建立、撤銷、提案及拒絕事件。
 
-每筆提案只能使用一次，15 分鐘後失效。工單有新動態時，請重新讀取後再提案。連線逾時請先查看待審清單。每人每工作區最多 20 筆待審提案。已過期提案無法執行，內容會在下次提案、更換或撤銷金鑰時清除。按「撤銷金鑰並取消提案」可停止存取並清空清單。每人每工作區限一把金鑰，有效期七天，登出瀏覽器後仍然有效。
+每筆提案只能使用一次，15 分鐘後失效。工單有新動態時，請重新讀取後再提案。連線逾時請先查看待審清單。每人每工作區最多 20 筆待審提案。已過期提案無法執行，內容會在每小時清理時、下次提案、更換或撤銷金鑰時清除。按「撤銷金鑰並取消提案」可停止存取並清空清單。每人每工作區限一把金鑰，有效期七天，登出瀏覽器後仍然有效。

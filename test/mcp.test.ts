@@ -37,7 +37,7 @@ test("stdio tools call Fastify over HTTP and require one-use authenticated appro
   await client.connect(transport);
   t.after(() => client.close());
   const list = (await client.listTools()).tools;
-  assert.equal(list.length, 7);
+  assert.equal(list.length, 8);
   assert.ok(!list.some((x) => x.name.includes("approve")));
   const invoke = async (
     name: string,
@@ -69,6 +69,16 @@ test("stdio tools call Fastify over HTTP and require one-use authenticated appro
     articles.map((a: { title: string }) => a.title),
     ["Desk recovery publishedfalse"],
   );
+  const local = await invoke("ask_knowledge_base", { question: "recovery" });
+  assert.equal(local.answer, "Steps");
+  assert.equal(local.sources.length, 1);
+  assert.equal(local.sources[0].version, 1);
+  const declined = await invoke("ask_knowledge_base", {
+    question: "recovery error E77777",
+  });
+  assert.equal(declined.handoff, true);
+  assert.equal(declined.answer, "");
+  assert.equal((await db.query("select * from assistant_turns")).rowCount, 0);
   const create = await invoke("propose_create_ticket", {
     subject: "Printer offline",
     body: "Paper jam",
@@ -225,6 +235,7 @@ test("MCP scope, role, revocation and workspace enforcement", async (t) => {
   await tool(readonly.token, 2, 401);
   await tool(token, 2, 200);
   await tool(token, 2, 403, "search_knowledge_base");
+  await tool(token, 2, 403, "ask_knowledge_base", { question: "recovery" });
   await call("PUT", "desks/2/members", {
     version: next.version,
     email: agent.email,

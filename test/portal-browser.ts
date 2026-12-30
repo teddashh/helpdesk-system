@@ -216,6 +216,71 @@ try {
   await snapshot(admin, "portal-reports");
   await admin.setViewportSize({ width: 390, height: 844 });
   await snapshot(admin, "portal-reports-mobile");
+  await admin.setViewportSize({ width: 1440, height: 900 });
+  await member.evaluate(() => localStorage.setItem("relay.locale", "en"));
+  await member.reload();
+  // Keep a useful source from the first turn when the next question has no answer.
+  await kb.fill("Device setup help");
+  await kb.press("Enter");
+  const answer = member
+    .getByRole("status")
+    .filter({ hasText: "setup appointment" });
+  const citation = await answer
+    .getByRole("link", { name: /Device setup/ })
+    .getAttribute("href");
+  assert.ok(citation);
+  const source = citation.split("&")[0];
+  const question = "Can a technician visit our warehouse on Saturday?";
+  await kb.fill(question);
+  await kb.press("Enter");
+  await member
+    .getByRole("status")
+    .filter({ hasText: "Insufficient evidence" })
+    .waitFor();
+  for (const width of [390, 768, 1440]) {
+    await member.setViewportSize({ width, height: 900 });
+    await snapshot(member, "portal-assistant-" + width);
+  }
+  await member.setViewportSize({ width: 390, height: 900 });
+  await button(member, "Create ticket from questions").click();
+  const draft = member.locator("textarea[name=body]");
+  assert.equal(await draft.inputValue(), "Device setup help\n\n" + question);
+  const subject = "Weekend setup at the warehouse";
+  const edited = question + " We need two laptops ready by noon.";
+  await member.locator("[name=subject]").fill(subject);
+  await draft.fill(edited);
+  await member.getByLabel(/Share handoff reason and source references/).check();
+  await snapshot(member, "portal-handoff-draft-390");
+  await button(member, "Create ticket").click();
+  await member.waitForURL(/#tickets\/\d+$/);
+  const created = (
+    await (await request.get(host + "/api/tickets")).json()
+  ).filter((row: { subject: string }) => row.subject === subject);
+  assert.equal(created.length, 1);
+  assert.equal(created[0].body, edited);
+  await admin.goto(host + "/#tickets/" + created[0].id);
+  await admin.locator(".timeline").getByText(edited, { exact: true }).waitFor();
+  const handoff = admin
+    .locator("aside")
+    .filter({ hasText: "Assistant handoff" });
+  await handoff.getByText("Insufficient evidence", { exact: true }).waitFor();
+  const reference = handoff.getByRole("link", { name: /KB #.* · v1 · Line 1/ });
+  assert.equal(await reference.getAttribute("href"), source);
+  const articlePage = admin.waitForEvent("popup");
+  await reference.click();
+  const article = await articlePage;
+  await article
+    .locator("details[open] .prose")
+    .filter({ hasText: "setup appointment" })
+    .waitFor();
+  await article.close();
+  const reply = "Saturday is confirmed. A technician will arrive at 9 am.";
+  await admin.getByLabel("Public reply", { exact: true }).fill(reply);
+  await snapshot(admin, "portal-handoff-staff-1440");
+  await button(admin, "Send reply").click();
+  await member.locator(".timeline").getByText(reply, { exact: true }).waitFor();
+  await snapshot(member, "portal-handoff-reply-390");
+  await admin.setViewportSize({ width: 390, height: 844 });
   await admin.evaluate(() => {
     sessionStorage.setItem(
       "desk.tabs",
@@ -236,7 +301,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "PASS employee portal, catalog, ticket, rating, equipment approval, receipt, organization, knowledge vote, reporting and CSV",
+    "PASS employee portal, catalog, ticket, rating, equipment approval, receipt, organization, knowledge vote, reporting, CSV and assistant handoff",
   );
 } finally {
   await browser.close();

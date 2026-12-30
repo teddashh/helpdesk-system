@@ -1,19 +1,39 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
+import { audit } from "./auth.js";
+import { sensitive, type Suggestion } from "./retrieval.js";
 import { createTicket } from "./tickets.js";
+
+export const sensitiveNotice =
+  "Contact IT directly. Remove any credentials or sensitive details before submitting a new request. · 請直接聯絡客服，並先移除密碼及敏感資訊再送出新申請。";
 
 export async function offerTicket(
   tx: PoolClient,
   event: string,
   user: number,
   issue: string,
+  result?: Suggestion,
 ) {
   await tx.query("delete from teams_drafts where expires<=now()");
   const {
     rows: [{ token }],
   } = await tx.query(
-    "insert into teams_drafts(event,issue) values($1,$2) returning token",
-    [event, issue],
+    "insert into teams_drafts(event,issue,handoff) values($1,$2,$3) returning token",
+    [
+      event,
+      issue,
+      result
+        ? {
+            intent: result.intent,
+            reason: result.reason,
+            sources: result.sources.map(({ id, version, line }) => ({
+              id,
+              version,
+              line,
+            })),
+          }
+        : null,
+    ],
   );
   const { rows } = await tx.query(
     `select id,tag,name from assets a where kind='Hardware' and
@@ -107,7 +127,7 @@ export async function confirmTicket(
   const {
     rows: [draft],
   } = await tx.query(
-    `select d.issue from teams_drafts d join teams_inbox i on d.event=i.event
+    `select d.issue,d.handoff from teams_drafts d join teams_inbox i on d.event=i.event
       join teams_inbox a on a.event=$2 and a.tenant=i.tenant and a.bot=i.bot
          and a.actor=i.actor and a.conversation=i.conversation and a.external_id=i.external_id
       where d.token=$1 and d.expires>now() for update of d`,
@@ -115,6 +135,11 @@ export async function confirmTicket(
   );
   if (!draft)
     return "Card expired or already submitted. Ask again. · 卡片已失效，請重新提問。";
+  // Also protect cards issued before the sensitive-input check was added.
+  if (sensitive(draft.issue) || sensitive(subject)) {
+    await tx.query("delete from teams_drafts where token=$1", [token]);
+    return sensitiveNotice;
+  }
   if (
     device &&
     !(
@@ -133,6 +158,9 @@ export async function confirmTicket(
     category: "Teams",
     asset_id: device || null,
   });
+  // Only the server-side snapshot bound to this single-use card is trusted.
+  if (draft.handoff)
+    await audit(tx, "ticket", id, user, "Assistant handoff", draft.handoff);
   if (notify === "true")
     await tx.query(
       `insert into teams_subscriptions(tenant,bot,actor,service,conversation,external_id,ticket)

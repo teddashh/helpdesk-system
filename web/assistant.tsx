@@ -134,10 +134,12 @@ export function Assistant({
             value={question}
             disabled={busy}
             aria-label={title}
-            placeholder={t(
-              "Describe a problem or ask a follow-up",
-              "描述問題或繼續追問",
-            )}
+            className="assistant-query"
+            placeholder={
+              turns.length
+                ? t("Ask a follow-up", "繼續追問")
+                : t("Describe the issue", "描述問題")
+            }
             maxLength={2000}
             onChange={(e) => ask(e.target.value)}
             onKeyDown={(e) => {
@@ -177,6 +179,7 @@ export function Assistant({
             </button>
             <button
               type="button"
+              className={result?.handoff ? "primary" : undefined}
               disabled={busy}
               onClick={() => {
                 sessionStorage.setItem(
@@ -198,8 +201,8 @@ export function Assistant({
           </div>
           <small>
             {t(
-              "Review up to 10 questions before sending. Staff receive the handoff reason and source references. Answers stay here.",
-              "送出前可編輯最近 10 次提問。客服會看到轉交原因與來源編號，回答只留在本頁。",
+              "Review up to 10 questions and choose whether to share the reason and references. Answers stay here.",
+              "送出前可編輯最近 10 次提問，並選擇是否分享原因和來源編號。回答只留在本頁。",
             )}
           </small>
           {turns.map(({ input, reply }, i) =>

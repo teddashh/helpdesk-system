@@ -1,10 +1,16 @@
-import { confirmTicket, offerTicket, stopAlerts } from "./team-cards.js";
+import {
+  confirmTicket,
+  offerTicket,
+  sensitiveNotice,
+  stopAlerts,
+} from "./team-cards.js";
 import { admin, audit } from "./auth.js";
 import type { FastifyInstance } from "fastify";
 import { createHash } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
+import { sensitive } from "./retrieval.js";
 import { answer } from "./assistant.js";
 import { transaction, fail } from "./db.js";
 import { appendReply, createTicket } from "./tickets.js";
@@ -104,6 +110,8 @@ async function respond(
   }
   if (!text || /^(help|ticket|reply|開單|回覆|說明)$/i.test(text))
     return commands;
+  // Check the entire activity before truncating for the assistant or offering a card.
+  if (sensitive(text)) return sensitiveNotice;
   if (
     !(await tx.query("select knowledge from service_desks where id=1")).rows[0]
       ?.knowledge
@@ -117,7 +125,8 @@ async function respond(
     "teams:" + conversation,
     text.slice(0, 2000),
   );
-  await offerTicket(tx, event, user, text);
+  if (result.reason === "sensitive") return sensitiveNotice;
+  await offerTicket(tx, event, user, text, result);
   const sources = result.sources
     .map((s) => "KB #" + s.id + " · " + s.title)
     .join("\n");

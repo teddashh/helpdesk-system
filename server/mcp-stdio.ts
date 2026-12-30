@@ -35,6 +35,8 @@ const server = new McpServer(
   },
 );
 const descriptions: Record<keyof typeof definitions, string> = {
+  ask_knowledge_base:
+    "Check evidence for a question locally. Cite returned versions and lines. If handoff is true, offer human help instead of guessing.",
   search_knowledge_base:
     "Find up to five published public articles by phrase. Cite the returned article ID and title.",
   search_tickets:

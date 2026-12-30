@@ -65,15 +65,22 @@ const hanSplitter = new RegExp(
     "|請問|請幫我|我想|如何|怎麼|什麼|無法|不能|需要|可以|問題|幫忙|一下|錯誤|故障|失敗|請|的|我的|嗎)",
   "gu",
 );
-function tokens(input: string) {
-  const words: string[] = [];
-  for (const word of input
+function normalized(input: string) {
+  return input
     .normalize("NFKC")
     .toLowerCase()
     .replace(/wi-fi/g, "wifi")
     .replace(/\b(sign|log)[ -]in\b/g, "login")
-    .replace(/\bset[ -]up\b/g, "setup")
-    .match(/[\p{Script=Han}]+|[\p{Script=Latin}\p{N}]{2,}/gu) ?? []) {
+    .replace(/\bset[ -]up\b/g, "setup");
+}
+function tokens(input: string) {
+  return normalizedTokens(normalized(input));
+}
+function normalizedTokens(input: string) {
+  const words: string[] = [];
+  for (const word of input.match(
+    /[\p{Script=Han}]+|[\p{Script=Latin}\p{N}]{2,}/gu,
+  ) ?? []) {
     if (han.test(word)) {
       for (const part of word.split(hanSplitter)) {
         if (aliases.has(part)) words.push(part);
@@ -131,10 +138,23 @@ function cosineRank(query: Vector, documents: Vector[]) {
 function excerpt(article: Article, query: Vector): Source {
   const { body, title, id, version } = article;
   let start = 0,
-    best = -1;
+    best = 0;
   if (body.length > 2200) {
-    for (let i = 0; i < body.length; i += 750) {
-      const found = vector(tokens(body.slice(i, i + 1500)));
+    // A token or one of its aliases must be present in the normalized text.
+    // Skip expensive tokenization when this upper bound cannot beat the
+    // earliest winning window, preserving ties and raw citation offsets.
+    const terms = [...query].map(([key, count]) => ({
+      forms: aliases.get(key) ?? [key],
+      count,
+    }));
+    const maximum = terms.reduce((sum, term) => sum + term.count, 0);
+    for (let i = 0; i < body.length && best < maximum; i += 750) {
+      const window = normalized(body.slice(i, i + 1500));
+      let upper = 0;
+      for (const { forms, count } of terms)
+        if (forms.some((form) => window.includes(form))) upper += count;
+      if (upper <= best) continue;
+      const found = vector(normalizedTokens(window));
       let score = 0;
       for (const [key, count] of query) if (found.has(key)) score += count;
       if (score > best) {

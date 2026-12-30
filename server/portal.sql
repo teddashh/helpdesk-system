@@ -185,3 +185,6 @@ CREATE TRIGGER teams_public_reply AFTER INSERT ON messages FOR EACH ROW
 
 -- Internal publication never implies external customer access.
 ALTER TABLE portal_catalog ADD COLUMN IF NOT EXISTS external boolean NOT NULL DEFAULT false CHECK (NOT external OR published);
+
+-- Server-side metadata for confirmed Teams assistant handoffs. Existing cards stay usable.
+ALTER TABLE teams_drafts ADD COLUMN IF NOT EXISTS handoff jsonb;

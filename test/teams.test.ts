@@ -128,6 +128,18 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
   const items = await call("GET", "tickets");
   assert.equal(items.length, 1);
   assert.equal(items[0].requester_id, user.id);
+  assert.equal(
+    await send(
+      "VPN setup " + "x".repeat(2200) + " password: private-value",
+      "sensitive",
+    ),
+    200,
+  );
+  assert.match(messages.at(-1)!, /Contact IT directly/);
+  assert.doesNotMatch(JSON.stringify(messages), /private-value/);
+  assert.equal(cards.length, 0);
+  assert.equal((await db.query("select from teams_drafts")).rowCount, 0);
+  assert.equal((await db.query("select from assistant_turns")).rowCount, 0);
   assert.equal(await send("VPN setup", "2"), 200);
   assert.match(messages.at(-1)!, /Use the VPN client/);
   assert.equal(await send("reply #" + items[0].id + " from phone", "3"), 200);
@@ -159,6 +171,7 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
   const value = {
     ...card.actions[0].data,
     subject: "My VPN issue",
+    handoff: { reason: "spoofed", sources: [{ id: 999 }] },
     device: String(device.id),
     notify: "true",
   };
@@ -200,6 +213,30 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
   );
   assert.equal(ticket.asset_id, device.id);
   assert.equal(ticket.body, "VPN setup");
+  const handoffs = (
+    await db.query(
+      "select entity_id,actor,data from history where action='Assistant handoff'",
+    )
+  ).rows;
+  assert.deepEqual(handoffs, [
+    {
+      entity_id: ticket.id,
+      actor: user.id,
+      data: {
+        intent: "question",
+        reason: "supported",
+        sources: [{ id: 1, version: 1, line: 1 }],
+      },
+    },
+  ]);
+  const detail = await call("GET", "tickets/" + ticket.id);
+  assert.deepEqual(
+    detail.history.find(
+      (h: { action: string }) => h.action === "Assistant handoff",
+    )?.data,
+    handoffs[0].data,
+  );
+  assert.doesNotMatch(JSON.stringify(card), /handoff|supported|sources/);
   const sendReply = (body: string, internal = false) =>
     call("POST", "tickets/" + ticket.id + "/messages", { body, internal });
   const opt = { id, tenant, secret: "simulated", loopback: origin };
@@ -256,7 +293,29 @@ test("signed personal Teams activity, retries, source, custody and requester-onl
   assert.equal(await send("", "late-confirm", { value: expired }), 200);
   assert.match(messages.at(-1)!, /Card expired/);
   assert.equal((await call("GET", "tickets")).length, 3);
+  assert.equal(await send("VPN error X999", "unmatched"), 200);
+  assert.equal(
+    await send("", "unmatched-confirm", {
+      value: { ...cards.at(-1)!.actions[0].data, subject: "Review incident" },
+    }),
+    200,
+  );
+  assert.deepEqual(
+    (
+      await db.query(
+        "select data from history where action='Assistant handoff' order by id desc limit 1",
+      )
+    ).rows[0].data,
+    { intent: "incident", reason: "weak_evidence", sources: [] },
+  );
   await db.query("update service_desks set knowledge=false where id=1");
+  const cardCount = cards.length;
+  assert.equal(
+    await send("我的密碼是private-value", "disabled-sensitive"),
+    200,
+  );
+  assert.equal(cards.length, cardCount);
+  assert.match(messages.at(-1)!, /Contact IT directly/);
   assert.equal(await send("VPN setup", "disabled"), 200);
   assert.doesNotMatch(messages.at(-1)!, /VPN client|KB #/);
   assert.match(messages.at(-1)!, /ticket <issue>/);

@@ -196,3 +196,24 @@ test("identical article IDs resolve against the active desk", async (t) => {
     ["First desk", "Second desk", "First desk", "Second desk"],
   );
 });
+
+test("long excerpts preserve the earliest full alias match and original Unicode offsets", async (t) => {
+  const { db } = await desk(t);
+  const filler = "📌 Review the guide before continuing.\n".repeat(95);
+  const body =
+    "Password policy.\n" +
+    filler +
+    "請重設密碼。 First match.\n" +
+    filler +
+    "Password reset. Later match.";
+  await db.query(
+    "insert into articles(title,body) values ('Password reset',$1)",
+    [body],
+  );
+  const result = await retrieve(db, "password reset", "staff");
+  const source = result.sources[0];
+  assert.match(result.answer, /First match/);
+  assert.doesNotMatch(result.answer, /Later match/);
+  assert.equal(result.answer, body.slice(source.start, source.end));
+  assert.equal(source.line, body.slice(0, source.start).split("\n").length);
+});

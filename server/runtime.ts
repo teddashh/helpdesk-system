@@ -67,6 +67,13 @@ export async function attachRuntime(app: FastifyInstance, db: Pool) {
       !["/api/login", "/api/logout", "/api/password"].includes(req.url)
     ) {
       const path = req.routeOptions.url ?? "";
+      // Do not refresh every open queue for queries from a single user.
+      if (
+        path === "/api/assistant" ||
+        (path === "/mcp/:id/tools" &&
+          !String((req.body as { tool: string }).tool).startsWith("propose_"))
+      )
+        return;
       if (
         path.startsWith("/support/") &&
         !path.includes("/tickets") &&

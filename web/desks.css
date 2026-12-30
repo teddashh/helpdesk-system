@@ -9,15 +9,15 @@
 }
 .space-switch {
   display: grid;
+  flex: none;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
-  padding: 8px;
+  padding: 8px 6px;
   text-align: left;
   border-color: var(--border);
   margin-bottom: 10px;
 }
-.space-switch strong,
 .space-switch small {
   display: block;
   overflow: hidden;
@@ -25,6 +25,12 @@
   white-space: nowrap;
 }
 .space-switch strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
   font-size: 14px;
 }
 .space-switch svg:first-child {

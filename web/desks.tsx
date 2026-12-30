@@ -129,7 +129,7 @@ export function DeskSwitcher({ user }: { user: SessionUser }) {
         <Layers />
         <span>
           <small>{t("Workspace", "工作區")}</small>
-          <strong>{user.desk.name}</strong>
+          <strong title={user.desk.name}>{user.desk.name}</strong>
         </span>
         <ChevronsUpDown />
       </button>

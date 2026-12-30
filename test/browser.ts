@@ -161,6 +161,22 @@ try {
           .evaluate((el) => el.scrollWidth <= el.clientWidth),
         "Truncated workspace at " + width,
       );
+      // Wider fallback fonts must still show the full default name.
+      const wide = await page.addStyleTag({
+        content:
+          ".space-switch strong { font-size: 17px; letter-spacing: 1px }",
+      });
+      assert(
+        await rail
+          .locator(".space-switch strong")
+          .evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth &&
+              el.scrollHeight <= el.clientHeight,
+          ),
+        "Clipped workspace with wide text at " + width,
+      );
+      await wide.evaluate((el) => el.parentNode?.removeChild(el));
       for (const path of [
         "inbox",
         "portal",

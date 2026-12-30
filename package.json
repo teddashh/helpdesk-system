@@ -1,7 +1,7 @@
 {
-  "name": "helpdesk-system",
+  "name": "helpdesk-helper",
   "version": "0.4.2",
-  "description": "",
+  "description": "Helpdesk Helper — self-hosted service desk that binds tickets to IT assets: knowledge-base answers with citations, MCP agent tools with human review, Snipe-IT migration with reconciliation.",
   "directories": {
     "test": "test"
   },

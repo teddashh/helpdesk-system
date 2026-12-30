@@ -88,6 +88,23 @@ try {
     });
     const result = await page.goto(live || server!.resolvedUrls!.local[0]);
     assert.equal(result?.status(), 200);
+    const meta = (key: string) =>
+      page
+        .locator(
+          `meta[${key.startsWith("og:") ? "property" : "name"}="${key}"]`,
+        )
+        .getAttribute("content");
+    assert.equal(await meta("og:site_name"), "Helpdesk Helper");
+    assert.equal(await meta("og:title"), await page.title());
+    assert.match((await meta("description")) ?? "", /^Helpdesk Helper\b/);
+    assert.equal(await meta("og:description"), await meta("description"));
+    const home = "https://teddashh.github.io/helpdesk-system/";
+    assert.equal(
+      await page.locator('link[rel="canonical"]').getAttribute("href"),
+      home,
+    );
+    assert.equal(await meta("og:url"), home);
+    assert.equal(await meta("og:image"), home + "conversation-en.png");
     const version = "v0.4.2";
     assert.equal(
       await page.locator("footer a").getAttribute("href"),

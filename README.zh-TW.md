@@ -41,12 +41,12 @@ Helpdesk Helper 是支援繁體中文與英文的自架服務台。總務可收�
 
 **升級提醒**。備份資料庫後再升級。舊版匯入指令已改為先預演再附上該次指紋，請參閱[遷移指南](docs/migration.md)。若來源、目標或領用關係不一致，系統會阻擋套用。
 
-## 三步啟動 v0.4.0
+## 三步啟動 v0.4.1
 
 1. 在 Linux 或 macOS 安裝 Git、OpenSSL、Docker 和 Docker Compose。
 
    ```sh
-   git clone --branch v0.4.0 https://github.com/teddashh/helpdesk-system.git
+   git clone --branch v0.4.1 https://github.com/teddashh/helpdesk-system.git
    cd helpdesk-system
    ```
 

@@ -88,7 +88,7 @@ try {
     });
     const result = await page.goto(live || server!.resolvedUrls!.local[0]);
     assert.equal(result?.status(), 200);
-    const version = "v0.4.0";
+    const version = "v0.4.1";
     assert.equal(
       await page.locator("footer a").getAttribute("href"),
       "https://github.com/teddashh/helpdesk-system/releases/tag/" + version,

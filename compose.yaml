@@ -8,7 +8,8 @@ services:
       POSTGRES_DB: helpdesk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./scripts/setup.sh}
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "helpdesk", "-d", "helpdesk"]
+      # The temporary server during first initialization listens on a Unix socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "helpdesk", "-d", "helpdesk"]
       interval: 4s
       retries: 20
   redis:
@@ -21,7 +22,7 @@ services:
   app:
     restart: unless-stopped
     build: .
-    image: relaydesk-core:0.4.1
+    image: relaydesk-core:0.4.2
     init: true
     ports: ["127.0.0.1:${APP_PORT:-3410}:3410"]
     depends_on:

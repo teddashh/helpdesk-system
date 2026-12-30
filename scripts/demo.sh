@@ -19,7 +19,7 @@ if [ ! -f "$dir/project" ]; then
 fi
 project=$(cat "$dir/project")
 printf '%s\n' "$project" | grep -Eq '^helpdesk-demo-[a-f0-9]{16}$' || exit 1
-image="$project:0.4.1"
+image="$project:0.4.2"
 # Make per-user CLI plugins visible without loading Docker credentials or contexts.
 mkdir -p "$dir/.docker/cli-plugins"
 for plugin in docker-compose docker-buildx; do

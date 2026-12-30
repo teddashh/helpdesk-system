@@ -43,12 +43,12 @@ For a [single unassigned hardware pilot](docs/migration.md#single-hardware-pilot
 
 **Upgrade note.** Back up the database first. The [Snipe-IT importer](docs/migration.md) now requires a reviewed preview fingerprint on apply. Changed source data, target drift and unresolved reconciliation differences block the import.
 
-## Start v0.4.1 with Docker Compose
+## Start v0.4.2 with Docker Compose
 
 1. Install Git, OpenSSL, Docker and Docker Compose. Check out the release on Linux or macOS.
 
    ```sh
-   git clone --branch v0.4.1 https://github.com/teddashh/helpdesk-system.git
+   git clone --branch v0.4.2 https://github.com/teddashh/helpdesk-system.git
    cd helpdesk-system
    ```
 

@@ -21,7 +21,7 @@ export async function transaction<T>(
 const readSchema = (file: string) =>
   readFile(new URL("./" + file + ".sql", import.meta.url), "utf8");
 export async function installSchema(tx: PoolClient) {
-  for (const file of ["schema", "policy", "inventory", "portal"])
+  for (const file of ["schema", "policy", "inventory", "portal", "mcp"])
     await tx.query(await readSchema(file));
 }
 export async function migrate(db: Pool) {

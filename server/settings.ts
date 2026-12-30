@@ -14,6 +14,7 @@ const article = z.strictObject({
   title: z.string().trim().min(1).max(240),
   body: z.string().trim().min(1).max(40000),
   internal: z.boolean(),
+  external: z.boolean().default(false),
   category: z.string().trim().min(1).max(100).default("General"),
   stage: z.enum(["draft", "published", "archived"]).default("published"),
 });
@@ -62,7 +63,7 @@ export function settingsRoutes(app: FastifyInstance, db: Pool) {
     if (manage) await allow(db, req, "knowledge");
     return (
       await db.query(
-        `select a.id,a.title,a.body,a.internal,a.category,a.stage,a.version,a.created_at,a.updated_at,
+        `select a.id,a.external,a.title,a.body,a.internal,a.category,a.stage,a.version,a.created_at,a.updated_at,
  count(v.user_id)::int votes,count(*) filter(where v.helpful)::int positive,
  bool_or(v.helpful) filter(where v.user_id=$3) helpful
  from articles a left join article_votes v on a.id=v.article_id
@@ -122,6 +123,19 @@ export function settingsRoutes(app: FastifyInstance, db: Pool) {
                 : article
                     .extend({ version: z.number().int().positive() })
                     .parse(req.body);
+            if (item.external) {
+              admin(req);
+              if (
+                req.deskId === 1 ||
+                req.desk.template !== "support" ||
+                item.internal ||
+                item.stage !== "published"
+              )
+                fail(
+                  400,
+                  "Only published customer support articles visible to requesters can be shared.",
+                );
+            }
             const args = [
               item.title,
               item.body,
@@ -129,6 +143,7 @@ export function settingsRoutes(app: FastifyInstance, db: Pool) {
               item.category,
               item.stage,
               req.user.id,
+              item.external,
             ];
             if ("version" in item) {
               const current = await tx.query(
@@ -142,12 +157,12 @@ export function settingsRoutes(app: FastifyInstance, db: Pool) {
                 [idParam(req)],
               );
               result = await tx.query(
-                "update articles set title=$1,body=$2,internal=$3,category=$4,stage=$5,editor=$6,updated_at=now(),version=version+1 where id=$7 returning id,version",
+                "update articles set title=$1,body=$2,internal=$3,category=$4,stage=$5,editor=$6,external=$7,updated_at=now(),version=version+1 where id=$8 returning id,version,external",
                 [...args, idParam(req)],
               );
             } else
               result = await tx.query(
-                "insert into articles(title,body,internal,category,stage,editor) values($1,$2,$3,$4,$5,$6) returning id,version",
+                "insert into articles(title,body,internal,category,stage,editor,external) values($1,$2,$3,$4,$5,$6,$7) returning id,version,external",
                 args,
               );
           }

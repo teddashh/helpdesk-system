@@ -160,6 +160,44 @@ test("customer email links are scoped and single use; the portal only serves own
     role: "admin",
     version: 1,
   });
+  const guide = {
+    title: "Returns",
+    body: "Use the prepaid label.",
+    internal: false,
+  };
+  const publish = (data: object, id?: number) =>
+    app.inject({
+      url: "/d/2/api/articles" + (id ? "/" + id : ""),
+      method: id ? "PUT" : "POST",
+      cookies: { sid: manager.sid },
+      payload: { ...guide, ...data },
+    });
+  const find = () => post("/assistant", { question: "Returns" }, a);
+  assert.equal(
+    (await post("/assistant", { question: "Returns" })).statusCode,
+    401,
+  );
+  assert.equal(
+    (await publish({ internal: true, external: true })).statusCode,
+    400,
+  );
+  assert.equal(
+    (await publish({ external: true, stage: "draft" })).statusCode,
+    400,
+  );
+  const article = (await publish({})).json();
+  assert.equal((await find()).json().sources.length, 0);
+  assert.equal(
+    (await publish({ external: true, version: 1 }, article.id)).statusCode,
+    200,
+  );
+  assert.equal((await find()).json().answer, guide.body);
+  assert.equal((await publish({ version: 2 }, article.id)).statusCode, 200);
+  assert.equal((await find()).json().sources.length, 0);
+  assert.equal(
+    (await scoped.query("select * from assistant_turns")).rowCount,
+    0,
+  );
   const save = (published: boolean, version: number) =>
     app.inject({
       url: "/d/2/api/portal/catalog/2",

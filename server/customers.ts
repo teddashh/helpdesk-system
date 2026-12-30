@@ -1,3 +1,4 @@
+import { retrieve } from "./retrieval.js";
 import { submitForm } from "./catalog.js";
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -50,7 +51,7 @@ export function customerRoutes(app: FastifyInstance) {
     return { ...d, mail: d.mail, origin, id };
   }
   async function customer(req: FastifyRequest) {
-    const { db, name } = await workspace(req);
+    const { db, name, knowledge } = await workspace(req);
     const token = req.headers.authorization?.match(
       /^Bearer ([A-Za-z0-9_-]{43})$/,
     )?.[1];
@@ -63,7 +64,7 @@ export function customerRoutes(app: FastifyInstance) {
       )
     ).rows[0];
     if (!user) fail(401, "Sign in required");
-    return { db, name, id: user.id, hash };
+    return { db, name, knowledge, id: user.id, hash };
   }
   app.addHook("onRequest", async (req, res) => {
     if (!req.routeOptions.url?.startsWith("/support/")) return;
@@ -77,8 +78,8 @@ export function customerRoutes(app: FastifyInstance) {
       fail(403, "Unexpected origin");
   });
   app.get(base, limit(60), async (req) => {
-    const { name, prefix } = await workspace(req);
-    return { name, prefix };
+    const { name, prefix, knowledge } = await workspace(req);
+    return { name, prefix, knowledge };
   });
   app.post(base + "/access", limit(8), async (req) => {
     const { email } = address.parse(req.body);
@@ -150,6 +151,17 @@ export function customerRoutes(app: FastifyInstance) {
     const { db, hash } = await customer(req);
     await db.query("delete from customer_sessions where digest=$1", [hash]);
     return { ok: true };
+  });
+  app.post(base + "/assistant", limit(20), async (req) => {
+    const { db, knowledge } = await customer(req);
+    if (!knowledge) fail(404, "Knowledge unavailable");
+    const { question } = z
+      .strictObject({
+        question: z.string().trim().min(1).max(2000),
+      })
+      .parse(req.body);
+    // Customer questions never enter employee chat history or a model provider.
+    return retrieve(db, question, "external");
   });
   app.get(base + "/forms", limit(60), async (req) => {
     const { db } = await customer(req);

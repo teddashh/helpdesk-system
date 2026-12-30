@@ -126,7 +126,7 @@ for (const button of document.querySelectorAll("[data-preview]")) {
 }
 window.addEventListener("resize", () => select(current()));
 for (const item of document.querySelectorAll("[data-zh]"))
-  item.dataset.en = item.textContent;
+  item.dataset.en = item.textContent.trim().replace(/\s+/g, " ");
 const picker = find("#workspace");
 const catalog = () => window.deskTemplates[document.documentElement.lang];
 function element(tag, text) {
@@ -195,6 +195,7 @@ function language() {
   );
   find("#next").setAttribute("aria-label", zh ? "下一張" : "Next screen");
   rail.setAttribute("aria-label", zh ? "產品導覽" : "Product tour");
+  renderDemo();
   select(current());
 }
 find("#lang").onclick = () => {
@@ -213,4 +214,134 @@ find("#copy").onclick = async () => {
     find("#copy").textContent = zh ? "請手動複製" : "Select & copy";
   }
 };
+
+// The demo uses a single synthetic article. Keep all user edits in this tab.
+const panels = [...document.querySelectorAll(".demo-step")];
+const question = find("#question");
+const subject = find("#subject");
+const note = find("#note");
+const asset = find("#asset");
+const reply = find("#reply");
+const examples = {
+  wifi: [
+    "Wi-Fi keeps dropping in the Cedar meeting room. What should I check?",
+    "我在杉木會議室使用 Wi-Fi 時一直斷線，該檢查什麼？",
+  ],
+  dock: [
+    "My monitor flickers when I connect my laptop to the dock.",
+    "筆電接上擴充座後，外接螢幕不斷閃爍。",
+  ],
+};
+const localize = (en, tw) => (zh ? tw : en);
+let example = "wifi";
+let match;
+const edited = new Set();
+
+function renderDemo() {
+  if (!edited.has(question)) question.value = localize(...examples[example]);
+  if (!edited.has(subject)) {
+    subject.value = edited.has(question)
+      ? question.value.trim().slice(0, 120)
+      : example === "wifi"
+        ? localize("Wi-Fi drops in Cedar", "杉木會議室 Wi-Fi 斷線")
+        : localize("Monitor flickers when docked", "使用擴充座時螢幕閃爍");
+  }
+  if (!edited.has(reply)) {
+    reply.value = match
+      ? localize(
+          "Hi Kai, could you confirm you’re on the Staff network and tell me when the connection last dropped? I’ll check the room’s access point.",
+          "Kai 您好，請確認是否連上 Staff 網路，並告訴我最近一次斷線的時間。我會檢查會議室的無線基地台。",
+        )
+      : localize(
+          "Hi Kai, I’m following up on your request. Could you tell me when this started and what you’ve tried so far?",
+          "Kai 您好，我已接手這張工單。請問問題從什麼時候開始？您試過哪些處理方式？",
+        );
+  }
+  find("#search").disabled = !question.value.trim();
+  find("#handoff").disabled = !subject.value.trim();
+  find("#approve").disabled = !reply.value.trim();
+  find("#pending").hidden = match !== undefined;
+  find("#pending").textContent = edited.has(question)
+    ? localize(
+        "Search again to check for a source before drafting your ticket.",
+        "問題已變更，請重新搜尋，核對引用來源後再開單。",
+      )
+    : localize(
+        "Search the sample library for a cited answer. Try both examples to see when an agent needs to step in.",
+        "搜尋範例知識庫並查看引用來源。試試兩個案例，看看什麼情況需要轉交客服。",
+      );
+  find("#evidence").hidden = match !== true;
+  find("#no-match").hidden = match !== false;
+  find("#draft").hidden = match === undefined;
+  find("#search").classList.toggle("cta", match === undefined);
+  find("#original").textContent = question.value;
+  find("#review-source").textContent = match
+    ? find("#evidence .citation p").textContent
+    : localize(
+        "Ask for more details before suggesting a fix.",
+        "請先詢問詳細情況，再提供處理建議。",
+      );
+  const values = {
+    ".ticket-heading": subject.value.trim(),
+    ".source-status": match
+      ? find("#evidence strong").textContent
+      : find("#no-match h3").textContent,
+    ".ticket-body": [question.value.trim(), note.value.trim()]
+      .filter(Boolean)
+      .join("\n\n"),
+    ".linked-asset":
+      (asset.value ? localize("Linked device · ", "關聯設備 · ") : "") +
+      asset.selectedOptions[0].textContent,
+    "#posted-reply": reply.value.trim(),
+  };
+  for (const [selector, value] of Object.entries(values))
+    for (const node of document.querySelectorAll(selector))
+      node.textContent = value;
+}
+function showPanel(id, focus = true) {
+  const panel = find("#" + id);
+  panels.forEach((node, index) => {
+    node.hidden = node !== panel;
+    const step = find("#progress").children[index];
+    if (node === panel) step.setAttribute("aria-current", "step");
+    else step.removeAttribute("aria-current");
+  });
+  renderDemo();
+  if (focus) {
+    panel.querySelector("h3").focus({ preventScroll: true });
+    find(".demo-frame").scrollIntoView({ block: "start" });
+  }
+}
+function selectExample(name, focus = true) {
+  example = name;
+  match = undefined;
+  edited.clear();
+  note.value = "";
+  asset.selectedIndex = name === "wifi" ? 0 : 1;
+  showPanel("ask", focus);
+}
+
+find("#wifi").onclick = () => selectExample("wifi");
+find("#dock").onclick = () => selectExample("dock");
+find("#reset").onclick = () => selectExample("wifi");
+find("#retry").onclick = () => selectExample(match ? "dock" : "wifi");
+for (const field of [question, subject, reply])
+  field.oninput = () => {
+    edited.add(field);
+    if (field === question) match = undefined;
+    renderDemo();
+  };
+find("#search").onclick = () => {
+  const query = question.value;
+  match =
+    /\bwi[-‑ ]?fi\b|無線網路|wireless/i.test(query) &&
+    /\b(room|meeting|conference|cedar)\b|會議室/i.test(query);
+  renderDemo();
+  find("#draft").scrollIntoView({ block: "nearest" });
+};
+find("#draft").onclick = () => showPanel("ticket");
+find("#back").onclick = () => showPanel("ask");
+find("#handoff").onclick = () => showPanel("review");
+find("#approve").onclick = () => showPanel("posted");
+selectExample("wifi", false);
 language();

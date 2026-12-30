@@ -1,3 +1,4 @@
+import { Assistant } from "./assistant.js";
 import { Feedback } from "./portalFeedback.js";
 import { inventoryEnabled, knowledgeEnabled } from "./scope.js";
 import { Directory } from "./portalDirectory.js";
@@ -142,6 +143,7 @@ export function Portal() {
           {t("Report a problem", "回報問題")}
         </a>
       </Heading>
+      {tab === "catalog" && knowledgeEnabled() && <Assistant />}
       {notice}
       {value && (
         <>

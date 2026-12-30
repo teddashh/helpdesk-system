@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createServer } from "node:net";
+import { createServer, createConnection } from "node:net";
 import { test } from "node:test";
 import { Pool } from "pg";
 
@@ -133,7 +133,14 @@ test("the built server preserves the winning edit, session and exact upload acro
   );
   assert.deepEqual(outcomes.map((r) => r.status).sort(), [200, 409]);
   const winner = outcomes.find((r) => r.status === 200)!.priority;
+  // A browser may preconnect a replacement socket after cancelling SSE.
+  // Keep it idle throughout shutdown and verify it cannot hold the process open.
+  const idle = createConnection(Number(new URL(root).port), "127.0.0.1");
+  await once(idle, "connect");
+  const disconnected = once(idle, "close");
+  assert.equal((await request("me")).status, 200);
   await stop();
+  await disconnected;
   assert.deepEqual(
     (await db.query("select priority,version from " + schema + ".tickets"))
       .rows,

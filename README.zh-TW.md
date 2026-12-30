@@ -4,9 +4,22 @@
 
 Helpdesk Helper 是支援繁體中文與英文的自架服務台。總務可收集報修地點，人資可處理福利諮詢，客服可追蹤退貨。IT 仍可從領用的筆電開單，並在設備履歷找到對話。
 
-## 服務工作區 · 開發版預覽
+## 從提問到真人接手
 
-目前的原始碼支援在既有站台新增工作區。如要試用，請在含有 `server/templates.ts` 的開發版目錄執行 `./scripts/setup.sh`。下方 [v0.3.0 正式版](https://github.com/teddashh/helpdesk-system/releases/tag/v0.3.0) 提供原有的 IT 服務台。
+[試用瀏覽器互動示範](https://teddashh.github.io/helpdesk-system/#demo)，查看引用依據、編輯工單、交給客服，再切換到客服端回覆。示範使用瀏覽器內的虛構資料，可隨時重設，不需要帳號或模型金鑰。
+
+若要試用真實後端，請在專案目錄執行 `./scripts/demo.sh`，用獨立瀏覽器設定檔開啟[本機示範站](http://127.0.0.1:3411)。依照 [VPN 範例](docs/demo.md#本機示範)，從 Kai 的筆電追蹤到 Jo 的回覆。示範使用獨立資料庫及隨機產生的帳密。正式空白安裝請使用 `./scripts/setup.sh`。
+
+## 知識檢索、Agent 與人工審核
+
+1. **開單前先查詢。** 在「服務入口」或「知識庫」輸入「VPN 設定」，核對文章版本及行號。遇到未知錯誤碼、要求轉真人或證據不足時，可直接轉交客服。助理會建議「故障」、「服務申請」或「諮詢」分類，開單時可修改。
+2. **自行決定轉交內容。** 按「將提問轉成工單」，編輯說明、選取設備，自行決定是否附上轉交原因與來源編號。重送同一段已關聯的對話只會取得原工單。客服可在案件內查看交接資訊，建議回覆需經人工送出。
+3. **讓外部客戶查閱指定指南。** 額外的客服工作區須由管理員逐版勾選分享已發布且不限客服人員閱讀的文章。客戶登入後可在開單前用問題查詢指南。此流程只用本地檢索。文章編輯後會停止對外分享，管理員可重新授權。
+4. **連接獲准的 Agent。** 以客服身分開啟「Agent 工具」，建立限單一工作區、有效七天的知識庫金鑰。讀取工單和提出變更須另行授權。開單、回覆、指派或更新皆由真人在瀏覽器核對內容後執行。提案過期或工單已變動時須重新提出。詳見 [MCP 設定與權限](docs/mcp.md#連接用戶端)。
+
+本機以 PostgreSQL 全文和中文字元索引找出文章，結合中英詞彙、稀疏 TF-IDF 向量餘弦排序與倒數排名融合（RRF），再獨立判斷證據是否足夠。選用的模型僅供主要工作區使用，受額度與來源檢查限制。回答仍可能出錯，請核對原文。將核准設定存入 `.env` 後執行 `docker compose up -d --wait app` 即可啟用。留空則維持本機檢索。
+
+## 服務工作區
 
 新安裝可直接套用範本，讓主要工作區服務單一部門。機密案件請另設工作區並逐一授權。若要讓外部客戶填寫退換貨等指定表單，請另建客服工作區，在「服務入口」逐份啟用對外顯示。
 
@@ -18,7 +31,7 @@ Helpdesk Helper 是支援繁體中文與英文的自架服務台。總務可收�
 
 ![建立人資工作區及預覽可編輯的申請表單](site/workspaces-zh-TW.png)
 
-## v0.3.0 · 多人通報同一故障時，保留各自的工單對話
+## 多人通報同一故障時，保留各自的工單對話
 
 勾選多位員工的工單，按「重大事件」建立或連結事件。從任一已連結工單的「協作」記錄影響、根本原因與暫時解法，這些筆記只有客服可見。需要對外更新時，勾選公開進度，核對工單編號後分別傳送回覆。解決事件會保留各張工單的狀態。每個事件最多連結 100 張處理中的非匯入工單，同一張工單一次只能加入一個進行中的事件。
 
@@ -28,12 +41,12 @@ Helpdesk Helper 是支援繁體中文與英文的自架服務台。總務可收�
 
 **升級提醒**。備份資料庫後再升級。舊版匯入指令已改為先預演再附上該次指紋，請參閱[遷移指南](docs/migration.md)。若來源、目標或領用關係不一致，系統會阻擋套用。
 
-## 三步啟動 v0.3.0
+## 三步啟動 v0.4.0
 
 1. 在 Linux 或 macOS 安裝 Git、OpenSSL、Docker 和 Docker Compose。
 
    ```sh
-   git clone --branch v0.3.0 https://github.com/teddashh/helpdesk-system.git
+   git clone --branch v0.4.0 https://github.com/teddashh/helpdesk-system.git
    cd helpdesk-system
    ```
 
@@ -114,14 +127,16 @@ flowchart LR
   API <--> DB[(PostgreSQL 工單與資產)]
   Relay[已驗證寄件者的郵件轉送器] --> API
   Teams -->|Bot Connector| API
-  API --> KB[Published articles] --> Model[Optional model]
+  MCP[Agent · stdio] -->|Scoped tools| API
+  API --> Review[Human approval] --> DB
+  API --> KB[Hybrid retrieval] --> Gate[Evidence check] --> Model[Optional model]
   API <--> Redis
   API -->|即時通知| UI
   DB --> Mail[郵件佇列] --> SMTP
   Source[唯讀 MySQL 副本] --> CLI[匯入工具] --> DB
 ```
 
-PostgreSQL 保存帳號、對話、附件、資產及稽核紀錄。開發版由主要工作區管理成員帳號，新增的工作區各自以獨立 schema 儲存案件與角色。Redis 只廣播重新整理訊號。每個組織應獨立部署。多人同時編輯時，過期版本會收到 HTTP 409，請重新開啟再修改。
+PostgreSQL 保存帳號、對話、附件、資產及稽核紀錄。由主要工作區管理成員帳號，新增的工作區各自以獨立 schema 儲存案件與角色。Redis 只廣播重新整理訊號。每個組織應獨立部署。多人同時編輯時，過期版本會收到 HTTP 409，請重新開啟再修改。
 
 - [設定範本](.env.example) 的 `APP_PORT` 預設為 3410。對外提供服務時，請使用 HTTPS 反向代理，將不含結尾斜線的網址填入 `PUBLIC_URL`，保留 Host 並關閉 `/api/events` 的回應緩衝。
 - 新增的工作區使用[各自的收信端點](docs/workspaces.md)，須提供 `X-Verified-Recipient`。
@@ -131,7 +146,7 @@ PostgreSQL 保存帳號、對話、附件、資產及稽核紀錄。開發版由
 - [單筆硬體試匯](docs/migration.md#單筆硬體試匯)使用離線資料，先預覽再以摘要套用，資料庫限制一筆，保留舊資料。
 - 先備份，再依[遷移指南](docs/migration.md)對資料庫副本執行預演。僅匯入程序需要 `SNIPE_MYSQL_URL`、`SNIPE_PREFIX` 和 `SNIPE_CUSTOM_FIELDS`。來源密碼、密鑰及檔案不會自動搬移。系統使用獨立資料模型，無法直接執行 Snipe-IT 外掛。
 
-登入後在同源瀏覽器執行下列程式會在主要工作區建立一張真實工單。開發版如需指定工作區 2，請改用 `/d/2/api/tickets`。
+登入後在同源瀏覽器執行下列程式會在主要工作區建立一張真實工單。如需指定工作區 2，請改用 `/d/2/api/tickets`。
 
 ```js
 const response = await fetch('/api/tickets', {
@@ -145,17 +160,5 @@ console.log(response.status, await response.json())
 ## 實測與備份
 
 [開發與備份指令](README.md#verification)使用獨立測試資料庫。備份檔應存放於版本庫外的加密儲存空間，並在獨立資料庫試還原。
-
-Linux、Node.js 24 和 PostgreSQL 17 的本機測試使用已登入的 HTTP 工作階段，初始各有 500 筆工單及資產。分頁測試各有一萬筆，每頁取 25 筆。v0.3.0 通過 70 項自動化測試及瀏覽器流程。每項預熱 10 次後依序測量 100 次，包含 JSON 解析及建立工單時的交易和稽核紀錄，不含外部郵件和廣域網路延遲。
-
-下表為 v0.3.0 完整測試後的本機結果。測試機同時執行其他建置，數據僅供參考。
-
-| 操作 | p50 | p95 |
-| --- | ---: | ---: |
-| GET /api/tickets | 33.80 ms | 54.00 ms |
-| GET /api/assets | 25.04 ms | 52.87 ms |
-| POST /api/tickets | 7.35 ms | 18.22 ms |
-| GET /api/tickets/page?size=25 | 11.57 ms | 20.85 ms |
-| GET /api/assets/page?size=25 | 16.41 ms | 30.66 ms |
 
 [MIT 授權](LICENSE)

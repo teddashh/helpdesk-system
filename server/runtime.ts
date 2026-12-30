@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { Socket } from "node:net";
 import type { ServerResponse } from "node:http";
 import type { Pool } from "pg";
 import { createClient } from "redis";
@@ -17,6 +18,16 @@ export async function attachRuntime(app: FastifyInstance, db: Pool) {
     client.on("error", () => console.error("Redis unavailable"));
     await client.connect();
   }
+  // Browsers can preconnect after cancelling a stream. Node's idle HTTP
+  // cleanup does not include TCP sockets that have never sent a request.
+  const preconnected = new Set<Socket>();
+  app.server.on("connection", (socket) => {
+    preconnected.add(socket);
+    socket.once("close", () => preconnected.delete(socket));
+  });
+  app.server.on("request", (req) => {
+    preconnected.delete(req.socket);
+  });
   const listeners = new Map<ServerResponse, number>();
   const broadcast = (id: number) => {
     for (const [stream, desk] of listeners)
@@ -74,6 +85,7 @@ export async function attachRuntime(app: FastifyInstance, db: Pool) {
   });
   app.addHook("preClose", async () => {
     clearInterval(heartbeat);
+    for (const socket of preconnected) if (!socket.bytesRead) socket.destroy();
     for (const stream of listeners.keys()) stream.end();
   });
   app.addHook("onClose", async () => {

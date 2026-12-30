@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS ticket_ratings (
 CREATE INDEX IF NOT EXISTS rating_date ON ticket_ratings(created_at DESC);
 
 ALTER TABLE articles
+ ADD COLUMN IF NOT EXISTS external boolean NOT NULL DEFAULT false,
  ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'General',
  ADD COLUMN IF NOT EXISTS stage text NOT NULL DEFAULT 'published' CHECK(stage IN ('draft','published','archived')),
  ADD COLUMN IF NOT EXISTS version int NOT NULL DEFAULT 1,
@@ -86,10 +87,24 @@ CREATE TABLE IF NOT EXISTS assistant_turns (
  question text NOT NULL, articles int[] NOT NULL, mode text NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE assistant_turns
+ ADD COLUMN IF NOT EXISTS intent text, ADD COLUMN IF NOT EXISTS reason text,
+ ADD COLUMN IF NOT EXISTS cited jsonb;
+CREATE TABLE IF NOT EXISTS assistant_handoffs (
+ user_id int NOT NULL REFERENCES users, thread uuid NOT NULL,
+ ticket_id int UNIQUE NOT NULL REFERENCES tickets, PRIMARY KEY (user_id,thread)
+);
 CREATE INDEX IF NOT EXISTS assistant_context ON assistant_turns(user_id,thread,id DESC);
 CREATE INDEX IF NOT EXISTS assistant_expiry ON assistant_turns(created_at);
 CREATE INDEX IF NOT EXISTS article_search ON articles USING gin
 (to_tsvector('simple',title||' '||category||' '||body)) WHERE stage='published' and not internal;
+
+CREATE OR REPLACE FUNCTION article_han_chars(input text) RETURNS text[]
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+ SELECT ARRAY(SELECT DISTINCT m[1] FROM regexp_matches(input COLLATE "C", '([一-鿿])', 'g') m)
+$$;
+CREATE INDEX IF NOT EXISTS article_han ON articles USING gin (article_han_chars(title||' '||body))
+ WHERE stage='published' AND NOT internal;
 
 CREATE TABLE IF NOT EXISTS teams_inbox (
  event text PRIMARY KEY, tenant text NOT NULL, bot text NOT NULL, actor int REFERENCES users NOT NULL,

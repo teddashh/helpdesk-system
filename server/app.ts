@@ -1,3 +1,4 @@
+import { mcpRoutes } from "./mcp.js";
 import { customerRoutes } from "./customers.js";
 import { DeskRegistry, deskRoutes, rewriteDeskUrl } from "./desks.js";
 import { teamsRoutes, teamsConfig } from "./teams.js";
@@ -72,6 +73,7 @@ export async function buildApp(
   const scoped = desks.scoped;
   authRoutes(app, db, entra?.tenant.toLowerCase());
   deskRoutes(app, db);
+  mcpRoutes(app);
   customerRoutes(app);
   entraRoutes(app, db, entra);
   workRoutes(app, scoped);

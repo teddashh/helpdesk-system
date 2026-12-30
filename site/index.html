@@ -12,18 +12,19 @@
     <script src="./templates.js" defer></script>
     <script src="./site.js" defer></script>
   </head>
-  <body>
+  <body id="top">
     <header>
       <nav>
-        <a class="brand" href="./"
+        <a class="brand" href="#top"
           ><svg aria-hidden="true" viewBox="0 0 28 28">
             <path
               d="M3 19v-5a11 11 0 0 1 22 0v5M3 16h6v8H6a3 3 0 0 1-3-3zm22 0h-6v8h3a3 3 0 0 0 3-3z"
             /></svg
           >Helpdesk Helper</a
         >
+        <a class="wide" href="#demo" data-zh="互動示範">Try the demo</a>
         <a class="wide" href="#templates" data-zh="服務範本">Templates</a>
-        <a class="wide" href="#workflow" data-zh="IT 工單">IT workflows</a>
+
         <a class="wide" href="#system" data-zh="系統架構">Architecture</a
         ><a class="wide" href="#start" data-zh="安裝方式">Install</a>
         <a href="https://github.com/teddashh/helpdesk-system">GitHub ↗</a
@@ -33,8 +34,8 @@
     <main>
       <section class="hero">
         <div class="intro">
-          <small data-zh="自行部署 · MIT 授權 · 開發版預覽"
-            >SELF-HOSTED · MIT LICENSE · DEVELOPMENT PREVIEW</small
+          <small data-zh="自行部署 · MIT 授權 · v0.4.0"
+            >SELF-HOSTED · MIT LICENSE · v0.4.0</small
           >
           <h1>
             <span data-zh="同一套服務台">A queue for</span><br /><em
@@ -43,15 +44,19 @@
             >
           </h1>
           <p
-            data-zh="總務安排維修，人資處理薪資諮詢，客服追蹤退貨。各工作區自訂表單、成員權限和信箱，IT 沿用原有的設備履歷。"
+            data-zh="Helpdesk Helper 是支援繁體中文與英文的自架服務台。總務、人資與客服各自管理表單、成員和工單。IT 人員回覆時，還能查看申請人領用的設備和維修紀錄。"
           >
-            Facilities schedules repairs. HR handles payroll questions. Customer
-            support tracks returns. Give each team its own forms, membership and
-            mailbox while IT keeps its device history.
+            Helpdesk Helper is a self-hosted service desk in English and
+            Traditional Chinese. Give HR, facilities and support their own
+            forms, members and tickets. IT can check a laptop’s history while
+            drafting a reply.
           </p>
-          <a class="cta" href="#templates" data-zh="查看服務範本 ↓"
-            >Explore templates ↓</a
-          >
+          <div class="hero-actions">
+            <a class="cta" href="#demo" data-zh="體驗工單流程 ↓"
+              >Try a ticket ↓</a
+            >
+            <a href="#templates" data-zh="查看服務範本">Explore templates</a>
+          </div>
         </div>
         <div class="tour" id="tour">
           <div class="strip">
@@ -117,9 +122,225 @@
           </div>
         </div>
       </section>
+      <section id="demo" aria-labelledby="demo-title" spellcheck="false">
+        <small data-zh="互動示範 · 虛構資料"
+          >INTERACTIVE DEMO · SAMPLE DATA</small
+        >
+        <h2 id="demo-title" data-zh="從提問到客服回覆">
+          Take a ticket from question to reply
+        </h2>
+        <p
+          data-zh="先當申請人，再換成客服。示範只在此分頁中用關鍵字模擬知識檢索，不會呼叫模型、建立真實工單或傳送訊息。請用虛構資料。"
+        >
+          Play both requester and agent. This simulation uses local keyword
+          matching. It runs in this tab without calling a model, creating real
+          tickets or sending messages. Use fictional details.
+        </p>
+        <div class="demo-frame">
+          <div class="demo-bar">
+            <ol id="progress">
+              <li data-zh="提問">Ask</li>
+              <li data-zh="開單">Ticket</li>
+              <li data-zh="審閱">Review</li>
+              <li data-zh="回覆">Reply</li>
+            </ol>
+            <button type="button" id="reset" data-zh="重設">Reset</button>
+          </div>
+          <div class="demo-step" id="ask">
+            <div>
+              <small data-zh="申請人 · Kai Lin">REQUESTER · Kai Lin</small>
+              <h3 tabindex="-1" data-zh="遇到什麼問題？">What went wrong?</h3>
+              <div class="demo-actions">
+                <button id="wifi" type="button" data-zh="Wi-Fi 斷線">
+                  Wi-Fi drops
+                </button>
+                <button id="dock" type="button" data-zh="螢幕閃爍">
+                  Screen flicker
+                </button>
+              </div>
+              <label for="question" data-zh="選擇範例或輸入問題"
+                >Choose an example or edit the question</label
+              >
+              <textarea
+                id="question"
+                rows="3"
+                maxlength="500"
+                autocomplete="off"
+              ></textarea>
+              <button
+                type="button"
+                class="cta"
+                id="search"
+                data-zh="搜尋知識庫"
+              >
+                Search knowledge base
+              </button>
+            </div>
+            <div class="context">
+              <small data-zh="知識庫 · 模擬檢索增強生成（RAG）"
+                >KNOWLEDGE BASE · SIMULATED RAG</small
+              >
+              <div aria-live="polite">
+                <div id="evidence">
+                  <h3 data-zh="找到相關文章">One matching article</h3>
+                  <p
+                    id="suggestion"
+                    data-zh="請確認筆電已連上 Staff 網路。若仍會斷線，請告訴 IT 會議室名稱與時間。"
+                  >
+                    Check that your laptop is on the Staff network. If it still
+                    disconnects, tell IT which room and when.
+                  </p>
+                  <div class="citation">
+                    <strong data-zh="KB-014 · 會議室 Wi-Fi · 第 3 版"
+                      >KB-014 · Meeting room Wi-Fi · v3</strong
+                    >
+                    <p
+                      data-zh="「會議室請使用 Staff 無線網路。若連線反覆中斷，請記下會議室名稱及最近一次中斷時間。」"
+                    >
+                      “Use the Staff wireless network in meeting rooms. For
+                      repeated drops, record the room name and the time of the
+                      last interruption.”
+                    </p>
+                  </div>
+                </div>
+                <div id="no-match" hidden>
+                  <h3 data-zh="找不到相關文章">No matching article</h3>
+                  <p
+                    data-zh="範例知識庫只收錄會議室 Wi-Fi 連線問題。缺少可引用的資料，請將原始問題交由 IT 人員處理。"
+                  >
+                    This sample library only covers meeting room Wi-Fi
+                    connections. There’s no source for an answer. Pass the
+                    original question to IT for review.
+                  </p>
+                </div>
+                <p id="pending" hidden></p>
+              </div>
+              <button type="button" id="draft" class="cta" data-zh="草擬工單 →">
+                Draft a ticket →
+              </button>
+            </div>
+          </div>
+          <div class="demo-step" id="ticket" hidden>
+            <div>
+              <small data-zh="申請人 · Kai Lin">REQUESTER · Kai Lin</small>
+              <h3 tabindex="-1" data-zh="交給 IT 之前，請先確認內容">
+                Check the details for IT
+              </h3>
+              <label for="subject" data-zh="工單主旨">Ticket subject</label>
+              <input
+                type="text"
+                id="subject"
+                maxlength="120"
+                autocomplete="off"
+              />
+              <label for="note" data-zh="補充說明（選填）"
+                >Additional details (optional)</label
+              >
+              <textarea
+                id="note"
+                rows="2"
+                maxlength="500"
+                autocomplete="off"
+              ></textarea>
+              <label for="asset" data-zh="關聯名下設備"
+                >Link assigned equipment</label
+              >
+              <select id="asset">
+                <option value="IT-2406" data-zh="IT-2406 · 筆記型電腦">
+                  IT-2406 · Laptop
+                </option>
+                <option value="IT-2418" data-zh="IT-2418 · 擴充座">
+                  IT-2418 · Dock
+                </option>
+                <option value="" data-zh="不關聯設備">No linked device</option>
+              </select>
+              <div class="demo-actions">
+                <button
+                  class="cta"
+                  id="handoff"
+                  type="button"
+                  data-zh="模擬轉交 IT →"
+                >
+                  Hand off to IT →
+                </button>
+                <button id="back" type="button" data-zh="返回提問">
+                  Back to question
+                </button>
+              </div>
+            </div>
+            <div class="context">
+              <small data-zh="隨工單附上">INCLUDED WITH THE TICKET</small>
+              <h3 data-zh="原始問題">Original question</h3>
+              <p id="original"></p>
+              <p class="source-status"></p>
+            </div>
+          </div>
+          <div class="demo-step" id="review" hidden>
+            <div>
+              <small data-zh="IT 佇列 · DEMO-104 · 處理中"
+                >IT QUEUE · DEMO-104 · OPEN</small
+              >
+              <h3 tabindex="-1" class="ticket-heading"></h3>
+              <strong data-zh="申請人 · Kai Lin">Requester · Kai Lin</strong>
+              <p class="ticket-body"></p>
+              <p class="linked-asset"></p>
+              <div class="citation">
+                <strong class="source-status"></strong>
+                <p id="review-source"></p>
+              </div>
+            </div>
+            <div class="context">
+              <small data-zh="客服 · Jo Wu">AGENT · Jo Wu</small>
+              <h3 data-zh="審閱回覆草稿">Review your reply</h3>
+              <label for="reply" data-zh="公開回覆給 Kai Lin"
+                >Public reply to Kai Lin</label
+              >
+              <textarea
+                id="reply"
+                rows="5"
+                maxlength="1000"
+                autocomplete="off"
+              ></textarea>
+              <p data-zh="確認後，回覆只會顯示在下個示範畫面。">
+                After approval, the reply appears only in the next demo screen.
+              </p>
+              <button
+                type="button"
+                class="cta"
+                id="approve"
+                data-zh="核准示範回覆 →"
+              >
+                Approve demo reply →
+              </button>
+            </div>
+          </div>
+          <div class="demo-step" id="posted" hidden>
+            <div>
+              <small data-zh="申請人檢視 · DEMO-104"
+                >REQUESTER VIEW · DEMO-104</small
+              >
+              <h3 tabindex="-1" class="ticket-heading"></h3>
+              <strong>Kai Lin</strong>
+              <p class="ticket-body"></p>
+              <p class="linked-asset"></p>
+            </div>
+            <div class="context">
+              <small data-zh="客服回覆 · Jo Wu">AGENT REPLY · Jo Wu</small>
+              <h3 data-zh="已顯示示範回覆">Reply added to the demo</h3>
+              <p id="posted-reply"></p>
+              <p data-zh="此回覆只存在這個分頁。重新整理或重設即可清除資料。">
+                The reply stays in this tab. Reset or reload to clear it.
+              </p>
+              <button type="button" id="retry" data-zh="試試另一個案例">
+                Try the other example
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
       <section id="templates" aria-labelledby="template-title">
-        <small data-zh="開發版 · 服務入口"
-          >DEVELOPMENT PREVIEW · SERVICE PORTAL</small
+        <small data-zh="服務入口 · 工作區範本"
+          >SERVICE PORTAL · WORKSPACE TEMPLATES</small
         >
         <h2 id="template-title" data-zh="申請人需要提供哪些資料？">
           What will the requester need?
@@ -175,7 +396,7 @@
         </div>
       </section>
       <section id="workflow">
-        <small data-zh="IT 服務 · v0.3.0">IT WORKFLOWS · v0.3.0</small>
+        <small data-zh="IT 服務 · 重大事件">IT WORKFLOWS · INCIDENTS</small>
         <h2 data-zh="同一場斷線，各自的工單">
           One outage, separate conversations
         </h2>
@@ -284,14 +505,6 @@
             Teams and the web.
           </p>
         </details>
-        <h3 data-zh="v0.3.0 本機實測">Local measurements · v0.3.0</h3>
-        <p
-          data-zh="一萬筆資料取 25 筆的本機 HTTP 中位數為工單 11.57 毫秒、資產 16.41 毫秒。每項預熱 10 次後測量 100 次。"
-        >
-          With 10,000 rows and 25 per page, median local HTTP time was 11.57 ms
-          for tickets and 16.41 ms for assets. Each endpoint ran 100 times after
-          ten warm-ups.
-        </p>
         <a
           href="https://github.com/teddashh/helpdesk-system#verification"
           data-zh="查看測試方法 ↗"
@@ -343,8 +556,8 @@
       </section>
       <section id="start">
         <div>
-          <small data-zh="穩定版 · v0.3.0">STABLE RELEASE · v0.3.0</small>
-          <h2 data-zh="在本機啟動 IT 服務台">Run the IT desk locally</h2>
+          <small data-zh="自行部署 · v0.4.0">SELF-HOSTING · v0.4.0</small>
+          <h2 data-zh="在本機啟動服務台">Run the desk locally</h2>
           <p
             data-zh="先安裝 Git、OpenSSL 和 Docker Compose。完成啟動後，以 .env 內的管理員帳密登入，再修改密碼。"
           >
@@ -352,16 +565,16 @@
             credentials in .env and change your password.
           </p>
           <p
-            data-zh="此指令會安裝 v0.3.0。要試用多工作區，請從含有 server/templates.ts 的開發版原始碼執行 ./scripts/setup.sh。"
+            data-zh="首次建置需要網路連線。全新安裝不會匯入示範資料。登入後，請在「管理工作區」設定第一份服務表單。"
           >
-            These commands install v0.3.0. For multiple workspaces, run
-            ./scripts/setup.sh from a development checkout containing
-            server/templates.ts.
+            The first build needs internet access. New installations start
+            without demo records. Open Manage workspaces to set up your first
+            service form.
           </p>
         </div>
         <div class="terminal">
           <div>Shell<button id="copy" data-zh="複製">Copy</button></div>
-          <pre><code>git clone -b v0.3.0 https://github.com/teddashh/helpdesk-system.git
+          <pre><code>git clone -b v0.4.0 https://github.com/teddashh/helpdesk-system.git
 cd helpdesk-system
 ./scripts/setup.sh</code></pre>
           <span>http://127.0.0.1:3410</span>
@@ -372,9 +585,9 @@ cd helpdesk-system
       <span data-zh="畫面來自隔離測試環境，資料為操作範例。"
         >Screens captured using test records in an isolated installation.</span
       ><a
-        href="https://github.com/teddashh/helpdesk-system/releases/tag/v0.3.0"
-        data-zh="v0.3.0 正式版 ↗"
-        >Release v0.3.0 ↗</a
+        href="https://github.com/teddashh/helpdesk-system/releases/tag/v0.4.0"
+        data-zh="v0.4.0 正式版 ↗"
+        >Release v0.4.0 ↗</a
       >
     </footer>
   </body>

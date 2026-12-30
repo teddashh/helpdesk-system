@@ -125,7 +125,7 @@ p {
 .intro p {
   max-width: 36ch;
 }
-.cta {
+.cta:not([hidden]) {
   display: inline-block;
   color: white;
   background: var(--blue);
@@ -477,5 +477,200 @@ footer {
   }
   #lang {
     padding-inline: 6px;
+  }
+}
+
+/* Showcase design: system type and ink for headings, blue for actions,
+   soft panels for supporting context. Keep the tour as the sole raised
+   surface. Reuse the page grid and collapse the demo below tablet width. */
+.hero-actions,
+.demo-actions,
+.demo-bar,
+#progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hero-actions,
+.demo-actions {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.hero-actions {
+  gap: 24px;
+}
+.hero-actions .cta,
+.demo-actions .cta {
+  margin: 0;
+}
+#demo {
+  border-top: 1px solid var(--line);
+  padding: 64px 0;
+}
+#demo > p {
+  max-width: 80ch;
+}
+.demo-frame {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  scroll-margin: 20px;
+  margin-top: 32px;
+}
+.demo-bar {
+  padding: 8px clamp(16px, 3vw, 40px);
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+#progress {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: stage;
+  gap: clamp(16px, 4vw, 60px);
+  color: var(--muted);
+}
+#progress li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#progress li::before {
+  counter-increment: stage;
+  content: counter(stage);
+  text-align: center;
+  font-weight: 650;
+  width: 28px;
+  line-height: 28px;
+  border-radius: 50%;
+  background: var(--soft);
+}
+#progress [aria-current] {
+  font-weight: 700;
+  color: var(--blue);
+}
+#progress [aria-current]::before {
+  color: white;
+  background: var(--blue);
+}
+.demo-step:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.demo-step > div {
+  padding: clamp(20px, 3vw, 40px);
+  overflow-wrap: anywhere;
+}
+.demo-step .context {
+  background: var(--soft);
+}
+.demo-step h3 {
+  margin: 10px 0 16px;
+}
+#search {
+  margin-top: 12px;
+}
+.ticket-body,
+#posted-reply,
+#original {
+  white-space: pre-line;
+}
+.demo-step p {
+  margin-bottom: 16px;
+  font-size: 16px;
+}
+#pending {
+  margin-top: 12px;
+}
+.demo-step label {
+  font-weight: 650;
+  display: block;
+  margin: 16px 0 4px;
+}
+.demo-step :is(input, textarea, select) {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--muted);
+  font: inherit;
+  color: var(--ink);
+  background: white;
+  padding: 8px 12px;
+  border-radius: 6px;
+  resize: vertical;
+}
+#reply {
+  margin-bottom: 12px;
+}
+.demo-frame button {
+  min-height: 44px;
+}
+.demo-step button:not(.cta) {
+  color: var(--blue);
+  background: white;
+}
+.demo-step .cta {
+  padding: 10px 16px;
+  border: none;
+}
+.demo-step button:not(.cta):hover {
+  border-color: var(--blue);
+}
+.cta:hover {
+  background: var(--ink);
+}
+.demo-step button:disabled {
+  background: var(--muted);
+  cursor: not-allowed;
+}
+.citation {
+  border-block: 1px solid var(--line);
+  padding: 16px 0;
+  margin: 16px 0;
+}
+.citation strong,
+.linked-asset {
+  color: var(--blue);
+}
+.citation p {
+  margin: 6px 0 0;
+}
+@media (max-width: 1000px) {
+  nav {
+    gap: 16px;
+  }
+}
+@media (max-width: 800px) {
+  .demo-step:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #progress {
+    gap: 16px;
+  }
+}
+@media (max-width: 640px) {
+  #demo {
+    padding: 38px 0;
+  }
+  .demo-bar {
+    padding: 10px;
+    gap: 6px;
+  }
+  #progress {
+    flex: 1;
+    justify-content: space-around;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #progress li {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .hero-actions {
+    gap: 14px;
+  }
+  nav {
+    gap: 8px;
   }
 }

@@ -1,6 +1,7 @@
 import { type SearchHit, messageLink } from "./queue-search.js";
 import { useContext, useEffect, useRef, useState } from "react";
 import {
+  Bot,
   BookOpen,
   ChartColumn,
   ExternalLink,
@@ -58,6 +59,7 @@ function destinations(role: User["role"]) {
   const tools: Destination[] = staff
     ? [
         ["dashboard", t("Dashboard", "儀表板"), LayoutDashboard],
+        ["mcp", t("Agent tools", "Agent 工具"), Bot],
         ["reports", t("Reports", "服務報表"), ChartColumn],
       ]
     : [];

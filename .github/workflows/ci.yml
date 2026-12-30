@@ -45,6 +45,7 @@ jobs:
       - run: npm run browser
       - run: npm run browser:entra
       - run: npm run browser:portal
+      - run: npm run browser:mcp
       - run: npm run browser:stock
       - run: npm run browser:coordination
       - run: npm run browser:desks

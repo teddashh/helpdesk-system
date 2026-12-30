@@ -1,3 +1,4 @@
+import { McpPanel } from "./mcp.js";
 import { CustomerPortal } from "./customer.js";
 import { entries } from "./launch.js";
 import { Reports } from "./reports.js";
@@ -338,6 +339,8 @@ function Workspace({ user, logout }: { user: User; logout: () => void }) {
       <Articles key={id + query} id={id} params={params} />
     ) : section === "people" && staff ? (
       <People person={id} />
+    ) : section === "mcp" && staff ? (
+      <McpPanel />
     ) : section === "reports" && staff ? (
       <Reports />
     ) : section === "policy" && admin ? (

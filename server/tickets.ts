@@ -133,9 +133,59 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
         ])
       ).rows,
   );
-  app.post("/api/tickets", async (req) => ({
-    id: await openTicket(db, req.user.id, req.body),
-  }));
+  app.post("/api/tickets", async (req) => {
+    const { assistantThread, ...input } = z
+      .looseObject({
+        assistantThread: z.uuid().optional(),
+      })
+      .parse(req.body);
+    const actor = req.user.id;
+    if (!assistantThread) return { id: await openTicket(db, actor, input) };
+    if (!req.desk.knowledge) fail(403, "Knowledge disabled");
+    return transaction(db, async (tx) => {
+      // Serialize only submissions of this thread. A lost response must not create a second case.
+      await tx.query("select pg_advisory_xact_lock($1,hashtext($2))", [
+        actor,
+        assistantThread,
+      ]);
+      const prior = (
+        await tx.query(
+          "select ticket_id from assistant_handoffs where user_id=$1 and thread=$2",
+          [actor, assistantThread],
+        )
+      ).rows[0];
+      if (prior) return { id: prior.ticket_id };
+      const { rows } = await tx.query(
+        `select intent,reason,cited from assistant_turns
+         where user_id=$1 and thread=$2 and created_at>now()-interval '24 hours'
+         order by id desc limit 10`,
+        [actor, "web:" + assistantThread],
+      );
+      if (!rows.length)
+        fail(
+          409,
+          "Assistant conversation expired. Submit as a general request.",
+        );
+      const id = await createTicket(tx, actor, input);
+      await tx.query(
+        "insert into assistant_handoffs(user_id,thread,ticket_id) values($1,$2,$3)",
+        [actor, assistantThread, id],
+      );
+      const sources = new Map<
+        number,
+        { id: number; version: number; line: number }
+      >();
+      for (const turn of rows)
+        for (const source of turn.cited ?? [])
+          if (!sources.has(source.id)) sources.set(source.id, source);
+      await audit(tx, "ticket", id, actor, "Assistant handoff", {
+        intent: rows[0].intent,
+        reason: rows[0].reason,
+        sources: [...sources.values()].slice(0, 5),
+      });
+      return { id };
+    });
+  });
   app.get("/api/tickets/:id", async (req) => {
     const scope = scoped(req.user),
       tid = idParam(req);
@@ -163,55 +213,9 @@ export function ticketRoutes(app: FastifyInstance, db: Pool) {
   app.patch("/api/tickets/:id", async (req) => {
     const tid = idParam(req),
       scope = scoped(req.user);
-    const input = patch.parse(req.body);
-    if (
-      scope &&
-      (Object.keys(input).some((k) => !["version", "status"].includes(k)) ||
-        !["Closed", "Open"].includes(input.status || ""))
-    )
-      fail(403, "Only reopen or close your own tickets");
-    return transaction(db, async (tx) => {
-      const old = (
-        await tx.query(
-          "select * from tickets where id=$1 and ($2::int is null or requester_id=$2) for update",
-          [tid, scope],
-        )
-      ).rows[0];
-      if (!old) fail(404, "Ticket not found");
-      if (old.merged_into) fail(409, "Use the merged ticket");
-      if (old.version !== input.version)
-        fail(409, "Ticket changed. Reload before editing.");
-      await checkStaff(tx, input.assignee_id);
-      if (input.asset_version) {
-        // Quick linking must recheck the displayed device after any custody change.
-        const valid = await tx.query(
-          `select 1 from assets a where a.id=$1 and a.version=$2 and a.kind='Hardware'
-        and (a.assigned_to=$3 or exists(select 1 from allocations x where x.asset_id=a.id and x.user_id=$3))
-        for share of a`,
-          [input.asset_id, input.asset_version, old.requester_id],
-        );
-        if (!valid.rowCount)
-          fail(409, "Device or assignment changed. Refresh the ticket.");
-      }
-      const next = { ...old, ...input };
-      await tx.query(
-        `update tickets set subject=$2,category=$3,priority=$4,status=$5,assignee_id=$6,asset_id=$7,updated_at=now(),version=version+1,
- due_at=case when priority<>$4 then created_at+(select hours from sla where priority=$4)*interval '1 hour' else due_at end,
- resolved_at=case when $5 in ('Resolved','Closed') then coalesce(resolved_at,now()) end where id=$1`,
-        [
-          tid,
-          next.subject,
-          next.category,
-          next.priority,
-          next.status,
-          next.assignee_id,
-          next.asset_id,
-        ],
-      );
-      await audit(tx, "ticket", tid, req.user.id, "Updated", input);
-      await queue(tx, tid, req.user.id, "Ticket updated");
-      return { id: tid, version: next.version + 1 };
-    });
+    return transaction(db, (tx) =>
+      patchTicket(tx, tid, req.user.id, scope, req.body),
+    );
   });
   app.post("/api/tickets/:id/messages", async (req) => {
     const tid = idParam(req),
@@ -330,4 +334,61 @@ export async function appendReply(
     });
   if (!internal) await queue(tx, tid, actor, "New reply", saved.id);
   return saved;
+}
+
+export async function patchTicket(
+  tx: PoolClient,
+  tid: number,
+  actor: number,
+  scope: number | null,
+  raw: unknown,
+) {
+  const input = patch.parse(raw);
+  if (
+    scope &&
+    (Object.keys(input).some((k) => !["version", "status"].includes(k)) ||
+      !["Closed", "Open"].includes(input.status || ""))
+  )
+    fail(403, "Only reopen or close your own tickets");
+
+  const old = (
+    await tx.query(
+      "select * from tickets where id=$1 and ($2::int is null or requester_id=$2) for update",
+      [tid, scope],
+    )
+  ).rows[0];
+  if (!old) fail(404, "Ticket not found");
+  if (old.merged_into) fail(409, "Use the merged ticket");
+  if (old.version !== input.version)
+    fail(409, "Ticket changed. Reload before editing.");
+  await checkStaff(tx, input.assignee_id);
+  if (input.asset_version) {
+    // Quick linking must recheck the displayed device after any custody change.
+    const valid = await tx.query(
+      `select 1 from assets a where a.id=$1 and a.version=$2 and a.kind='Hardware'
+        and (a.assigned_to=$3 or exists(select 1 from allocations x where x.asset_id=a.id and x.user_id=$3))
+        for share of a`,
+      [input.asset_id, input.asset_version, old.requester_id],
+    );
+    if (!valid.rowCount)
+      fail(409, "Device or assignment changed. Refresh the ticket.");
+  }
+  const next = { ...old, ...input };
+  await tx.query(
+    `update tickets set subject=$2,category=$3,priority=$4,status=$5,assignee_id=$6,asset_id=$7,updated_at=now(),version=version+1,
+ due_at=case when priority<>$4 then created_at+(select hours from sla where priority=$4)*interval '1 hour' else due_at end,
+ resolved_at=case when $5 in ('Resolved','Closed') then coalesce(resolved_at,now()) end where id=$1`,
+    [
+      tid,
+      next.subject,
+      next.category,
+      next.priority,
+      next.status,
+      next.assignee_id,
+      next.asset_id,
+    ],
+  );
+  await audit(tx, "ticket", tid, actor, "Updated", input);
+  await queue(tx, tid, actor, "Ticket updated");
+  return { id: tid, version: next.version + 1 };
 }

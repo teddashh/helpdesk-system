@@ -134,6 +134,15 @@ test("customer email link, attachments, public conversation and sign-out stay se
   await share.check();
   await button("Save service").click();
   await listing.getByText("External customers").waitFor();
+  const guide = await manager.post(host + "/d/2/api/articles", {
+    data: {
+      title: "Returns",
+      body: "Use a prepaid label.",
+      internal: false,
+      external: true,
+    },
+  });
+  assert.equal(guide.status(), 200);
   const portal = host + "/?support=2";
   await page.goto(portal);
   await page.getByLabel("Email address").fill("buyer@example.test");
@@ -171,8 +180,14 @@ test("customer email link, attachments, public conversation and sign-out stay se
   await page.getByRole("link", { name: "New ticket" }).click();
   const subject = "Replacement package";
   const description = "Please confirm the delivery date.";
+  await page.getByLabel("Subject").fill("Returns");
+  await button("Check support guides").click();
+  await visible("Use a prepaid label.");
   await page.getByLabel("Subject").fill(subject);
   await page.locator("textarea").fill(description);
+  await button("Check support guides").click();
+  await visible("Insufficient evidence");
+  assert.equal(await page.locator("textarea").inputValue(), description);
   const file = (name: string, value: string) => ({
     name,
     mimeType: "text/plain",

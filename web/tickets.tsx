@@ -2,6 +2,7 @@ import { attachments } from "./uploads.js";
 import { Delivery } from "./delivery.js";
 import {
   deskApi,
+  deskId,
   inventoryEnabled,
   knowledgeEnabled,
   ticketLabel,
@@ -9,7 +10,7 @@ import {
 import { Pagination } from "./ui.js";
 import { CaseTools, Properties, Category } from "./case.js";
 import { ListView, Work, ticketState } from "./list.js";
-import { Assistant } from "./assistant.js";
+import { Assistant, Handoff, handoffLabel, intentLabel } from "./assistant.js";
 import { Person } from "./person.js";
 import { Context, Stream } from "./triage.js";
 import { Macros } from "./policy.js";
@@ -424,10 +425,25 @@ function TicketForm({
   const staff = useStaff();
   const user = useContext(Session);
   const inventory = inventoryEnabled();
-  const handoffKey = knowledgeEnabled() && from ? "desk.handoff." + from : "";
-  const [questions] = useState(() =>
-    handoffKey ? (sessionStorage.getItem(handoffKey) ?? "") : "",
-  );
+  const handoffKey =
+    knowledgeEnabled() && from
+      ? "desk.handoff." + deskId + "." + user?.id + "." + from
+      : "";
+  const [handoff] = useState<{
+    body: string;
+    intent: string;
+    reason: string;
+  } | null>(() => {
+    try {
+      return handoffKey
+        ? JSON.parse(sessionStorage.getItem(handoffKey) ?? "null")
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  const [attach, setAttach] = useState(!!handoff);
+  const questions = handoff?.body ?? "";
   useEffect(() => {
     if (handoffKey) sessionStorage.removeItem(handoffKey);
   }, [handoffKey]);
@@ -478,6 +494,7 @@ function TicketForm({
           } else {
             const { id } = await api<{ id: number }>("tickets", "POST", {
               ...fields,
+              ...(attach && handoff && from ? { assistantThread: from } : {}),
               files: await attachments(data.getAll("initialFile")),
               body: text(data, "body"),
               ...(staff ? { requester_id: requester } : {}),
@@ -513,6 +530,20 @@ function TicketForm({
                 )}
                 maxLength={40000}
               />
+            </label>
+          )}
+          {handoff && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={attach}
+                onChange={(e) => setAttach(e.target.checked)}
+              />
+              {t(
+                "Share handoff reason and source references",
+                "分享轉交原因和來源編號",
+              )}{" "}
+              · {handoffLabel(handoff.reason)}
             </label>
           )}
           {!record && knowledgeEnabled() && <Assistant opening />}
@@ -554,7 +585,12 @@ function TicketForm({
               </select>
             </label>
           )}
-          <Category value={record?.category} />{" "}
+          <Category
+            value={
+              record?.category ??
+              (handoff ? intentLabel(handoff.intent) : undefined)
+            }
+          />{" "}
           {inventory && (
             <div className="stack">
               <label>
@@ -887,6 +923,7 @@ function TicketDetail({ id, inbox = false }: { id: number; inbox?: boolean }) {
             </>
           )}
           {staff && <Context row={row} inbox={inbox} />}
+          {staff && knowledgeEnabled() && <Handoff row={row} />}
           {desk && reply}
           <section className="panel timeline">
             {!desk && opening}

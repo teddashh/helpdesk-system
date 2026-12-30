@@ -1,8 +1,73 @@
 import { deskTemplates } from "../server/templates.js";
-import { chromium } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
 import assert from "node:assert/strict";
 import { preview } from "vite";
+import { pathToFileURL } from "node:url";
 import { mkdir } from "node:fs/promises";
+async function testDemo(page: Page, locale: string) {
+  const tw = locale === "zh-TW";
+  const subject = tw ? "連線又中斷了" : "Connection dropped twice";
+  const note = "Cedar <b>15:00</b>";
+  const reply = tw ? "我會檢查無線基地台。" : "I’ll check the access point.";
+  const initial = await page.inputValue("#question");
+  assert.match(initial, tw ? /會議室/ : /meeting room/);
+  await page.click("#search");
+  assert.match(await page.innerText("#evidence"), /KB-014/);
+  assert.match(await page.innerText("#suggestion"), tw ? /網路/ : /network/);
+  await page.fill("#question", "   ");
+  assert(await page.isDisabled("#search"));
+  assert(await page.isHidden("#evidence"));
+  assert(await page.isHidden("#draft"));
+  await page.fill("#question", initial);
+  await page.click("#search");
+  await page.click("#draft");
+  assert.equal(await page.inputValue("#subject"), initial);
+  await page.fill("#subject", " ");
+  assert(await page.isDisabled("#handoff"));
+  await page.fill("#subject", subject);
+  await page.fill("#note", note);
+  await page.selectOption("#asset", "IT-2418");
+  await page.click("#lang");
+  assert.equal(await page.inputValue("#subject"), subject);
+  assert.equal(await page.inputValue("#note"), note);
+  assert.equal(await page.inputValue("#asset"), "IT-2418");
+  await page.click("#lang");
+  await page.click("#handoff");
+  assert.equal(await page.innerText("#review .ticket-heading"), subject);
+  assert((await page.innerText("#review .ticket-body")).includes(note));
+  assert.match(await page.innerText("#review .linked-asset"), /IT-2418/);
+  assert.match(await page.innerText("#review .citation"), /KB-014/);
+  assert(await page.isHidden("#posted"));
+  await page.fill("#reply", "   ");
+  assert(await page.isDisabled("#approve"));
+  await page.fill("#reply", reply);
+  await page.click("#lang");
+  assert.equal(await page.inputValue("#reply"), reply);
+  await page.click("#lang");
+  await page.click("#approve");
+  assert.equal(await page.innerText("#posted-reply"), reply);
+  await page.click("#retry");
+  await page.click("#search");
+  assert(await page.isVisible("#no-match"));
+  assert(await page.isHidden("#evidence"));
+  await page.click("#draft");
+  assert.equal(await page.inputValue("#note"), "");
+  await page.selectOption("#asset", "");
+  await page.click("#handoff");
+  assert.doesNotMatch(await page.innerText("#review"), /KB-014|IT-2418/);
+  assert.doesNotMatch(await page.inputValue("#reply"), /Staff/);
+  await page.click("#reset");
+  assert.equal(await page.inputValue("#question"), initial);
+  assert.equal(await page.inputValue("#asset"), "IT-2406");
+  assert(await page.isHidden("#draft"));
+  assert(await page.isHidden("#posted"));
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+}
+
 const live = process.env.PAGES_URL;
 const server = live
   ? null
@@ -23,7 +88,7 @@ try {
     });
     const result = await page.goto(live || server!.resolvedUrls!.local[0]);
     assert.equal(result?.status(), 200);
-    const version = "v0.3.0";
+    const version = "v0.4.0";
     assert.equal(
       await page.locator("footer a").getAttribute("href"),
       "https://github.com/teddashh/helpdesk-system/releases/tag/" + version,
@@ -60,6 +125,7 @@ try {
         );
         await page.setViewportSize({ width, height: 900 });
       }
+      await testDemo(page, locale);
       const catalog = deskTemplates(locale);
       const picker = page.locator("#workspace");
       assert.deepEqual(
@@ -243,6 +309,25 @@ try {
       "both languages,",
       decoded.size,
       "screenshots, install actions",
+    );
+  }
+  if (!live) {
+    const offline = await browser.newPage({
+      offline: true,
+      reducedMotion: "reduce",
+      viewport: { width: 768, height: 900 },
+    });
+    offline.on("pageerror", (error) => errors.push(error.message));
+    offline.on("request", (request) => {
+      if (!request.url().startsWith("file:")) errors.push(request.url());
+    });
+    await offline.goto(pathToFileURL("dist/site/index.html").href);
+    await testDemo(offline, "en");
+    await offline.click("#lang");
+    await testDemo(offline, "zh-TW");
+    await offline.close();
+    console.log(
+      "PASS offline file tour and demo, both languages, no network requests",
     );
   }
   assert.deepEqual(errors, []);

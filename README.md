@@ -4,9 +4,22 @@
 
 Helpdesk Helper is a self-hosted service desk in English and Traditional Chinese. Facilities can collect repair locations, HR can handle benefits questions, and customer support can track returns. IT can still open a ticket from an assigned laptop and find the conversation in its asset history.
 
-## Service workspaces · Development preview
+## Try a request from start to finish
 
-The current source adds workspaces to an existing installation. Try it by running `./scripts/setup.sh` from a checkout containing `server/templates.ts`. The [v0.3.0 release](https://github.com/teddashh/helpdesk-system/releases/tag/v0.3.0) below contains the original IT desk.
+[Try the browser demo](https://teddashh.github.io/helpdesk-system/#demo) to ask a question, review the evidence, hand a draft to support and answer as an agent. The resettable example uses fictional data in your browser. No account or model key is required.
+
+For the real app with disposable accounts, run `./scripts/demo.sh` from this checkout. Open [the local demo](http://127.0.0.1:3411) in a separate browser profile. Follow [the sample VPN case](docs/demo.md) from Kai’s laptop to Jo’s reply. The demo has its own database and generated credentials. Use `./scripts/setup.sh` for an empty installation.
+
+## Knowledge, agents and human review
+
+1. **Ask before opening a ticket.** From Service portal or Knowledge base, try `VPN setup`. Inspect the cited version and line. An unknown error code, a request for a human or insufficient evidence leads to a handoff. The assistant suggests an editable incident, service request or question category.
+2. **Control what goes to support.** Select **Create ticket from questions**. Edit the message, choose equipment and decide whether to include the reason and source references. Submitting the same linked conversation again returns its existing ticket. Staff see the handoff with the case. A suggested reply stays in the editor until a person sends it.
+3. **Let an external customer check a guide.** An administrator in an additional Customer support workspace must explicitly share each published, non-internal revision. Signed-in customers can check their new request against these guides before submitting. This path uses local retrieval only. Editing a guide removes customer access unless the administrator shares it again.
+4. **Connect an approved agent.** Open **Agent tools** as a staff member. Start with a workspace-specific, seven-day knowledge key. Opt in to ticket reads or change proposals separately. A person reviews the exact creation, reply, assignment or update in the browser. Expired or stale proposals cannot be applied. See [MCP setup and scope](docs/mcp.md).
+
+Local retrieval uses PostgreSQL full-text and Chinese character indexes, bilingual terms, sparse TF-IDF cosine ranking and reciprocal rank fusion. Evidence checks run separately from ranking. The optional model only runs in the primary workspace and is subject to quotas and source checks. It can still make mistakes. Review the cited passage. To activate approved settings from `.env`, run `docker compose up -d --wait app`. Leave the model settings empty to keep retrieval local.
+
+## Service workspaces
 
 On a fresh installation, configure the primary workspace from a template to run a single department. Use a separate workspace for restricted cases. An additional Customer support workspace can share selected service forms with verified customers.
 
@@ -18,7 +31,7 @@ See [workspace roles and verified mail routing](docs/workspaces.md). HR, Finance
 
 ![Creating an HR workspace with editable request forms](site/workspaces-en.png)
 
-## v0.3.0 · Handle one outage across separate tickets
+## Handle one outage across separate tickets
 
 When several employees report the same outage, select their tickets and choose **Major incident**. Record the impact, cause and workaround privately. Open **Team** on a linked ticket, review the ticket numbers and opt in to send a separate public update to each active conversation. Resolving the incident leaves each ticket's status unchanged. An incident can link up to 100 active, non-imported tickets. Each ticket can belong to one active incident.
 
@@ -30,12 +43,12 @@ For a [single unassigned hardware pilot](docs/migration.md#single-hardware-pilot
 
 **Upgrade note.** Back up the database first. The [Snipe-IT importer](docs/migration.md) now requires a reviewed preview fingerprint on apply. Changed source data, target drift and unresolved reconciliation differences block the import.
 
-## Start v0.3.0 with Docker Compose
+## Start v0.4.0 with Docker Compose
 
 1. Install Git, OpenSSL, Docker and Docker Compose. Check out the release on Linux or macOS.
 
    ```sh
-   git clone --branch v0.3.0 https://github.com/teddashh/helpdesk-system.git
+   git clone --branch v0.4.0 https://github.com/teddashh/helpdesk-system.git
    cd helpdesk-system
    ```
 
@@ -137,7 +150,9 @@ flowchart LR
   API <-->|Tickets, accounts, stock, attachments| DB[(PostgreSQL)]
   Relay[Verified MIME relay] --> API
   Teams -->|Bot Connector| API
-  API --> KB[Published articles] --> Model[Optional model]
+  MCP[Agent · stdio] -->|Scoped tools| API
+  API --> Review[Human approval] --> DB
+  API --> KB[Hybrid retrieval] --> Gate[Evidence check] --> Model[Optional model]
   API <--> Redis
   API -->|Server-sent events| UI
   DB --> Outbox[Mail worker]
@@ -158,7 +173,7 @@ Copy settings from [the example](.env.example) when provisioning manually. Use a
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD` | Optional outbound mail. For example, use `smtp.example.org`, port 587 and `desk@example.org`. Remote servers require TLS. Eight failed attempts leave the job visible in Settings. |
 | `SNIPE_MYSQL_URL`, `SNIPE_PREFIX`, `SNIPE_CUSTOM_FIELDS` | Supply only to the import process. [Preview the import](docs/migration.md) on a restored snapshot first. |
 
-A signed-in browser can call the API on the same origin. This creates a real request in the primary workspace. Use `/d/2/api/tickets` to target workspace 2 in the development build.
+A signed-in browser can call the API on the same origin. This creates a real request in the primary workspace. Use `/d/2/api/tickets` to target workspace 2.
 
 ```js
 const response = await fetch('/api/tickets', {
@@ -190,21 +205,10 @@ npm ci
 npx playwright install --with-deps chromium
 npm run check && npm run browser && npm run browser:entra && npm run browser:portal && npm run browser:stock
 npm run browser:coordination
-npm run browser:desks  # Development checkout
+npm run browser:desks
+npm run browser:mcp
 npm run test:site
 npm run benchmark
 ```
-
-The table shows the v0.3.0 local run after the full test suite. The machine was shared with other builds. These figures describe a single run and are not service-level targets.
-
-The v0.3.0 core suite passed 70 tests plus the browser workflows. The Microsoft sign-in test runs a local authorization server with signed tokens and a temporary OpenSSL certificate. The authenticated Linux loopback run started with 500 tickets and 500 assets. For the two paginated requests it used 10,000 records in each table and returned 25 at a time. It measured sequential HTTP requests through JSON decoding, with ten warm-ups and 100 measured requests per endpoint. The create path includes the transaction and audit record. These are shared development host timings without external mail or WAN latency.
-
-| Endpoint | p50 | p95 |
-| --- | ---: | ---: |
-| GET /api/tickets | 33.80 ms | 54.00 ms |
-| GET /api/assets | 25.04 ms | 52.87 ms |
-| POST /api/tickets | 7.35 ms | 18.22 ms |
-| GET /api/tickets/page?size=25 | 11.57 ms | 20.85 ms |
-| GET /api/assets/page?size=25 | 16.41 ms | 30.66 ms |
 
 [MIT license](LICENSE). The [migration guide](docs/migration.md) lists supported tables and exclusions. Helpdesk Helper has its own schema and does not run Snipe-IT plugins.

@@ -45,6 +45,7 @@ const stages = {
   archived: t("Archived", "已封存"),
 };
 type Knowledge = Article & {
+  external: boolean;
   stage: keyof typeof stages;
   category: string;
   version: number;
@@ -101,6 +102,7 @@ function Versions({
                   ...row,
                   version: article.version,
                   stage: "draft",
+                  external: false,
                 })
               }
             >
@@ -164,6 +166,9 @@ export function Articles({
   id?: string;
   params: URLSearchParams;
 }) {
+  const user = useContext(Session);
+  const canShare =
+    user?.role === "admin" && deskId > 1 && user.desk.template === "support";
   const staff = useStaff();
   const { value: access } = useData<{ knowledge: boolean }>("portal/access");
   const editable = staff && access?.knowledge;
@@ -250,6 +255,9 @@ export function Articles({
                     {row.title}{" "}
                     <small>
                       {row.category} · {editable && stages[row.stage]}{" "}
+                      {editable &&
+                        row.external &&
+                        t(" · Shared with customers", " · 已開放給客戶")}
                       {row.internal && (
                         <>
                           <LockKeyhole /> {t("Staff only", "僅限客服人員")}
@@ -328,6 +336,10 @@ export function Articles({
                   title: text(d, "title"),
                   body: text(d, "body"),
                   internal: d.has("internal"),
+                  external:
+                    d.has("external") &&
+                    !d.has("internal") &&
+                    text(d, "stage") === "published",
                   version: current?.version,
                   category: text(d, "category"),
                   stage: text(d, "stage"),
@@ -388,6 +400,23 @@ export function Articles({
               />
               {t("Visible to support staff only", "僅客服人員可見")}
             </label>
+            {canShare && (
+              <label className="row">
+                <input type="checkbox" name="external" />
+                {t(
+                  "Share this published revision with verified customers",
+                  "將這個已發布版本分享給已驗證客戶",
+                )}
+              </label>
+            )}
+            {current?.external && (
+              <small>
+                {t(
+                  "Saving removes customer access unless an administrator explicitly shares the new public revision.",
+                  "儲存後將停止對外分享，除非管理員重新勾選分享公開版本。",
+                )}
+              </small>
+            )}
             <button type="submit" className="primary">
               {save}
             </button>

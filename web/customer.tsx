@@ -24,9 +24,10 @@ import {
 } from "./ui.js";
 import { attachments } from "./uploads.js";
 import { answers, ServiceFields, type ServiceForm } from "./serviceFields.js";
+import { handoffLabel, type Suggestion } from "./assistant.js";
 import "./customer.css";
 
-type Portal = { name: string; prefix: string };
+type Portal = { name: string; prefix: string; knowledge: boolean };
 type Login = { email: string; token: string };
 type Summary = {
   id: number;
@@ -180,14 +181,91 @@ function SignIn() {
   );
 }
 
+function CustomerGuide({ api }: { api: Client }) {
+  const [result, show] = useState<Suggestion>();
+  const [busy, wait] = useState(false);
+  const [error, report] = useState("");
+
+  useEffect(() => {
+    const reset = () => {
+      show(undefined);
+      report("");
+    };
+    document.addEventListener("input", reset);
+    return () => document.removeEventListener("input", reset);
+  }, []);
+  return (
+    <div className="stack">
+      <div className="row">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async (e) => {
+            const form = e.currentTarget.form!;
+            const question = () =>
+              ["subject", "body"]
+                .map((k) => text(new FormData(form), k))
+                .join(" ")
+                .trim()
+                .slice(0, 2000);
+            const input = question();
+            if (!input)
+              return report(t("Enter your question first.", "請先輸入問題。"));
+            wait(true);
+            report("");
+            show(undefined);
+            try {
+              const answer = await api.submit<Suggestion>("/assistant", {
+                question: input,
+              });
+              if (input === question()) show(answer);
+            } catch (e) {
+              report(errorText(e));
+            } finally {
+              wait(false);
+            }
+          }}
+        >
+          {busy
+            ? t("Searching…", "查詢中…")
+            : t("Check support guides", "查詢客服指南")}
+        </button>
+      </div>
+      {error && <span role="alert">{error}</span>}
+      {result && (
+        <aside className="panel pad stack" role="status">
+          {result.answer ? (
+            <>
+              <strong>
+                {result.sources[0].title} · v{result.sources[0].version} ·{" "}
+                {t("Line", "行")} {result.sources[0].line}
+              </strong>
+              <p className="prose">{result.answer}</p>
+            </>
+          ) : (
+            <strong>{handoffLabel(result.reason)}</strong>
+          )}
+          <small>
+            {t(
+              "Still need help? Review your message and create a ticket for the team.",
+              "仍需要協助？核對內容後即可建立工單，交由客服處理。",
+            )}
+          </small>
+        </aside>
+      )}
+    </div>
+  );
+}
 function Composer({
   api,
   ticket,
+  knowledge = false,
   forms = [],
   reload,
 }: {
   api: Client;
   ticket?: Conversation;
+  knowledge?: boolean;
   forms?: ServiceForm[];
   reload?: () => void;
 }) {
@@ -284,6 +362,7 @@ function Composer({
           </label>
         </>
       )}
+      {!ticket && !selected && knowledge && <CustomerGuide api={api} />}
       <label key={selected}>
         {t(
           "Attachments · up to 10 files, 5 MiB total",
@@ -373,10 +452,12 @@ function Thread({
 function Cases({
   api,
   prefix,
+  knowledge,
   path,
 }: {
   api: Client;
   prefix: string;
+  knowledge: boolean;
   path: string;
 }) {
   const [revision, update] = useState(0);
@@ -444,7 +525,7 @@ function Cases({
       {creating ? (
         <>
           <h1>{t("New ticket", "新增工單")}</h1>
-          <Composer api={api} forms={forms} />
+          <Composer api={api} forms={forms} knowledge={knowledge} />
         </>
       ) : id ? (
         ticket && (
@@ -625,7 +706,13 @@ export function CustomerPortal() {
         ) : (
           portal &&
           (login ? (
-            <Cases key={path} api={api} prefix={portal.prefix} path={path} />
+            <Cases
+              key={path}
+              api={api}
+              knowledge={portal.knowledge}
+              prefix={portal.prefix}
+              path={path}
+            />
           ) : (
             <SignIn />
           ))

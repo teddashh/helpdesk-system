@@ -1,7 +1,11 @@
 import { deskId } from "./scope.js";
-import { useRef, useState, useEffect } from "react";
-import { Form, api, errorText, t, useData } from "./ui.js";
-type Suggestion = {
+import { useContext, useRef, useState, useEffect } from "react";
+import { Session, Form, api, errorText, t, useData } from "./ui.js";
+import type { Conversation } from "./models.js";
+export type Suggestion = {
+  handoff: boolean;
+  intent: "incident" | "request" | "question";
+  reason: string;
   answer: string;
   mode: string;
   sources: {
@@ -11,8 +15,58 @@ type Suggestion = {
     start: number;
     end: number;
     line: number;
+    snippet: string;
   }[];
 };
+export function handoffLabel(reason: string) {
+  switch (reason) {
+    case "human_requested":
+      return t("Human support requested", "已選擇真人支援");
+    case "sensitive":
+      return t("Remove secrets before sending", "請先移除機密資料再送出");
+    case "supported":
+      return t("Follow-up after reviewing a guide", "查閱指南後需要協助");
+    case "provider_declined":
+    case "unsafe_output":
+      return t("Answer could not be verified", "無法驗證答案");
+    default:
+      return t("Insufficient evidence", "缺少足夠依據");
+  }
+}
+export function intentLabel(intent: string) {
+  return intent === "incident"
+    ? t("Incident", "故障")
+    : intent === "request"
+      ? t("Service request", "服務申請")
+      : t("Question", "諮詢");
+}
+export function Handoff({ row }: { row: Conversation }) {
+  const item = row.history.find((h) => h.action === "Assistant handoff");
+  if (!item) return null;
+  const { reason, intent, sources } = item.data as {
+    reason: string;
+    intent: string;
+    sources: { id: number; version: number; line: number }[];
+  };
+  return (
+    <aside className="panel pad stack">
+      <strong>
+        {t("Assistant handoff", "助理轉交")} · {intentLabel(intent)}
+      </strong>
+      <span>{handoffLabel(reason)}</span>
+      {sources.map((s) => (
+        <a
+          key={s.id}
+          href={"#articles/" + s.id + "?v=" + s.version}
+          target="_blank"
+          rel="noreferrer"
+        >
+          KB #{s.id} · v{s.version} · {t("Line", "行")} {s.line} ↗
+        </a>
+      ))}
+    </aside>
+  );
+}
 export function Assistant({
   ticket,
   insert,
@@ -22,6 +76,7 @@ export function Assistant({
   insert?: (body: string) => void;
   opening?: boolean;
 }) {
+  const actor = useContext(Session)?.id;
   const standalone = !ticket && !opening;
   const [turns, remember] = useState<{ input: string; reply: Suggestion }[]>(
     [],
@@ -124,12 +179,18 @@ export function Assistant({
               type="button"
               disabled={busy}
               onClick={() => {
-                const key = crypto.randomUUID();
                 sessionStorage.setItem(
-                  "desk.handoff." + key,
-                  turns.map((turn) => turn.input).join("\n\n"),
+                  "desk.handoff." + deskId + "." + actor + "." + thread,
+                  JSON.stringify({
+                    body: turns
+                      .filter((turn) => turn.reply.reason !== "sensitive")
+                      .map((turn) => turn.input)
+                      .join("\n\n"),
+                    intent: turns.at(-1)!.reply.intent,
+                    reason: turns.at(-1)!.reply.reason,
+                  }),
                 );
-                location.hash = "tickets/new?from=" + key;
+                location.hash = "tickets/new?from=" + thread;
               }}
             >
               {t("Create ticket from questions", "將提問轉成工單")}
@@ -137,8 +198,8 @@ export function Assistant({
           </div>
           <small>
             {t(
-              "Review your last 10 questions before sending. Answers stay here.",
-              "送出前可編輯最近 10 次提問。回答只留在本頁。",
+              "Review up to 10 questions before sending. Staff receive the handoff reason and source references. Answers stay here.",
+              "送出前可編輯最近 10 次提問。客服會看到轉交原因與來源編號，回答只留在本頁。",
             )}
           </small>
           {turns.map(({ input, reply }, i) =>
@@ -193,6 +254,10 @@ export function Assistant({
                     )
                   : t("Knowledge base", "知識庫")}
           </strong>
+          <small>
+            {intentLabel(result.intent)}
+            {result.handoff && " · " + handoffLabel(result.reason)}
+          </small>
           <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
             {result.answer ||
               t(

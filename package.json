@@ -1,6 +1,6 @@
 {
   "name": "helpdesk-system",
-  "version": "0.4.0-dev.0",
+  "version": "0.4.0",
   "description": "",
   "directories": {
     "test": "test"
@@ -19,10 +19,12 @@
     "build:site": "mkdir -p dist/site && cp site/*.png site/index.html site/site.js site/site.css dist/site/ && tsx site/templates.ts",
     "test:site": "npm run build:site && tsx test/site.ts",
     "browser:portal": "tsx test/portal-browser.ts",
+    "browser:mcp": "tsx test/mcp.browser.ts",
     "browser:stock": "tsx test/stock.browser.ts",
     "pilot": "node dist/server/pilot.js",
     "browser:coordination": "tsx test/coordination.browser.ts",
-    "browser:desks": "tsx test/desks.browser.ts && tsx test/customer.browser.ts"
+    "browser:desks": "tsx test/desks.browser.ts && tsx test/customer.browser.ts",
+    "mcp": "node dist/server/mcp-stdio.js"
   },
   "keywords": [],
   "author": "teddashh",
@@ -33,6 +35,7 @@
     "@fastify/helmet": "^13.2.1",
     "@fastify/rate-limit": "^11.3.1",
     "@fastify/static": "^11.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "fastify": "^5.12.10",
     "jose": "^6.3.1",
     "lucide-react": "^1.95.0",

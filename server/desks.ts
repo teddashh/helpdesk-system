@@ -139,6 +139,7 @@ export class DeskRegistry {
       db: this.pool(row),
       mail: row.mail,
       template: row.template,
+      knowledge: row.knowledge,
       name: row.name,
       prefix: row.prefix,
     };
